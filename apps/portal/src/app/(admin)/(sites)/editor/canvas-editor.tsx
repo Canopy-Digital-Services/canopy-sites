@@ -182,13 +182,16 @@ export function CanvasEditor({
     return () => observer.disconnect();
   }, []);
 
+  /** Closes the open field. A refresh held back while it was typed in runs now, unless `catchUp` is false: Done hands it to its save instead. */
   const close = useCallback(
-    (restore: boolean) => {
+    (restore: boolean, catchUp = true) => {
       if (restore) post({ type: "finish" });
       post({ type: "deselect" });
+      // The ref follows the state only at the next render: cleared now, so the refresh below doesn't find the field still open and wait again.
+      selectedRef.current = null;
       setSelected(null);
       setDates(null);
-      if (refreshWaitingRef.current) refreshInPlace();
+      if (catchUp && refreshWaitingRef.current) refreshInPlace();
     },
     [post, refreshInPlace],
   );
@@ -272,7 +275,7 @@ export function CanvasEditor({
   );
 
   const save = useCallback(
-    (edits: Edit[], revert: () => void, afterReload = false) => {
+    (edits: Edit[], revert: () => void, { afterReload = false, catchUp = false } = {}) => {
       setSaveState("saving");
       // The chain never rejects: one failed save must not stop every later one.
       saveChain.current = saveChain.current.then(async () => {
@@ -329,10 +332,16 @@ export function CanvasEditor({
           const n = waiting.length;
           toast.success(n === 1 ? "Saved the change you made before the page reloaded." : `Saved the ${n} changes you made before the page reloaded.`);
           if (last.changeSetId) reloadWhenBuilt(last.changeSetId);
+        } else if (catchUp) {
+          // The refresh held back while the field was open would show a page without this change: the canvas waits for
+          // the draft's build to have it. With no draft left, the site is as published, and the page it loads has it.
+          refreshWaitingRef.current = false;
+          if (last.changeSetId) reloadWhenBuilt(last.changeSetId);
+          else refreshInPlace();
         }
       });
     },
-    [refused, marker, reloadWhenBuilt, send, siteId, wrote],
+    [refused, marker, refreshInPlace, reloadWhenBuilt, send, siteId, wrote],
   );
 
   // Edits a save couldn't send before this page was loaded: save them now.
@@ -353,7 +362,7 @@ export function CanvasEditor({
       );
       return;
     }
-    if (unsavedEdits(storage, siteId, Date.now(), marker()).length) save([], () => {}, true);
+    if (unsavedEdits(storage, siteId, Date.now(), marker()).length) save([], () => {}, { afterReload: true });
   }, [marker, save, siteId]);
 
   // The site moved under this page with a field open (PRD D64): the canvas is about to load
@@ -399,8 +408,11 @@ export function CanvasEditor({
       }
     }
     post({ type: "finish", value: text });
-    close(false);
-    if (edits.length) save(edits, () => post({ type: "patch", address: s.address, value: s.original }));
+    // A refresh held back while the field was open goes with the save, which runs it once the page has this change
+    // (and leaves it waiting for the next field to close if the save fails).
+    const catchUp = edits.length > 0 && refreshWaitingRef.current;
+    close(false, !catchUp);
+    if (edits.length) save(edits, () => post({ type: "patch", address: s.address, value: s.original }), { catchUp });
     return true;
   }, [announcementOf, close, dates, post, save]);
 
@@ -424,7 +436,10 @@ export function CanvasEditor({
       const info = fieldInfo(address);
       const inPlace = Boolean(info && IN_PLACE.has(info.kind));
       const limit = fieldLimit(address, limits);
-      setSelected({ address, index, original: value, value, rect, info, limit, mode: inPlace ? "edit" : "ask" });
+      const next: Selected = { address, index, original: value, value, rect, info, limit, mode: inPlace ? "edit" : "ask" };
+      // Set now, not at the next render: a newer build about to swap in must see this field open ("restored" below).
+      selectedRef.current = next;
+      setSelected(next);
       const announcement = announcementOf(address);
       setDates(announcement ? { startsOn: announcement.startsOn, endsOn: announcement.endsOn } : null);
       post({ type: "select", address, index });
@@ -444,9 +459,16 @@ export function CanvasEditor({
           frames.current[swap.slot]?.contentWindow?.postMessage({ type: "restore", y: swap.y, address: swap.address, index: swap.index, top: swap.top }, "*");
         } else if (m.type === "restored") {
           swapRef.current = null;
-          setActive(swap.slot);
-          setSaveState("saved");
-          if (m.rect) setSelected((s) => (s ? { ...s, rect: m.rect as Rect } : s));
+          // A field opened or closed while it loaded. One being typed in keeps the frame it is typed in, and the
+          // newer build waits for it to close; after any other change, the build loads again to restore the field open now.
+          const open = selectedRef.current;
+          if (open?.mode === "edit") refreshWaitingRef.current = true;
+          else if (open?.address !== swap.address || open?.index !== swap.index) refreshInPlace();
+          else {
+            setActive(swap.slot);
+            setSaveState("saved");
+            if (m.rect) setSelected((s) => (s ? { ...s, rect: m.rect as Rect } : s));
+          }
         }
         return;
       }
@@ -490,7 +512,7 @@ export function CanvasEditor({
     }
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [close, navigate, post, refuse, select]);
+  }, [close, navigate, post, refreshInPlace, refuse, select]);
 
   useEffect(() => {
     const refresh = () => refreshInPlace();
