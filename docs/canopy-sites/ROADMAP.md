@@ -1,6 +1,6 @@
 # Canopy Sites: Roadmap and Epic Briefs
 
-**Status:** 2026-11-24. Companion to `docs/canopy-sites/PRD.md`, which owns *what and why*. This doc owns *order*, the brief for each epic not yet written up, and the known gaps that belong to no epic yet.
+**Status:** 2026-12-01. Companion to `docs/canopy-sites/PRD.md`, which owns *what and why*. This doc owns *order*, the brief for each epic not yet written up, and the known gaps that belong to no epic yet.
 
 **For the agent reading this:** each brief below is a starting point, not a full epic doc. When you pick one up, write the full epic in `docs/epics/epic-N-*.md` (Goal / Scope / Requirements / Acceptance), list it in `docs/epics/README.md`, and work from that; its brief here shrinks to a pointer. When the epic ships, its doc moves to the Nextcloud archive (`docs/epics/README.md` says where) and its brief goes. `CLAUDE.md` loads by itself, and so does each rule in `.claude/rules/` with the files it covers. One epic per Claude Code session is the intended grain.
 
@@ -20,7 +20,7 @@ Phase 5  Client 1                     [its repo]           E40                  
 Phase 6  Site kit                     [site-kit, starter]  E41                        (before the next client site)
 Phase 7  New client builds            [webber, this repo]  E43 → E44, E45             (before the next site built from scratch)
 Phase 8  Launch readiness             [this repo, webber]  E48, E49                   (the MVP's own work)
-Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E52   (Services now, then button and menu text; after the MVP: Gallery, Events, E55 past its first step; Booking when a client needs it)
+Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E52   (Services now, then button and menu text; after the MVP: Gallery, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
 Phase 10 Keeping a site true          [this repo]          E58, E59, E60, E61         (order to decide)
 Phase 11 Passkeys                     [this repo]          E62                        (after the MVP)
 ```
@@ -50,7 +50,7 @@ Nothing has launched (PRD D51). The MVP is the owners of today's client sites (t
 
 - The Editor on phones. If it isn't offered below a width, Quick Edit is the whole product on a phone. The Editor at a phone's width is unchecked.
 - Quick Edit's conversation surviving a reload or a tab switch. `quick-edit-workspace.tsx` keeps it in component state, so a reload empties the chat, and an unsent request card stays `DRAFT` with nothing listing it. It weighs more if phones get Quick Edit only.
-- Dated notices on client sites. Only the demo has `announcements`, so "we're closed Friday" is a request to Michael, and nothing rebuilds a client site at midnight before E36; a nightly redeploy of the site's app would cover it until then.
+- Dated notices on client sites (E63, banners): whether it is in the MVP. Only the demo has `announcements`, so "we're closed Friday" is a request to Michael, and nothing rebuilds a client site at midnight before E36; a nightly redeploy of the site's app would cover it until then.
 - Quick Edit spend the operator can see. Cost is recorded per conversation and shown nowhere; the only bound is 60 messages an hour per account. An owner turn cost 1 to 7 cents (2026-11-09).
 - Quick Edit changing a look-alike when the owner names text that lives in a template (on one client site, a menu's descriptions), since it reads the content files, never the rendered page. Parked by Michael (2026-11-13): the fix needs nuance, and mustn't refuse an ordinary request that mentions the menu.
 - Pages other than the Editor failing quietly when the server can't be reached: the Sites chrome's status poll, Publish on the preview page, Quick Edit's send, and Discard. One wrapper that says to reload the page, or leave it.
@@ -243,6 +243,18 @@ Goal: an owner changes the words on a button or a menu item where they see it, a
 - Each site: its buttons' and menu items' labels move from the templates into content and are marked, and its guide gets a limit for each, measured at 360 and 1440 px, since a menu label that wraps breaks a header
 - Open for the epic doc: whether eyebrows follow; an analytics event named by a button's label, which must keep its name when the label changes; a label that names where it goes ("Book on <provider>")
 
+### E63 · Banners
+
+Goal: an owner puts a notice across the top of their site (a closure, an event, a sale) by saying it in Quick Edit, sees it on the preview page, and it comes down by itself when its dates pass. The demo does this today and no client site does (as of 2026-12-01). The content is the contract's `announcements` collection (PRD D42): a message of 160 characters or fewer, optional `startsOn` and `endsOn`, an optional link, at most 5.
+
+- **The banner is a slot in each site's template**, drawn in the site's own styles. It is a component in the site kit (E41) and the starter ships it; until E41, a site's template copies the demo's. A site with no slot sends an owner's notice to Michael as a request (D34), as today
+- **Quick Edit and the canvas**: "We're closed Saturday the 12th" becomes an announcement with the owner's words verbatim, starting today and ending the day it stops mattering (the runbook already says so), and the reply says where it went and that it ends by itself. The banner is a marked field, so the owner clicks it to change the message or the dates
+- **It ends on time**: D42's nightly rebuild only reaches a client's live site after E36. Open for the epic doc: a nightly redeploy of each site's app until then, or the banner hiding itself in the browser by comparing its dates with today's, which fetches nothing from the portal (D39)
+- **The warnings** `.claude/rules/quick-edit.md` plans for announcements: expired ones removed in the same change, a weekday that doesn't match its date, an announcement already covering that date
+- **Each site's guide** sets a limit for the message measured at 360 and 1440 px, since 160 characters can wrap to several lines on a phone and push the page down
+- Open for the epic doc: several active at once (stacked, or the one ending soonest); which pages carry it; whether a visitor can dismiss one and whether it stays dismissed; whether a notice has a tone (closure, event) and who picks it; a site whose header is drawn against art, where a banner has no place (D56)
+- Acceptance: on a client site, an owner asks Quick Edit for a closure, sees the banner on the preview page, publishes, and it shows across the top; after its end date it is gone with no publish and no request to Michael
+
 ---
 
 ## Phase 10: Keeping a site true
@@ -255,7 +267,7 @@ An owner sees what was published, when, and by whom, and takes the site back to 
 
 ### E59 · The site asks
 
-A concept. Every so often the owner is shown a few facts and asked whether each is still true (the hours, a price, a date that has passed), and answers with one tap or one Quick Edit message. Needs dated notices that end by themselves first, so only the rest is asked about.
+A concept. Every so often the owner is shown a few facts and asked whether each is still true (the hours, a price, a date that has passed), and answers with one tap or one Quick Edit message. Needs dated notices that end by themselves first (E63), so only the rest is asked about.
 
 ### E60 · The portal on a phone, and answers about the site
 
@@ -298,7 +310,7 @@ Goal: anyone on Forms or Sites can add a passkey beside their password and sign 
 - The public MCP endpoint and its OAuth (E34; PRD D59)
 - Tests for the builder's queue, publish, pruning, and nightly rebuild; it has one test file, in the service that pushes to client repos
 - Compatibility code to remove: `lockedFieldViolations` in the contract (only its own test uses it), and the pointer-op draft paths in the tool layer (`isDraftOps`, the rewrite on a draft's first write, the pre-draft failure in `syncDraft`), after discarding any pending pointer-op drafts
-- The tool-result warnings `.claude/rules/quick-edit.md` plans (stale mentions, dates, duplicates, links, expired announcements); only "what the copy avoids" is built
+- The tool-result warnings `.claude/rules/quick-edit.md` plans (stale mentions, dates, duplicates, links, expired announcements); only "what the copy avoids" is built, and the announcement ones are E63's
 - Quick Edit's model names list entries by position in `propose_change`, and the tool layer rewrites them as addresses: a miscount edits the wrong entry, caught only by the change report
 - Small:
   - Quick Edit sends no refusal fallback (`fallbacks` on `client.beta.messages`), so a decline by the API's safety classifiers ends at "send him a text" (`src/lib/quick-edit/index.ts`)
