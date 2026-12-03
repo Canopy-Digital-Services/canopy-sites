@@ -1,6 +1,6 @@
 # Canopy Sites: Roadmap and Epic Briefs
 
-**Status:** 2026-12-01. Companion to `docs/canopy-sites/PRD.md`, which owns *what and why*. This doc owns *order*, the brief for each epic not yet written up, and the known gaps that belong to no epic yet.
+**Status:** 2026-12-03. Companion to `docs/canopy-sites/PRD.md`, which owns *what and why*. This doc owns *order*, the brief for each epic not yet written up, and the known gaps that belong to no epic yet.
 
 **For the agent reading this:** each brief below is a starting point, not a full epic doc. When you pick one up, write the full epic in `docs/epics/epic-N-*.md` (Goal / Scope / Requirements / Acceptance), list it in `docs/epics/README.md`, and work from that; its brief here shrinks to a pointer. When the epic ships, its doc moves to the Nextcloud archive (`docs/epics/README.md` says where) and its brief goes. `CLAUDE.md` loads by itself, and so does each rule in `.claude/rules/` with the files it covers. One epic per Claude Code session is the intended grain.
 
@@ -31,8 +31,8 @@ Every site on Sites deploys through its own Coolify app until E36: publish is a 
 
 Nothing has launched (PRD D51). The MVP is the owners of today's client sites (the test site and Clients 1 to 3; the key is the Nextcloud page "Client Sites") claiming their portal, editing, previewing, and publishing safely. Its work, in order; an item leaves this list when it ships:
 
-1. **E48, deploys and checks.**
-2. **E49, alerting and records.**
+1. **E48, deploys and checks**: its deploy gate and CI first, and its upkeep (Node 24, the dependencies) after E49's alerting.
+2. **E49, alerting and records**: the outside check and the alerts first.
 3. **Mail that can carry a launch**, before claim links go to clients. The portal sends through the mail account that carries Canopy's own mailboxes and a client's, under one small daily ceiling (the private page). Past it, the portal's mail stops almost silently: the operator sees "Copy the link instead" for a claim link, a request to Michael waits in the operator console with no email, and a submission notification fails in the container's output only. The candidate is Cloudflare Email Sending over SMTP, which the portal can move to by changing four variables on each app; sending from Canopy's own server was ruled out (the private page). A cap on notification mail and confirmed recipients come with Forms opening to the public, not with this.
 4. **The Editor and Quick Edit for a first owner**:
    - A mark that shows on text a template wraps word by word. The dotted `text-decoration` underline (`src/lib/canvas-bridge.ts`) doesn't reach inline-block children, so canopyds.com's headline shows dots between its words; an outline or a background on the marked element doesn't depend on it.
@@ -181,22 +181,17 @@ The MVP's own work (PRD D51).
 
 ### E48 · Deploys and checks
 
-Goal: a release that fails to start leaves the one before it serving, and a change is checked by something other than the session that wrote it.
-
-- A `/healthz` route, a Dockerfile `HEALTHCHECK`, and health-gated deploys on the portal apps. Today migrations run after Coolify has swapped containers, so a failed migration leaves the portal down until fixed by hand, and every release blips. A migration is written so the release before it can run against it (add first, remove in a later release)
-- A workflow on pull requests to `main`: build, lint, and the suite against a Postgres service. The repo has no CI
-- The portal on Node 24 (it builds on `node:20-alpine`, out of maintenance since 2026-04-30), with Vitest 5; the Prisma CLI past its advisories, `js-yaml` under `gray-matter` past its own, and `uuid` dropped (declared, never imported)
-- Acceptance: a migration that fails on dev leaves dev serving the previous release; a pull request with a failing test shows it failed
+`docs/epics/epic-48-deploys-and-checks.md`. Not built (as of 2026-12-03). Three jobs: a deploy gate, so a release that fails to start leaves the one before it serving; CI on pushes to `dev` and on release PRs; and the portal on Node 24 with its dependencies past their advisories.
 
 ### E49 · Alerting and records
 
 Goal: Michael is told when the portal or the builder is down, and what happened on the platform can be looked up afterwards. Today a stopped portal, a stopped builder, a failed nightly rebuild, and a failed publish are each silent, and operator actions are a JSON line in the container's output, which a deploy replaces.
 
-- A check from outside Webber on the portal's health, which answers for the builder too (the builder has no public address), alerting through a channel that doesn't depend on Webber
+- A check from outside Webber on a health answer of the portal's that asks the database and the builder too (the builder has no public address), alerting through a channel that doesn't depend on Webber. It is a second answer on a path of its own, never the deploy check `/healthz`: that one decides routing, so it asks nothing but the portal (Epic 48, section 2)
 - An alert on a failed nightly rebuild, a failed publish, and a builder error
 - An audit table for operator actions and sign-in events, replacing the lines printed to the container
 - A request log at the proxy on both boxes, without query strings and with a retention period (the Nextcloud Engineering page "Logging and Detection 2026-11-10")
-- Open for the epic doc: what does the checking (the health tool the New Client Checklist names, an outside monitor, or Cloudflare), and where alerts go: email shares the portal's mail ceiling, a text or a push doesn't
+- Open for the epic doc: what does the checking (the health tool the New Client Checklist names, an outside monitor, or Cloudflare; the fleet's decision log in the Engineering collective rejected Uptime Kuma for Cloudflare's alerts), and where alerts go: email shares the portal's mail ceiling, a text or a push doesn't
 - Acceptance: with the dev portal stopped, Michael is alerted within minutes, and the same check covers production's portal and builder; an operator action and a sign-in from the week before can be found
 
 ---
