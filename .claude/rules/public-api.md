@@ -2,6 +2,7 @@
 paths:
   - "apps/portal/src/app/api/**"
   - "apps/portal/src/app/f/**"
+  - "apps/portal/src/app/healthz/**"
   - "apps/portal/src/app/demo/**"
   - "apps/portal/src/app/canvas/**"
   - "apps/portal/src/app/preview/**"
@@ -38,4 +39,5 @@ Code paths are relative to `apps/portal/`.
 - **A client component's props are sent to the browser whole**, declared in its type or not. A public page never passes a database row to one: `/f/[formId]` reads the form through `getPublishedForm`, which selects only columns a visitor may hold, and passes `HostedFormPage` its fields by name. A column added to that select, or a new public page, gets the same treatment and a test on what the page passes (`src/app/f/[formId]/page.db.test.ts`).
 - A filled honeypot **does not reject**. It stores the submission with `isSpam: true`, which is why `maxSubmissions` counts non-spam rows only and spam skips the notification email.
 - Submission limits return 403 and raise a `LIMIT_DEADLINE_REACHED` or `LIMIT_MAX_REACHED` notification.
+- **`/healthz`** (`src/app/healthz/route.ts`) is the deploy check: 200 with `{ ok, commit }`, uncached, with no session, no rate limit, and no query. Docker asks it from inside the container (the `HEALTHCHECK` in `apps/portal/Dockerfile`, whose comment has the window), and Coolify swaps containers on the result. So it never asks the database, the builder, or anything else that can be down while the portal can still serve; a monitor that wants a deeper answer gets a path of its own. `commit` is Coolify's `SOURCE_COMMIT`, which `scripts/deploy-landed.sh` reads to say whether a deploy landed.
 - Notification emails: one per address in `form.notifyEmails[]` (max 5). `form.emailIncludeResponses` off (default) sends metadata only; on lists every submitted value and sets `Reply-To`. Content lives in `src/lib/submission-email.ts`, not `email.ts`. The dashboard link is per recipient, included only for addresses belonging to a `User` on the form's account.
