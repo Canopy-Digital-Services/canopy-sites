@@ -1,6 +1,6 @@
 # Canopy Sites: Roadmap and Epic Briefs
 
-**Status:** 2026-12-03. Companion to `docs/canopy-sites/PRD.md`, which owns *what and why*. This doc owns *order*, the brief for each epic not yet written up, and the known gaps that belong to no epic yet.
+**Status:** 2026-12-04. Companion to `docs/canopy-sites/PRD.md`, which owns *what and why*. This doc owns *order*, the brief for each epic not yet written up, and the known gaps that belong to no epic yet.
 
 **For the agent reading this:** each brief below is a starting point, not a full epic doc. When you pick one up, write the full epic in `docs/epics/epic-N-*.md` (Goal / Scope / Requirements / Acceptance), list it in `docs/epics/README.md`, and work from that; its brief here shrinks to a pointer. When the epic ships, its doc moves to the Nextcloud archive (`docs/epics/README.md` says where) and its brief goes. `CLAUDE.md` loads by itself, and so does each rule in `.claude/rules/` with the files it covers. One epic per Claude Code session is the intended grain.
 
@@ -39,6 +39,7 @@ Nothing has launched (PRD D51). The MVP is the owners of today's client sites (t
    - The canvas's Quick Edit box (`ScopedQuickEdit`, a 224 px scroll area) scrolls to the end of a tall request card, with the reply that explains it out of view. Keep the reply in view.
    - Text that art is drawn against is Canopy's (PRD D56). On each site: lock the field's address on the `Site` row, take its mark out of the template, and keep the guide's list of them so Quick Edit offers the request to Michael. canopyds.com's hero headline is the known one, and its `Marked.astro` on marked text goes; Client 1's and the test site's guides list theirs.
    - New photos become a request card, which can't carry a photo. Until E50, the reply says how to get the photo to Michael.
+   - Every marked field on each site, opened on the canvas by a script before its owner claims. Each site is built by hand, so its marked text sits in markup the bridge (`src/lib/canvas-bridge.ts`) hasn't met: on canopyds.com a second click in an open field inside a link loaded the live site in the frame, found by using the Editor (fixed 2026-12-04). The script loads each page as the canvas does (the Sites Onboarding Runbook's section 2, step 9) and, for each marked field, opens it, clicks in it, types, and cancels, in Chromium and Firefox. It fails when the frame leaves the canvas, the click places no caret, or the text isn't put back. It lives in this repo, since it runs the portal's bridge, and it is the bridge's own test. Step 9 then runs it for a new site and after a change to a site's templates.
 5. **Epics 33, 37, and 38 closed**: their unticked acceptance boxes, mostly Michael's own checks.
 6. **Client 1's claim** (Epic 40, 4.7): the first client owner.
 7. **Client 2's claim** (Epic 46).
@@ -131,7 +132,7 @@ Goal: the code every Sites repo copies today lives in one versioned package, so 
   - **Build parity**: a check that the builder-style build and the production image name the same `_astro` files.
 - The starter (`canopy-site-template`): an Astro 7 repo wired to the kit and the contract, with the Dockerfile (`npm ci --ignore-scripts`), `nginx.conf` with CORS, Tailwind reading `src/` only, Umami with `data-domains`, and a `SITE_GUIDE.md` skeleton. The Sites Onboarding Runbook's section 2 starts from it.
 - canopyds.com and every client site move onto the kit; the demo with its contract upgrade.
-- Open for the epic doc: whether fixed lists move from the `Site` row into the guide's front matter, beside counts, since both are facts of the design; and a job that bumps the contract or kit on every site, builds, compares, and pushes, since a bump across 50 sites is otherwise 50 repo changes.
+- Open for the epic doc: whether fixed lists move from the `Site` row into the guide's front matter, beside counts, since both are facts of the design, and locks with them, so the marks check can refuse a mark on a locked address (PRD D56); whether that check also refuses a marked element that holds more than its text (a drawing set inside a heading, as beside canopyds.com's door names), since the bridge writes a closed field back as plain text; and a job that bumps the contract or kit on every site, builds, compares, and pushes, since a bump across 50 sites is otherwise 50 repo changes.
 - Acceptance: a new site from the starter passes the runbook's section 2 with no code copied from another site; a fix in the kit reaches canopyds.com and Client 1 by a version bump; the measure command reproduces Client 1's limits and catches a layout change that makes one stale.
 
 ---
