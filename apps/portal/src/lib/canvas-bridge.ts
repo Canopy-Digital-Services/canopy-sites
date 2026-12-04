@@ -15,10 +15,12 @@
  * `data-canopy-field`, reports a click on one, selects the field the Editor
  * names, and edits its text in place when the Editor asks, copying each
  * keystroke to the field's other appearances on the page and marking any
- * text past the limit the Editor sends. A click on another field while one is
- * being edited is reported too: the Editor finishes the open one as Done
- * would, or leaves it open while Done can't. In
- * "view" mode (the preview page) nothing is marked or selectable.
+ * text past the limit the Editor sends. A click inside the field being edited
+ * is the caret's alone, never the site's: a link round the field is neither
+ * followed nor dragged while the field is open. A
+ * click on another field while one is being edited is reported too: the
+ * Editor finishes the open one as Done would, or leaves it open while Done
+ * can't. In "view" mode (the preview page) nothing is marked or selectable.
  *
  * Nothing the page sends can write: the portal saves and publishes through
  * server actions, which check everything again.
@@ -64,6 +66,10 @@ export function canvasBridge(mode: "edit" | "view"): string {
     markOver();
     e.el.removeAttribute("contenteditable");
     e.el.classList.remove("canopy-editing");
+    if (e.link) {
+      if (e.drag === null) e.link.removeAttribute("draggable");
+      else e.link.setAttribute("draggable", e.drag);
+    }
     var text = typeof value === "string" ? value : e.original;
     fieldsAt(e.address).forEach(function (o) { o.textContent = text; });
   }
@@ -79,7 +85,13 @@ export function canvasBridge(mode: "edit" | "view"): string {
   document.addEventListener("click", function (e) {
     var t = e.target instanceof Element ? e.target : null;
     if (!t) return;
-    if (editing && editing.el.contains(t)) return;
+    // In the field being edited a click places the caret and does nothing else. The field can sit inside a link
+    // (a card that is one link): left alone, the click follows it and the frame loads the live site, with no bridge.
+    if (editing && editing.el.contains(t)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     var field = VIEW ? null : t.closest(FIELD);
     if (field) {
       e.preventDefault();
@@ -188,7 +200,15 @@ export function canvasBridge(mode: "edit" | "view"): string {
     if (e.source !== window.parent || !e.data || typeof e.data !== "object") return;
     var m = e.data;
     if (m.type === "edit" && !VIEW && selected && selected.getAttribute("data-canopy-field") === m.address) {
-      editing = { el: selected, address: m.address, original: selected.textContent, limit: m.limit || 0 };
+      editing = { el: selected, address: m.address, original: selected.textContent, limit: m.limit || 0, link: null, drag: null };
+      // A link round the field can be dragged, and a press on something that can be starts a drag, not a caret or a
+      // selection (Firefox places no caret at all). The link can't be dragged while the field is open.
+      var link = selected.parentElement ? selected.parentElement.closest("a[href]") : null;
+      if (link) {
+        editing.link = link;
+        editing.drag = link.getAttribute("draggable");
+        link.setAttribute("draggable", "false");
+      }
       markOver();
       selected.setAttribute("contenteditable", "plaintext-only");
       selected.classList.add("canopy-editing");

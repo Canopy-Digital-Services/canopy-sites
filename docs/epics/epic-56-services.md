@@ -101,7 +101,7 @@ About four sessions: 4.1 with 4.2; 4.3; 4.4 with 4.5; 4.6 with 4.7 and the relea
 
 ### 4.5 On the canvas: the action layer
 
-Today a click on the canvas means one thing. On marked text it starts an edit; on a link it moves the canvas to that page, which is what makes editing feel like using the site; anything else is the site's own. Marked text inside a link can be edited and never followed (`canvas-bridge.ts`, checked 2026-11-17), and nothing adds a service or changes the featured ones.
+Today a click on the canvas means one thing. On marked text it starts an edit; on a link it moves the canvas to that page, which is what makes editing feel like using the site; anything else is the site's own. Marked text inside a link can be edited and never followed (`canvas-bridge.ts`, checked 2026-12-04), and nothing adds a service or changes the featured ones.
 
 **The layer** (Michael, 2026-11-17): where a click could mean more than one thing, the canvas shows those actions as icons at the element, each with a tooltip, and the owner picks one. It is drawn by the portal over the frame, from what the bridge reports about the click: the field, where its link goes when it sits inside one, and the lists it sits in (4.1's `list()`).
 
