@@ -91,4 +91,20 @@ EXPOSE 3000
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 
+# The deploy gate. Coolify adopts this check when its own is off for the app
+# (switched on, its own replaces this one), starts the new container beside
+# the old one, and swaps only once the check passes. A container that never
+# passes is stopped and the old one keeps serving. /healthz asks nothing but
+# the server; src/app/healthz/route.ts says why.
+#
+# The window is start-period + retries x interval: 130 seconds. It has to
+# cover a start that migrates, because a container still migrating when the
+# window ends is stopped mid-migration, and every later start then stops at
+# P3009 until the database is repaired (.claude/rules/prisma.md, "When a
+# migration fails on deploy"). A migration expected to run longer raises
+# --retries in the release that carries it. The length comes from retries and
+# not the start period because Coolify sleeps the whole start period on every
+# deploy.
+HEALTHCHECK --interval=5s --timeout=3s --start-period=10s --retries=24 CMD wget -q -O /dev/null http://127.0.0.1:3000/healthz || exit 1
+
 CMD ["./scripts/start.sh"]
