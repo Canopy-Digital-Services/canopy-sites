@@ -16,6 +16,7 @@ import { refreshPendingChange, saveCanvasEdits, sendQuickEdit } from "@/actions/
 import { browserEditStorage, clearUnsavedEdits, keepUnsavedEdits, outdatedEdits, unsavedEdits } from "@/lib/unsaved-edits";
 import { HelpRequestCard, type DraftedRequest } from "@/components/sites/help-request-card";
 import { announceDraft, DRAFT_PUBLISHED } from "@/components/sites/draft-status";
+import { SiteFrame } from "@/components/sites/site-frame";
 import { SITE_MOVED, useSiteHold } from "@/components/sites/site-hold";
 import { sitePath, type LiveSite } from "@/lib/site-live";
 
@@ -110,6 +111,8 @@ export function CanvasEditor({
   const swapRef = useRef<{ slot: number; y: number; address?: string; index?: number; top?: number } | null>(null);
   const refreshWaitingRef = useRef(false);
   const slotKey = useRef(0);
+  /** The frame the net loaded in place of one that was lost (`lost` below). */
+  const putBackKey = useRef<number | null>(null);
   const saveChain = useRef<Promise<void>>(Promise.resolve());
 
   selectedRef.current = selected;
@@ -128,16 +131,18 @@ export function CanvasEditor({
     [siteId],
   );
 
-  /** Loads a page into the frame on screen: navigation, from the top. */
+  /** Loads a page into the frame on screen: navigation, from the top. `putBack`: in place of a frame that was lost. */
   const load = useCallback(
-    async (target: string) => {
+    async (target: string, putBack = false) => {
       swapRef.current = null;
       setLoading(true);
       setLoadError(false);
       try {
         const html = await fetchPage(target);
         const at = activeRef.current;
-        setSlots((s) => s.map((slot, i) => (i === at ? { html, key: ++slotKey.current } : slot)));
+        const key = ++slotKey.current;
+        if (putBack) putBackKey.current = key;
+        setSlots((s) => s.map((slot, i) => (i === at ? { html, key } : slot)));
       } catch {
         setLoadError(true);
       } finally {
@@ -365,23 +370,51 @@ export function CanvasEditor({
     if (unsavedEdits(storage, siteId, Date.now(), marker()).length) save([], () => {}, { afterReload: true });
   }, [marker, save, siteId]);
 
-  // The site moved under this page with a field open (PRD D64): the canvas is about to load
-  // again, so what the field held is handed back instead of dropped.
-  useEffect(() => {
-    const onMoved = () => {
-      const s = selectedRef.current;
-      if (!s || s.mode !== "edit") return;
-      const text = oneLine(s.value);
-      if (!text || text === oneLine(s.original)) return;
-      toast(`${s.info?.label ?? "Your change"} wasn't saved`, {
-        description: text,
-        duration: Infinity,
-        action: { label: "Copy", onClick: () => void navigator.clipboard.writeText(text).catch(() => {}) },
-      });
-    };
-    window.addEventListener(SITE_MOVED, onMoved);
-    return () => window.removeEventListener(SITE_MOVED, onMoved);
+  /** Hands back what an open field held and hadn't saved, when the canvas is about to load again under it. */
+  const handBack = useCallback(() => {
+    const s = selectedRef.current;
+    if (!s || s.mode !== "edit") return;
+    const text = oneLine(s.value);
+    if (!text || text === oneLine(s.original)) return;
+    toast(`${s.info?.label ?? "Your change"} wasn't saved`, {
+      description: text,
+      duration: Infinity,
+      action: { label: "Copy", onClick: () => void navigator.clipboard.writeText(text).catch(() => {}) },
+    });
   }, []);
+
+  // The site moved under this page with a field open (PRD D64): the canvas is about to load again.
+  useEffect(() => {
+    window.addEventListener(SITE_MOVED, handBack);
+    return () => window.removeEventListener(SITE_MOVED, handBack);
+  }, [handBack]);
+
+  /**
+   * A frame no longer shows the page it was given (`SiteFrame`): it has left for the live site, where nothing is
+   * marked and nothing can be edited. The page is put back from the top, with any open field closed and what it
+   * held handed back. A page put back that leaves again at once is leaving by itself (a redirect), and loading
+   * it a third time would never end: the canvas says it couldn't be loaded.
+   */
+  const lost = useCallback(
+    (key: number, soon: boolean) => {
+      handBack();
+      selectedRef.current = null;
+      setSelected(null);
+      setDates(null);
+      // The page loads again at its newest build: all a refresh waiting for the field to close, or a swap under way, would have brought.
+      refreshWaitingRef.current = false;
+      if (swapRef.current) setSaveState((s) => (s === "updating" ? "saved" : s));
+      if (soon && putBackKey.current === key) {
+        swapRef.current = null;
+        setSlots([null, null]);
+        setLoadError(true);
+        return;
+      }
+      setSlots((s) => s.map((slot) => (slot?.key === key ? null : slot)));
+      load(path, true);
+    },
+    [handBack, load, path],
+  );
 
   const announcementOf = useCallback(
     (address: string) => {
@@ -466,6 +499,7 @@ export function CanvasEditor({
           else if (open?.address !== swap.address || open?.index !== swap.index) refreshInPlace();
           else {
             setActive(swap.slot);
+            setLoadError(false);
             setSaveState("saved");
             if (m.rect) setSelected((s) => (s ? { ...s, rect: m.rect as Rect } : s));
           }
@@ -629,12 +663,13 @@ export function CanvasEditor({
       <div ref={wrapRef} className="relative w-full overflow-hidden rounded-lg border bg-muted" style={{ height: canvasHeight }}>
         {slots.map((slot, i) =>
           slot ? (
-            <iframe
+            <SiteFrame
               key={slot.key}
               ref={(el) => {
                 frames.current[i] = el;
               }}
-              srcDoc={slot.html}
+              html={slot.html}
+              onLost={(soon) => lost(slot.key, soon)}
               sandbox="allow-scripts"
               title={i === active ? "Your site in the editor" : "Updating"}
               aria-hidden={i === active ? undefined : true}

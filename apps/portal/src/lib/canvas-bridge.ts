@@ -9,7 +9,11 @@
  * - it reports the scroll position, and when the portal swaps in a newer
  *   build of the page it restores the scroll (and on the canvas the
  *   selection) there, so an update lands in place instead of reloading;
- * - every other click behaves as on the live site (menus, accordions).
+ * - every other click behaves as on the live site (menus, accordions);
+ * - it answers the portal's `ping`, sent when the frame has loaded. The
+ *   sandbox still lets the frame navigate itself, to the live site, where
+ *   this bridge isn't: no answer, or a second load, and the portal puts the
+ *   page back (`SiteFrame`, components/sites/site-frame.tsx).
  *
  * In "edit" mode (the canvas) it also marks every element carrying
  * `data-canopy-field`, reports a click on one, selects the field the Editor
@@ -259,6 +263,9 @@ export function canvasBridge(mode: "edit" | "view"): string {
     } else if (m.type === "scroll-hash" && typeof m.hash === "string") {
       var anchor = document.getElementById(decodeURIComponent(m.hash));
       if (anchor) anchor.scrollIntoView({ block: "start" });
+    } else if (m.type === "ping") {
+      // Asked once the frame has loaded: an answer says the page in it is still this one (components/sites/site-frame.tsx).
+      post({ type: "pong" });
     }
   });
 
