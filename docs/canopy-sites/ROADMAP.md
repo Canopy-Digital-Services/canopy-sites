@@ -182,7 +182,7 @@ The MVP's own work (PRD D51).
 
 ### E48 · Deploys and checks
 
-`docs/epics/epic-48-deploys-and-checks.md`. Not built (as of 2026-12-03). Three jobs: a deploy gate, so a release that fails to start leaves the one before it serving; CI on pushes to `dev` and on release PRs; and the portal on Node 24 with its dependencies past their advisories.
+`docs/epics/epic-48-deploys-and-checks.md`. The deploy gate is built and not yet on dev, and CI and the upkeep are not started (as of 2026-12-04). Three jobs: a deploy gate, so a release that fails to start leaves the one before it serving; CI on pushes to `dev` and on release PRs; and the portal on Node 24 with its dependencies past their advisories.
 
 ### E49 · Alerting and records
 

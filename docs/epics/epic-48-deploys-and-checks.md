@@ -1,6 +1,6 @@
 # Epic 48: Deploys and checks
 
-**Status:** Draft (2026-12-03). Nothing is built. Section 7 has two items for Michael.
+**Status:** 4.1 and 4.2 are built and tried on a local build of the image (2026-12-04), and not pushed. Next: the push, the four steps on dev (4.2), then the docs that say what a failed migration now does (section 10). 4.3 and 4.4 are not started. Section 7 has two items for Michael.
 **Phase:** 8, Launch readiness (`docs/canopy-sites/ROADMAP.md`, E48); the first item of "The MVP"
 **Successor:** E49 (alerting and records). Its outside check and its alerts come after 4.1 to 4.3 here and before 4.4.
 
@@ -76,7 +76,8 @@ About three sessions: 4.1 with 4.2; 4.3; 4.4.
 
 How the pieces behave, each read on 2026-12-03:
 
-- **Coolify adopts a Dockerfile's `HEALTHCHECK`** when its own check is off for the app and the line carries at least one of `--interval`, `--timeout`, `--start-period`, `--retries`. It copies those four values onto the app and sets `custom_healthcheck_found` (`Application::parseHealthcheckFromDockerfile` in Coolify 4.7.5; the flags condition is the Coolify page's, learned on another app).
+- **Coolify adopts a Dockerfile's `HEALTHCHECK`** when its own check is off for the app. It reads the last stage's instruction, copies the flags it carries onto the app (a missing flag keeps the app's value), and sets `custom_healthcheck_found` (`Application::parseHealthcheckFromDockerfile` and `dockerfileHealthcheckInstruction` in Coolify 4.7.5, reread 2026-12-04).
+- **Docker marks a container unhealthy the moment it exits**, whatever the window. A start that fails outright, as when a migration error stops `start.sh`, is seen on Coolify's first read after the start period. The window is for a container that is running and not answering yet, as during a long migration (seen 2026-12-04 on a local build of the image).
 - **On a deploy** it starts the new container, sleeps the whole start period, then reads the container's health up to `retries` times, `interval` apart. On `healthy` it waits a short drain and stops the old container. On `unhealthy`, or when the tries run out, it marks the deployment failed, logs "New container is not healthy, rolling back to the old container.", and stops the new one.
 - **Traefik sends nothing to a container whose health is `starting` or `unhealthy`** (`keepContainer` in its Docker provider; `coolify-proxy` runs `traefik:v3.7` without `allowEmptyServices`). This is what ends the dropped requests: while the new container migrates, the old one takes everything.
 
@@ -195,6 +196,7 @@ For Michael.
 
 - 2026-12-03: Drafted from the ROADMAP's brief after its claims were checked. Read that day: both portal apps' health settings from Coolify's API (off, no adopted check); Coolify 4.7.5's deploy job and `Application` model in the `coolify` container on Webber (the adoption rule, the wait, the rollback); Traefik's Docker provider source and `coolify-proxy`'s flags; the dev portal container's start times, its `SOURCE_COMMIT`, its `wget`, and its Node version; GitHub's API for the repo (public, Actions on, `main` unprotected); `npm audit` and `npm view` for the versions in 4.4; the portal's code for `/healthz` (none), request hooks (none), and `uuid` imports (none). Not measured: the requests a deploy drops today (4.2's first step).
 - 2026-12-03, later: Revised on Michael's direction that the repo is developed by agents (section 6). The draft held no approval or review step to take out. The deploy confirmation became a command, the migration rule gained a check, and `main`'s protection says it needs no approval. Read for it: Coolify 4.7.5 sends a notification on a failed deployment (`handleFailedDeployment` in its deploy job), by email on Webber, with its Pushover, Telegram, Slack, Discord, and webhook channels off (its settings tables).
+- 2026-12-04: Built 4.1 and 4.2. `src/app/healthz/route.ts` with its test (each test fails with its guard removed), with `.claude/rules/public-api.md` and `SOURCE_COMMIT` in `.claude/rules/env.md`. The `HEALTHCHECK` in `apps/portal/Dockerfile`: interval 5 seconds, timeout 3, start period 10, 24 retries, so a window of 130 seconds. `scripts/deploy-landed.sh`, tried against a stand-in for each outcome: the target, a later commit, behind with nothing watched in between, behind with a portal change, no `/healthz`, a null commit, a bad environment, an unknown commit. On a local build of the image against an empty database: every migration applied and the server answering in 2 seconds, `healthy` at the first probe (5 seconds), `/healthz` naming the `SOURCE_COMMIT` it was given. With a database it could not sign in to: `unhealthy` within 2 seconds, and again on every restart. Lint and the suite pass in the dev container, and the image build is the production build. Not done: the push, the four steps on dev, and the docs of section 10 that say what a failed migration now does (`.claude/rules/prisma.md`, `.claude/rules/docker.md`, `start.sh`'s header, CLAUDE.md's Push and Release steps, the verification checklist, the Coolify page). Those wait for the proof on dev, so that no rule says the portal survives a failed migration before a deploy has shown it.
 
 ## 10. Docs this makes stale
 
@@ -206,7 +208,6 @@ Each lands with the change that causes it, never in a later pass.
 - `.claude/rules/prisma.md`: "Schema changes" (a failure no longer takes the app down; what one release's migration may not do, the check that holds it, and its comment line; the procedure's last step); the first sentence of "When a migration fails on deploy", whose recovery stays; the installed version with 4.4.
 - `.claude/rules/docker.md`: "The production image" gains the check and its window; the dev stack's Node with 4.4.
 - `.claude/rules/tests.md`: CI as a second place the suite runs, and the last sentence, on Vitest and Node, with 4.4.
-- `.claude/rules/public-api.md`: `/healthz`, with its directory in the rule's `paths:`.
 - `apps/portal/scripts/start.sh` and `apps/portal/Dockerfile`: the header comment that says a failed migration leaves the portal down, and a comment on the check's window.
 - `docs/VERIFICATION_CHECKLIST.md`: section 9's "once dev has deployed", and "Deployed environment verification".
 - `docs/epics/epic-38-link-and-claim.md`: the line saying the image runs Node 20, which can't run TypeScript.
