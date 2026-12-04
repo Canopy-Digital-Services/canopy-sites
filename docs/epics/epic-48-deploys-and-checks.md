@@ -45,7 +45,7 @@ This epic is three jobs that share a purpose and no code:
 | Not here | Why / where |
 |---|---|
 | A health answer that asks the database, the builder, or mail | E49. The deploy check decides routing: the proxy sends nothing to a container whose check is failing (4.2). A check that asked the builder would take Forms off the air whenever the builder stopped. The outside monitor reads a deeper answer on a path of its own |
-| Being told that a deploy was rolled back, or that anything is down | E49. Coolify on Webber has its deployment-failure email switched on (read 2026-12-03), and who reads that mail is E49's question. A session knows from 4.2's command |
+| Being told that a deploy was rolled back, or that anything is down | E49. Coolify on Webber has its deployment-failure email switched on (read 2026-12-03), and who reads that mail is in E49's brief. A session knows from 4.2's command |
 | Approvals, reviewers, code owners | They let one person check another's work. An agent opens and merges each release PR, so the checks are the gate (section 6) |
 | The builder's deploys | Its queue and its nightly timers live in one process's memory, and one process writes its sites volume. A gate would make two builders overlap for longer than they do today. E36 decides how a builder is replaced, since it puts one on each box |
 | Undoing a release that started and is wrong | A revert and a redeploy, as today: Coolify's deploy API builds the branch tip. The gate catches a release that doesn't start, and nothing else |
