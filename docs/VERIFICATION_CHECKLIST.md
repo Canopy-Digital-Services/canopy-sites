@@ -132,7 +132,7 @@ Should show no pending migrations and no drift.
 
 ### 9. Release smoke (every release, whatever changed)
 
-Before merging a release PR (CLAUDE.md, Git and deployment), once dev has deployed the release's commits, drive a browser through these flows on dev. The scoped browser checks above follow what a change touched, and a change rarely looks like it touches these: Sign Out broke in 5.13.0 from a dropdown animation change. Use a headless browser, so the run and Michael's own clicks don't move each other's pages. Keep generated credentials in a scratchpad file, never in chat; signup allows 5 per IP per hour.
+Before merging a release PR (CLAUDE.md, Git and deployment), once dev has deployed the release's commits (`scripts/deploy-landed.sh dev` exits 0), drive a browser through these flows on dev. The scoped browser checks above follow what a change touched, and a change rarely looks like it touches these: Sign Out broke in 5.13.0 from a dropdown animation change. Use a headless browser, so the run and Michael's own clicks don't move each other's pages. Keep generated credentials in a scratchpad file, never in chat; signup allows 5 per IP per hour.
 
 1. **Forms account:** sign up at `https://forms-dev.canopyds.com/signup`, sign out from the user menu (lands on `/login`), sign in again.
 2. **A form, end to end:** create a form, add a field, publish, submit the hosted `/f/<id>` link as a signed-out visitor, and see the submission in the form's Submissions.
@@ -163,7 +163,7 @@ Some things the agent can't verify reliably. When these apply, tell the user **e
 
 **When**: Schema migrations, env variable changes, or anything that could behave differently in Coolify vs. local.
 
-**The agent verifies this itself when it has SSH access to `webber`** (the normal case in this environment). Read the Coolify runbook first (paths in `CLAUDE.md`), then check directly: container logs for the migration lines, and runtime env via `ssh webber "docker exec <container> node -e 'console.log(process.env.VAR)'"`. Escalate only when running somewhere without that access.
+**The agent verifies this itself when it has SSH access to `webber`** (the normal case in this environment). Read the Coolify runbook first (paths in `CLAUDE.md`), then check directly: `scripts/deploy-landed.sh <dev|prod>` for whether the deploy landed (a failed one leaves the release before it serving), container logs for the migration lines, and runtime env via `ssh webber "docker exec <container> node -e 'console.log(process.env.VAR)'"`. Escalate only when running somewhere without that access.
 
 **Escalation template** (no-access case only):
 > This change includes [a migration / an env variable change / etc.]. After it deploys to forms-dev:
