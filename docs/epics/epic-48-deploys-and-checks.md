@@ -1,6 +1,6 @@
 # Epic 48: Deploys and checks
 
-**Status:** 4.1 and 4.2 are built and tried on a local build of the image (2026-12-04), and not pushed. Next: the push, the four steps on dev (4.2), then the docs that say what a failed migration now does (section 10). 4.3 and 4.4 are not started. Section 7 has two items for Michael.
+**Status:** 4.1 and 4.2 are on dev and proved there (2026-12-04): a migration made to fail and a server that can't answer were each rolled back with no request failed, and the rules say so. A deploy that lands still fails a few requests as the old container stops, which the gate neither causes nor cures (section 7, item 3). Production adopts the gate with the next release. 4.3 and 4.4 are not started. Section 7 has three items for Michael.
 **Phase:** 8, Launch readiness (`docs/canopy-sites/ROADMAP.md`, E48); the first item of "The MVP"
 **Successor:** E49 (alerting and records). Its outside check and its alerts come after 4.1 to 4.3 here and before 4.4.
 
@@ -17,7 +17,7 @@ An agent session writes, pushes, and releases every change in this repo; Michael
 What happens today (as of 2026-12-03):
 
 - **A deploy doesn't ask whether the new portal is up.** Coolify starts the new container and stops the old one. Both portal apps have `health_check_enabled: false` and `custom_healthcheck_found: false` (read from Coolify's API), and with both false Coolify counts the new container as healthy the moment it exists (Coolify 4.7.5, `ApplicationDeploymentJob::health_check`, read on Webber).
-- **So every release drops requests for a few seconds.** The new container runs migrations before it serves (`scripts/start.sh`); a start with nothing to migrate took about 3 seconds on dev (the container started 2026-11-25). The proxy sends requests to it during that time. This is read from the code, not measured: 4.2 measures it.
+- **So every release drops requests for a few seconds.** The new container runs migrations before it serves (`scripts/start.sh`); a start with nothing to migrate took about 3 seconds on dev (the container started 2026-11-25). The proxy sends requests to it during that time. Measured on dev 2026-12-04 with no gate: about every other request got a 502 for a little over a second (section 9).
 - **A migration that fails takes the portal down.** `start.sh` stops, the container never serves, and the old one is already gone. The portal is down until someone repairs the database by hand. It happened on the v5.1.0 deploy (`.claude/rules/prisma.md`).
 - **A build that fails is already safe.** Coolify builds the image first and swaps only when it has one.
 - **Nothing but the session that wrote a change runs its build, lint, or tests.** The repo has no `.github/` directory, and `main` has no branch protection and no rulesets (GitHub's API).
@@ -77,9 +77,10 @@ About three sessions: 4.1 with 4.2; 4.3; 4.4.
 How the pieces behave, each read on 2026-12-03:
 
 - **Coolify adopts a Dockerfile's `HEALTHCHECK`** when its own check is off for the app. It reads the last stage's instruction, copies the flags it carries onto the app (a missing flag keeps the app's value), and sets `custom_healthcheck_found` (`Application::parseHealthcheckFromDockerfile` and `dockerfileHealthcheckInstruction` in Coolify 4.7.5, reread 2026-12-04).
-- **Docker marks a container unhealthy the moment it exits**, whatever the window. A start that fails outright, as when a migration error stops `start.sh`, is seen on Coolify's first read after the start period. The window is for a container that is running and not answering yet, as during a long migration (seen 2026-12-04 on a local build of the image).
-- **On a deploy** it starts the new container, sleeps the whole start period, then reads the container's health up to `retries` times, `interval` apart. On `healthy` it waits a short drain and stops the old container. On `unhealthy`, or when the tries run out, it marks the deployment failed, logs "New container is not healthy, rolling back to the old container.", and stops the new one.
-- **Traefik sends nothing to a container whose health is `starting` or `unhealthy`** (`keepContainer` in its Docker provider; `coolify-proxy` runs `traefik:v3.7` without `allowEmptyServices`). This is what ends the dropped requests: while the new container migrates, the old one takes everything.
+- **Docker marks a container unhealthy the moment it exits**, whatever the window, and `starting` again each time its restart policy starts it. A start that fails outright, as when a migration error stops `start.sh`, is seen on one of Coolify's first reads after the start period (the second on dev, 15 seconds after the container started). The window is for a container that is running and not answering yet, as during a long migration (seen 2026-12-04 on a local build of the image and on dev).
+- **On a deploy** it starts the new container, sleeps the whole start period, then reads the container's health up to `retries` times, `interval` apart. On `healthy` it waits five seconds and stops the old container. On `unhealthy`, or when the tries run out, it marks the deployment failed, logs "New container is not healthy, rolling back to the old container.", copies the new container's log into the deployment's, and removes it.
+- **Traefik sends nothing to a container whose health is `starting` or `unhealthy`** (`keepContainer` in its Docker provider; `coolify-proxy` runs `traefik:v3.7` without `allowEmptyServices`). This is what ends the failures at the new container's start: while it migrates, the old one takes everything.
+- **Traefik learns that a container has stopped from Docker's event, after it has stopped.** For up to two seconds it still sends some requests to the stopped container's address, where each is refused (a 502) or waits out Traefik's 30-second connect timeout (a 504). The gate doesn't touch this: it was there before, and it is what a deploy that lands still costs (seen on dev 2026-12-04, in the proxy's own connections; section 7, item 3).
 
 Requirements:
 
@@ -88,12 +89,14 @@ Requirements:
 - **A migration leaves the release before it working.** With the gate, the old container serves against the new schema: for seconds on every deploy, and for as long as a repair takes when the new container's migration applied and its server then failed. So one release only adds: a table, a nullable column, a column with a default, an index. A rename, a type change, a new `NOT NULL` without a default, and a drop are each split over two releases, as dropping a column already is. `.claude/rules/prisma.md` says so under "Schema changes", in place of the sentences saying a failed migration takes the app down.
 - **One command says whether a deploy landed.** After the gate a failed deploy is quiet: the old release serves and nothing looks wrong. `scripts/deploy-landed.sh <dev|prod> [commit]` fetches, then asks that environment's `/healthz` until the commit it names is the target or contains it, and exits 0. The target defaults to the tip of the environment's branch on `origin`. It exits 0 at once when nothing between the serving commit and the target touches the deploy's watch paths (CLAUDE.md, Environments), and non-zero when its wait runs out, printing the commit that is serving. The wait covers a build and the gate's window. A session reports a deploy as landed on that exit code and on nothing else. It replaces the Prisma rule's "tell the user to check the Coolify logs", and CLAUDE.md's Push and Release steps run it. Why a deploy didn't land is read in `application_deployment_queues` (the Coolify page).
 
-Proving it on dev, in this order:
+Proved on dev on 2026-12-04 (the counts are in section 9):
 
-1. **Before the change**, send a request every half second to `https://forms-dev.canopyds.com/login` through one deploy and count the failures. This is the number the gate is meant to bring to zero.
-2. **With 4.1 and 4.2 deployed**, confirm the app shows `custom_healthcheck_found: true`, the deployment's log shows the wait and "New container is healthy.", and the same request loop has no failure.
-3. **A migration made to fail.** On a throwaway branch, never `dev`, add a migration whose SQL fails. Point the dev app's `git_branch` at the branch, deploy, and expect: the deployment `failed`, `/healthz` still naming the commit from before, and no failure in the request loop. Then put it back: the app's branch to `dev`, the started row deleted from the dev database's `_prisma_migrations`, a redeploy, the branch deleted. The branch keeps the failing file out of `dev`, whose migrations are append only.
-4. **A server that starts and can't answer.** The same way, with `/healthz` made to answer 500: rolled back.
+1. **Before the gate**, requests to `https://forms-dev.canopyds.com/login` through a deploy failed in two places: 502s for about a second while the new container started, and a few more as the old one stopped.
+2. **With 4.1 and 4.2 deployed**, the app shows `custom_healthcheck_found: true`, the deployment's log shows the wait and "New container is healthy.", and no request fails at the start. The failures as the old container stops are unchanged.
+3. **A migration made to fail**, on a throwaway branch the dev app's `git_branch` was pointed at (never `dev`, whose migrations are append only): the deployment `failed`, `/healthz` still named the commit from before, and no request failed. Putting it back was the app's branch to `dev`, the started row deleted from the dev database's `_prisma_migrations`, a redeploy, and the branch deleted.
+4. **A server that starts and can't answer**, the same way with `/healthz` made to answer 500: rolled back when the window ended, with no request failed.
+
+To measure a deploy again: one request every tenth of a second, each its own process with a 40-second limit, so a hung one neither stops the count nor is cut short, and `curl --resolve` so no request looks the name up (section 9 says why).
 
 Production adopts the check on its first deploy after the release, from the same Dockerfile. Fox's stopped copies of both apps read it too and need nothing.
 
@@ -136,10 +139,11 @@ Section 10, each with the change that causes it.
 
 - [ ] `GET /healthz` on dev and on production answers 200 with the commit that is serving.
 - [ ] Both portal apps show `custom_healthcheck_found: true` with `health_check_enabled: false`, and a deploy's log shows the wait and "New container is healthy."
-- [ ] A request every half second through a dev deploy gets no failure. The same loop's count from before the gate is in the progress log beside it.
-- [ ] A migration made to fail, deployed to dev from a throwaway branch: the deployment is `failed`, `/healthz` names the commit from before, the request loop has no failure, and afterwards dev is on `dev` again with `_prisma_migrations` clean.
-- [ ] A build whose `/healthz` answers 500, deployed the same way, is rolled back.
-- [ ] `scripts/deploy-landed.sh dev` exits 0 after a deploy that landed, non-zero after the failed-migration deploy, and 0 at once after a push that touches no watch path.
+- [x] No request fails while the new container starts, through a dev deploy with the gate. The counts from before the gate are in the progress log beside it.
+- [ ] No request fails as the old container stops. Not met (2026-12-04), and not the gate's to meet: section 7, item 3, decides whether this stays an acceptance line.
+- [x] A migration made to fail, deployed to dev from a throwaway branch: the deployment is `failed`, `/healthz` names the commit from before, the request loop has no failure, and afterwards dev is on `dev` again with `_prisma_migrations` clean.
+- [x] A build whose `/healthz` answers 500, deployed the same way, is rolled back.
+- [ ] `scripts/deploy-landed.sh dev` exits 0 after a deploy that landed, non-zero after the failed-migration deploy, and 0 at once after a push that touches no watch path. The first two were seen on dev 2026-12-04; the third waits for such a push.
 - [ ] Production's first deploy through the gate is confirmed by `scripts/deploy-landed.sh prod`.
 - [ ] `check-migrations.mjs` fails the portal job on a migration that drops a column and passes it with the comment line.
 - [ ] A pull request to `main` with a failing test shows a failed check; a push to `dev` runs the same jobs. Once item 1 of section 7 is a yes, that pull request can't be merged.
@@ -147,7 +151,7 @@ Section 10, each with the change that causes it.
 - [ ] The portal's images and the workflow run Node 24, `node -v` in the dev app's container says so, and Vitest 5 runs the portal's, the contract's, and the builder's tests.
 - [ ] `npm audit --omit=dev` reports nothing high or critical, or the progress log names what is left and why. `uuid` is gone from `apps/portal/package.json`.
 - [ ] The release that carries 4.4 goes through the gate on dev and on production with CI green.
-- [ ] `.claude/rules/prisma.md` no longer says a failed migration takes the portal down, and says what one release's migration may not do.
+- [x] `.claude/rules/prisma.md` no longer says a failed migration takes the portal down, and says what one release's migration may not do.
 - [ ] Every migration read (none is expected); `npm run build`, `lint`, and `test` pass; each new test fails with its guard removed.
 
 ## 6. Decisions
@@ -189,6 +193,12 @@ For Michael.
 
 1. **Protecting `main`.** Requiring a pull request and both CI jobs, administrators included and no approval, means GitHub refuses a direct push to `main` and a merge of a red release PR, for his account too, which is the one sessions push as. Nothing pushes to `main` today except a release merge (CLAUDE.md), and the contract's release tags aren't affected. It costs a session the wait for the checks and costs Michael nothing. Recommended: yes, switched on after the workflow has passed on one real release PR, so a check that turns out flaky isn't made a gate on its first day.
 2. **What the migration rule costs.** From 4.2 on, a rename or a type change takes two releases, as a dropped column does now. The brief already says so; it is here because it is the one part of this epic that changes how every later schema change is written. The alternative is to allow such a migration in one release and accept that the old container fails the queries it touches until the switch, and keeps failing them if the new one doesn't start. Recommended: keep the rule, held by 4.3's check. The second case is exactly the one the gate exists for.
+3. **The requests a deploy still fails.** The gate ended the failures while the new container starts. A deploy that lands still fails a few requests as the old container stops (4.2, and the counts in section 9): at ten requests a second, 3 or 4 on three deploys of four, each a 502 at once or a 504 after 30 seconds. It was there before the gate, and at the portal's traffic most deploys will hit nobody. When it does hit, someone's page or save waits 30 seconds and fails. Three ways to go:
+   - **Leave it.** The Docker rule says what a deploy costs (done).
+   - **At the proxy**: a retry on the portal's router and a connect timeout of a second or two on its service, so a request sent to the stopped container's address is sent again to the live one. A file in the proxy's dynamic config on Webber and labels on both portal apps. Untried; the same sampler on dev would show whether it works.
+   - **In the portal**: on SIGTERM it keeps serving while the proxy's own health check takes it out of rotation, then exits. A wrapper around Next's server and the same kind of labels.
+
+   Recommended: the proxy change, tried on dev as the last piece of 4.2, and not holding the gate's release, since the gate is better than no gate either way.
 
 ## 8. Completion report
 
@@ -197,6 +207,16 @@ For Michael.
 - 2026-12-03: Drafted from the ROADMAP's brief after its claims were checked. Read that day: both portal apps' health settings from Coolify's API (off, no adopted check); Coolify 4.7.5's deploy job and `Application` model in the `coolify` container on Webber (the adoption rule, the wait, the rollback); Traefik's Docker provider source and `coolify-proxy`'s flags; the dev portal container's start times, its `SOURCE_COMMIT`, its `wget`, and its Node version; GitHub's API for the repo (public, Actions on, `main` unprotected); `npm audit` and `npm view` for the versions in 4.4; the portal's code for `/healthz` (none), request hooks (none), and `uuid` imports (none). Not measured: the requests a deploy drops today (4.2's first step).
 - 2026-12-03, later: Revised on Michael's direction that the repo is developed by agents (section 6). The draft held no approval or review step to take out. The deploy confirmation became a command, the migration rule gained a check, and `main`'s protection says it needs no approval. Read for it: Coolify 4.7.5 sends a notification on a failed deployment (`handleFailedDeployment` in its deploy job), by email on Webber, with its Pushover, Telegram, Slack, Discord, and webhook channels off (its settings tables).
 - 2026-12-04: Built 4.1 and 4.2. `src/app/healthz/route.ts` with its test (each test fails with its guard removed), with `.claude/rules/public-api.md` and `SOURCE_COMMIT` in `.claude/rules/env.md`. The `HEALTHCHECK` in `apps/portal/Dockerfile`: interval 5 seconds, timeout 3, start period 10, 24 retries, so a window of 130 seconds. `scripts/deploy-landed.sh`, tried against a stand-in for each outcome: the target, a later commit, behind with nothing watched in between, behind with a portal change, no `/healthz`, a null commit, a bad environment, an unknown commit. On a local build of the image against an empty database: every migration applied and the server answering in 2 seconds, `healthy` at the first probe (5 seconds), `/healthz` naming the `SOURCE_COMMIT` it was given. With a database it could not sign in to: `unhealthy` within 2 seconds, and again on every restart. Lint and the suite pass in the dev container, and the image build is the production build. Not done: the push, the four steps on dev, and the docs of section 10 that say what a failed migration now does (`.claude/rules/prisma.md`, `.claude/rules/docker.md`, `start.sh`'s header, CLAUDE.md's Push and Release steps, the verification checklist, the Coolify page). Those wait for the proof on dev, so that no rule says the portal survives a failed migration before a deploy has shown it.
+- 2026-12-04, later: Pushed, and proved on dev.
+  - **Before the gate** (a redeploy of dev, one request loop at about two a second): 2 of 598 requests got a 502, about two seconds after the new container started.
+  - **The gate's first deploy** (the push): "Using the custom healthcheck from the Dockerfile.", the 10-second start period, `healthy` on the first read, "New container is healthy."; the app shows `custom_healthcheck_found: true` with interval 5, timeout 3, 24 retries, start period 10; `/healthz` named the pushed commit and `scripts/deploy-landed.sh dev` exited 0. No request failed at the start. One of 440 timed out as the old container stopped, which is what led to the measuring below.
+  - **A migration made to fail** (a `DO` block that raises): the container exited and restarted every two seconds, Coolify read `starting` at 10 seconds and `unhealthy` at 15, and the deployment was `failed`. Its log holds the container's: `P3018` with the migration's name and the database's error, then `P3009` for each restart. 1,205 requests, none failed. `/healthz` still named the commit from before, and `deploy-landed.sh dev <the branch's commit>` exited 1 naming it. The started row was deleted from `_prisma_migrations`, which then held its 61 rows, none unfinished.
+  - **`/healthz` answering 500**: `starting` for 23 reads and `unhealthy` on the 24th, 130 seconds after the start; `failed`, with wget's "server returned error: HTTP/1.1 500" in the log. 2,291 requests, none failed.
+  - **What a deploy that lands fails**, measured with one request every tenth of a second, each its own process: with the gate, 3 of 986 and 3 of 458, all as the old container stopped (a 502 at once, or a 504 after 30 seconds), and none at the start. On a control, the same image with the `HEALTHCHECK` taken out, deployed twice from a third throwaway branch: 6 and 7 at the start (every other request a 502 for a little over a second), and 0 and 4 as the old container stopped. During the 30 seconds the proxy held two or three connections in `SYN_SENT` to the stopped container's address (`netstat` in `coolify-proxy`). So the gate ends the failures at the start, and the ones at the stop are Coolify's and Traefik's, with or without it.
+  - **Dev afterwards**: on `dev`, `custom_healthcheck_found: true` again (Coolify had set it false for the control's image), `/healthz` naming the pushed commit, `deploy-landed.sh dev` exiting 0, the three branches deleted.
+  - **Two deploys failed that were not part of the plan**, at Coolify's `git ls-remote` with "Could not resolve host: github.com", and changed nothing. Both ran while the sampler was looking the name up ten times a second, and this machine's own lookups were timing out then too; the deploy after `curl --resolve` was added went through. The sampler very likely overloaded the resolver both machines use, which is why 4.2 says to pin the address.
+  - **A push followed at once by pointing an app at the pushed branch deploys twice**: the webhook arrived after the branch change, so Coolify deployed on it and again on the API call. That is how the control came to be two deploys.
+  - Coolify mailed "Deployment failed" for all four failed deployments. Docs written with this entry: `.claude/rules/prisma.md`, `.claude/rules/docker.md`, `start.sh`'s header, CLAUDE.md's Push and Release steps, the verification checklist, and the Coolify page.
 
 ## 10. Docs this makes stale
 
@@ -204,16 +224,16 @@ Each lands with the change that causes it, never in a later pass.
 
 **This repo**
 
-- `CLAUDE.md`: the stack line (Vitest 4, Node 20) with 4.4; Git and deployment, where Push and Release steps 6 and 7 run `scripts/deploy-landed.sh` and the release waits for green checks before the merge.
-- `.claude/rules/prisma.md`: "Schema changes" (a failure no longer takes the app down; what one release's migration may not do, the check that holds it, and its comment line; the procedure's last step); the first sentence of "When a migration fails on deploy", whose recovery stays; the installed version with 4.4.
-- `.claude/rules/docker.md`: "The production image" gains the check and its window; the dev stack's Node with 4.4.
+What 4.1 and 4.2 made stale is written (2026-12-04). Still to come:
+
+- `CLAUDE.md`: the stack line (Vitest 4, Node 20) with 4.4; the Release steps, where the release waits for green checks before the merge, with 4.3.
+- `.claude/rules/prisma.md`: "Schema changes", where the sentence saying nothing checks the migration rule gives way to the check and its comment line, with 4.3; the installed version with 4.4.
+- `.claude/rules/docker.md`: "The production image", once production has the gate; "Deployed apps", if section 7's item 3 changes what a deploy costs; the dev stack's Node with 4.4.
 - `.claude/rules/tests.md`: CI as a second place the suite runs, and the last sentence, on Vitest and Node, with 4.4.
-- `apps/portal/scripts/start.sh` and `apps/portal/Dockerfile`: the header comment that says a failed migration leaves the portal down, and a comment on the check's window.
-- `docs/VERIFICATION_CHECKLIST.md`: section 9's "once dev has deployed", and "Deployed environment verification".
 - `docs/epics/epic-38-link-and-claim.md`: the line saying the image runs Node 20, which can't run TypeScript.
 - `docs/canopy-sites/ROADMAP.md`: E48's pointer and the MVP's first item as each part ships; "Not scheduled" has nothing of this epic's.
 - `CHANGELOG.md`, the root `package.json`, and `docs/epics/README.md` with each release.
 
 **Nextcloud (Engineering collective)**
 
-- **Platforms/Coolify**: "Deployed apps", whose health check paragraph lists the apps gated by a Dockerfile check and says every other app hard-swaps.
+- **Platforms/Coolify**: "Deployed apps", whose health check paragraph names the dev portal as gated (written 2026-12-04, with what a deploy does and costs in the behavioral model) and says the production portal follows: reworded once production has deployed through the gate.
