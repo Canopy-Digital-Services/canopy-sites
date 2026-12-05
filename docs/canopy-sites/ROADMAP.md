@@ -182,7 +182,7 @@ The MVP's own work (PRD D51).
 
 ### E48 · Deploys and checks
 
-`docs/epics/epic-48-deploys-and-checks.md`. The deploy gate is on dev and proved there, production adopts it with the next release, and CI and the upkeep are not started (as of 2026-12-04). A deploy that lands still fails a few requests as the old container stops, which is open in the epic's section 7. Three jobs: a deploy gate, so a release that fails to start leaves the one before it serving; CI on pushes to `dev` and on release PRs; and the portal on Node 24 with its dependencies past their advisories.
+`docs/epics/epic-48-deploys-and-checks.md`. The deploy gate is on dev and proved there, production adopts it with the next release, and CI and the upkeep are not started (as of 2026-12-05). The few requests a deploy still failed as the old container stopped are ended on dev by a retry at the proxy; putting it on production is open in the epic's section 7. Three jobs: a deploy gate, so a release that fails to start leaves the one before it serving; CI on pushes to `dev` and on release PRs; and the portal on Node 24 with its dependencies past their advisories.
 
 ### E49 · Alerting and records
 
