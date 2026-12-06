@@ -1,6 +1,6 @@
 # Epic 48: Deploys and checks
 
-**Status:** 4.1 and 4.2 are on dev and proved there (2026-12-04): a migration made to fail and a server that can't answer were each rolled back with no request failed, and the rules say so. A deploy that lands can still fail a request as the old container stops, which the gate neither causes nor cures and which is left alone (section 6, 2026-12-05). Production adopts the gate with the next release. 4.3 and 4.4 are not started. Nothing waits on Michael: section 7's two items were answered on 2026-12-05 (section 6).
+**Status:** 4.1 and 4.2 are released (5.26.0, 2026-12-05): both portal apps deploy through the gate, and production's first such deploy was that release's own. A deploy that lands can still fail a request as the old container stops, which the gate neither causes nor cures and which is left alone (section 6, 2026-12-05). 4.3's workflow is written and rehearsed, and waits on the branch `epic-48-ci` for a GitHub permission; nothing runs it yet and `main` is unprotected. 4.4 is prepared on the branch `epic-48-upkeep`, on top of it, and is not on `dev`. Section 7 has the two things that wait on Michael.
 **Phase:** 8, Launch readiness (`docs/canopy-sites/ROADMAP.md`, E48); the first item of "The MVP"
 **Successor:** E49 (alerting and records), after all of this epic (Michael, 2026-12-05).
 
@@ -97,7 +97,7 @@ Proved on dev on 2026-12-04 (the counts are in section 9):
 
 To measure a deploy again: one request every tenth of a second, each its own process with a 40-second limit, so a hung one neither stops the count nor is cut short, and `curl --resolve` so no request looks the name up (section 9 says why). Run the same loop on Webber against the proxy as well (`curl -H 'Host: forms-dev.canopyds.com' http://127.0.0.1/...`), with a POST among the GETs: it is the count that says what the proxy did. From a workstation some requests hang on the way to Cloudflare; a request that hung and reached Webber leaves a "canceled by remote" line in `journalctl -u cloudflared` when the client gives up, and one that never arrived leaves none.
 
-Production adopts the check on its first deploy after the release, from the same Dockerfile. Fox's stopped copies of both apps read it too and need nothing.
+Production adopted the check on 5.26.0's deploy (2026-12-05), from the same Dockerfile. Fox's stopped copies of both apps read it too and need nothing.
 
 ### 4.3 CI
 
@@ -135,13 +135,13 @@ Section 10, each with the change that causes it.
 
 ## 5. Acceptance
 
-- [ ] `GET /healthz` on dev and on production answers 200 with the commit that is serving.
-- [ ] Both portal apps show `custom_healthcheck_found: true` with `health_check_enabled: false`, and a deploy's log shows the wait and "New container is healthy."
+- [x] `GET /healthz` on dev and on production answers 200 with the commit that is serving.
+- [x] Both portal apps show `custom_healthcheck_found: true` with `health_check_enabled: false`, and a deploy's log shows the wait and "New container is healthy."
 - [x] No request fails while the new container starts, through a dev deploy with the gate. The counts from before the gate are in the progress log beside it.
 - [x] A migration made to fail, deployed to dev from a throwaway branch: the deployment is `failed`, `/healthz` names the commit from before, the request loop has no failure, and afterwards dev is on `dev` again with `_prisma_migrations` clean.
 - [x] A build whose `/healthz` answers 500, deployed the same way, is rolled back.
-- [ ] `scripts/deploy-landed.sh dev` exits 0 after a deploy that landed, non-zero after the failed-migration deploy, and 0 at once after a push that touches no watch path. The first two were seen on dev 2026-12-04; the third waits for such a push.
-- [ ] Production's first deploy through the gate is confirmed by `scripts/deploy-landed.sh prod`.
+- [x] `scripts/deploy-landed.sh dev` exits 0 after a deploy that landed, non-zero after the failed-migration deploy, and 0 at once after a push that touches no watch path. The first two were seen on dev 2026-12-04, the third on 2026-12-05.
+- [x] Production's first deploy through the gate is confirmed by `scripts/deploy-landed.sh prod`.
 - [ ] A pull request to `main` with a failing test shows a failed check; a push to `dev` runs the same jobs. Once `main` is protected, that pull request can't be merged.
 - [ ] The workflow uses no secret, its token is read-only, and its actions are pinned to commits.
 - [ ] The portal's images and the workflow run Node 24, `node -v` in the dev app's container says so, and Vitest 5 runs the portal's, the contract's, and the builder's tests.
@@ -193,7 +193,10 @@ On reading the draft:
 
 ## 7. Open
 
-Nothing. The two items put to Michael, protecting `main` and what the migration rule costs, were answered on 2026-12-05 (section 6).
+For Michael. The two items of the first draft, protecting `main` and what the migration rule costs, were answered on 2026-12-05 (section 6).
+
+1. **The `workflow` permission on the workstation's GitHub sign-in.** GitHub refuses a push that adds or changes a file under `.github/workflows/` from a sign-in without the `workflow` scope, and `gh`'s has `repo` without it: the push of 4.3's commit was refused on 2026-12-05. `gh auth refresh -h github.com -s workflow` grants it, in a browser. Until then the workflow can't reach GitHub, so nothing runs it, `main` stays unprotected, and 4.4 waits behind it (section 3).
+2. **Docker Desktop on the workstation gives containers no internet** (2026-12-05: every container answers `Host is unreachable`, and no image can be pulled). 4.4's local half needs it: the dev image rebuilt on Node 24 and the `node_modules` volume reinstalled. A restart of Docker Desktop is the usual cure, and it stops every container on the machine, another session's test runs among them, so it waits for his word.
 
 ## 8. Completion report
 
@@ -218,6 +221,16 @@ Nothing. The two items put to Michael, protecting `main` and what the migration 
   - **Three ordinary deploys of dev**, ten requests a second from outside and ten from Webber, GETs and POSTs: none failed of 1,384 and 1,939. On each the proxy held connections in `SYN_SENT` to the stopped container's address for two to five seconds, and up to five requests in a count answered late, the slowest after 4.9 seconds with a one-second connect timeout and 3.5 with half a second.
   - **Two deploys that changed the labels**, the first sampled from outside only and the second from both. From Webber, none failed of 647 and the slowest took 0.4 seconds: the new routers take every request once their container is healthy, so the stopped one is sent nothing. From outside, 20 requests hung past 40 seconds on the first and 5 on the second, and they were this machine's connection, not dev: the 5 came before the new container had started, cloudflared logged no cancelled request for dev in either run though it logs them for other hosts, and a minute of sampling with no deploy had 10 slow requests from outside against none from Webber.
   - **Taken off** on Michael's decision (section 6). The dev app's labels are Coolify's again with "Readonly labels" on, one deploy put them on the container, and the file was deleted from the proxy once no container named it. Dev afterwards: healthy on `dev` with the gate adopted, both hostnames answering, `deploy-landed.sh dev` exiting 0, and production's two hostnames answering through the proxy. Six deployments that day, all finished, so no mail.
+- 2026-12-05, later: Michael's decisions, 4.3 written, and 4.1 and 4.2 released.
+  - **Decisions** (section 6): the migration rule stays a rule with no script, `main` is protected after one green release PR, the upkeep comes ahead of E49, and a session merges this epic's release PRs when the checks and the smoke pass. The check on migrations left 4.3, its acceptance line, and the Prisma rule's promise of it.
+  - **4.3's workflow** is `.github/workflows/ci.yml`: the `portal` and `builder` jobs, each on the Node its Dockerfile names (read from the file), `actions/checkout` and `actions/setup-node` pinned to commits, a read-only token, no secret. Rehearsed before any push on a clean checkout (`git archive`) with an empty environment and a scratch `postgres:17-alpine`: the install with its check, the contract build, `db:generate`, lint, the build, and the suite passed, as did the builder's typecheck and its 25 tests. No test leaned on the dev container. The rehearsal ran on the workstation's Node 24, since containers there had no internet that day (section 7).
+  - **The push was refused**: "refusing to allow an OAuth App to create or update workflow `.github/workflows/ci.yml` without `workflow` scope". The commit, with the lines it adds to CLAUDE.md, the tests rule, the builder's README, and the checklist, waits on the branch `epic-48-ci`. Not done: a run on GitHub and its time, the pull request with a failing test, `main`'s protection.
+  - **5.26.0** took 4.1 and 4.2 to production with three Editor fixes from other sessions and no migration. The release smoke passed on dev at `f57551cc`. Production's deployment used "the custom healthcheck from the Dockerfile", waited the 10-second start period, read `healthy` on the first try, logged "New container is healthy.", and removed the old container 5 seconds later. `scripts/deploy-landed.sh prod` exited 0, `/healthz` on both hostnames named the merge commit, and both apps read `custom_healthcheck_found: true` with `health_check_enabled: false`.
+  - **A push with no watch path in it** (a docs commit, that day): `scripts/deploy-landed.sh dev` exited 0 at once, saying no deploy was coming.
+  - **4.4 prepared, not landed.** On the branch `epic-48-upkeep`, on top of `epic-48-ci`, one commit each: `uuid` and its types removed; `js-yaml` to 3.15.2 and 4.3.2 and `cross-spawn` to 7.1.2; Prisma 7.10.1; Node 24 in both Dockerfiles with Vitest 5.1.2 and `@types/node` 24 in the portal and the contract. Checked there on the workstation's Node 24 with a clean install, an empty environment, and a scratch Postgres: lint, `tsc`, the build, the portal's 66 test files and the contract's 3 under Vitest 5.1.2, and the builder's typecheck and tests all pass, with no test changed. The tree after the Prisma commit passed the same checks under Vitest 4. Prisma's release notes from 7.4.0 to 7.10.1 name nothing breaking: the `prisma-client-js` generator with no `output` generates as before, with no warning, and the `pg` adapter stands.
+  - **What the preparation turned up**, each now in `.claude/rules/docker.md` on that branch: `npm audit fix` stops on npm 10.8.2 ("Cannot read properties of null (reading 'edgesOut')") and under npm 11 moves Prisma along with everything else, so the two lockfile fixes were `npm update`; an install of Prisma 7.10.1 over the lockfile nested it under `apps/portal/node_modules`, which `hoisted-dependencies.test.ts` refused, and `@types/node` 25 stayed at the root until its lockfile entries were deleted.
+  - **`npm audit --omit=dev` on that branch** reports one package, `effect` 3.20.0 (high: a ReDoS in `Schema.TemplateLiteral`). `@prisma/config` pins it exactly and no release of Prisma 7 moves it. It stays: the config loader runs it on this repo's own `prisma.config.ts` at container start, on nothing a visitor or owner sends, and Prisma 8 is outside this epic (section 2).
+  - **Not done for 4.4**: anything on `dev`; the dev image rebuilt on Node 24 and its volume reinstalled; the dev deploy with its three checks (a sign-in, the claim page's picture, a submission email); the release.
 
 ## 10. Docs this makes stale
 
