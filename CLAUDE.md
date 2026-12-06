@@ -19,7 +19,7 @@ This repo is the unified Canopy portal (npm workspaces): `apps/portal/` is the N
 
 Canopy Forms: embedded forms for static websites, built in a visual editor, embedded with two lines of HTML, and managed in a dashboard with email notifications. The same app is the portal for Canopy Sites clients, who get Quick Edit, an Editor, and Stats beside Forms.
 
-Next.js 16 · React 19 · Prisma 7 · TypeScript 5 · Tailwind v4 · Vitest 4 · Node 20. No auth library: sessions are ours (`src/lib/session.ts`, PRD D16). Each is a recent major with breaking changes from what older training data knows; its rule loads with the files that use it. When training data led you to a wrong command, flag, or API, correct that rule in the same session.
+Next.js 16 · React 19 · Prisma 7 · TypeScript 5 · Tailwind v4 · Vitest 5 · Node 24. No auth library: sessions are ours (`src/lib/session.ts`, PRD D16). Each is a recent major with breaking changes from what older training data knows; its rule loads with the files that use it. When training data led you to a wrong command, flag, or API, correct that rule in the same session.
 
 Identify which layer a change touches before starting.
 
