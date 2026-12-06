@@ -31,7 +31,7 @@ Every site on Sites deploys through its own Coolify app until E36: publish is a 
 
 Nothing has launched (PRD D51). The MVP is the owners of today's client sites (the test site and Clients 1 to 3; the key is the Nextcloud page "Client Sites") claiming their portal, editing, previewing, and publishing safely. Its work, in order; an item leaves this list when it ships:
 
-1. **E48, deploys and checks**: its deploy gate and CI first, and its upkeep (Node 24, the dependencies) after E49's alerting.
+1. **E48, deploys and checks**: its deploy gate, then CI, then its upkeep (Node 24, the dependencies), all ahead of E49 (Michael, 2026-12-05).
 2. **E49, alerting and records**: the outside check and the alerts first.
 3. **Mail that can carry a launch**, before claim links go to clients. The portal sends through the mail account that carries Canopy's own mailboxes and a client's, under one small daily ceiling (the private page). Past it, the portal's mail stops almost silently: the operator sees "Copy the link instead" for a claim link, a request to Michael waits in the operator console with no email, and a submission notification fails in the container's output only. The candidate is Cloudflare Email Sending over SMTP, which the portal can move to by changing four variables on each app; sending from Canopy's own server was ruled out (the private page). A cap on notification mail and confirmed recipients come with Forms opening to the public, not with this.
 4. **The Editor and Quick Edit for a first owner**:

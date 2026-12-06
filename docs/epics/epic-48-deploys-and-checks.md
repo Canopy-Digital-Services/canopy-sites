@@ -1,8 +1,8 @@
 # Epic 48: Deploys and checks
 
-**Status:** 4.1 and 4.2 are on dev and proved there (2026-12-04): a migration made to fail and a server that can't answer were each rolled back with no request failed, and the rules say so. A deploy that lands can still fail a request as the old container stops, which the gate neither causes nor cures and which is left alone (section 6, 2026-12-05). Production adopts the gate with the next release. 4.3 and 4.4 are not started. Section 7 has two items for Michael.
+**Status:** 4.1 and 4.2 are on dev and proved there (2026-12-04): a migration made to fail and a server that can't answer were each rolled back with no request failed, and the rules say so. A deploy that lands can still fail a request as the old container stops, which the gate neither causes nor cures and which is left alone (section 6, 2026-12-05). Production adopts the gate with the next release. 4.3 and 4.4 are not started. Nothing waits on Michael: section 7's two items were answered on 2026-12-05 (section 6).
 **Phase:** 8, Launch readiness (`docs/canopy-sites/ROADMAP.md`, E48); the first item of "The MVP"
-**Successor:** E49 (alerting and records). Its outside check and its alerts come after 4.1 to 4.3 here and before 4.4.
+**Successor:** E49 (alerting and records), after all of this epic (Michael, 2026-12-05).
 
 > **Before starting, read `CLAUDE.md` and any referenced docs relevant to the work**, plus `.claude/rules/docker.md`, `.claude/rules/prisma.md` ("Schema changes" and "When a migration fails on deploy"), `.claude/rules/tests.md`, `apps/portal/Dockerfile`, `apps/portal/scripts/start.sh`, and the Nextcloud Engineering page `Platforms/Coolify.md` (the "Behavioral model" entries on health checks and failed builds, and "Deployed apps").
 
@@ -12,7 +12,7 @@
 
 A release that fails to start leaves the one before it serving, and a change is checked by something other than the session that wrote it.
 
-An agent session writes, pushes, and releases every change in this repo; Michael decides and is told (section 6). So each control here is a machine that refuses or reports, and none waits on a person: no approval, no reviewer, no sign-off. A rule that would lean on a session remembering it is a command with an exit code or a check that fails.
+An agent session writes, pushes, and releases every change in this repo; Michael decides and is told (section 6). So each control here is a machine that refuses or reports, and none waits on a person: no approval, no reviewer, no sign-off. A rule that would lean on a session remembering it is a command with an exit code or a check that fails, wherever the failure is worth a check. The migration rule is the one left as a rule (section 6, 2026-12-05).
 
 What happens today (as of 2026-12-03):
 
@@ -36,7 +36,7 @@ This epic is three jobs that share a purpose and no code:
 
 - **A health route (4.1)**: `/healthz` says this container is serving, and which commit it is.
 - **The deploy gate (4.2)**: a `HEALTHCHECK` in the portal's Dockerfile, which Coolify adopts; the rule that a migration leaves the release before it working; a command that says whether a deploy landed; a test on dev with a migration made to fail.
-- **CI (4.3)**: one workflow of two jobs, a check that holds the migration rule, and `main` requiring the jobs.
+- **CI (4.3)**: one workflow of two jobs, and `main` requiring the jobs.
 - **Upkeep (4.4)**: Node 24 with Vitest 5, Prisma within 7, the lockfile fixes, `uuid` removed.
 - **Docs (4.5)**: section 10.
 
@@ -56,9 +56,8 @@ This epic is three jobs that share a purpose and no code:
 ## 3. Order
 
 - **4.1 and 4.2 together, first.** On dev, proved with a migration made to fail (4.2), then to production in a release with no migration in it, so the gate's first production deploy tests the gate alone.
-- **4.3 next.** It needs nothing from 4.1 or 4.2. Requiring it on `main` waits for Michael (section 7, item 1).
-- **E49's outside check and alerts** are better in place before 4.4 (the ROADMAP's MVP order). Nothing in 4.4 depends on them.
-- **4.4 last**, once 4.1 to 4.3 are released: they are what catches an upgrade that breaks the start or a test. Inside it, smallest first: `uuid`, the lockfile fixes, Prisma, then Node 24 with Vitest 5.
+- **4.3 next.** It needs nothing from 4.1 or 4.2. `main` requires it once it has passed on one real release PR (section 6, 2026-12-05).
+- **4.4 last**, once 4.1 to 4.3 are released: they are what catches an upgrade that breaks the start or a test. Inside it, smallest first: `uuid`, the lockfile fixes, Prisma, then Node 24 with Vitest 5. It comes ahead of E49's alerting (section 6, 2026-12-05); nothing in it depends on E49.
 
 About three sessions: 4.1 with 4.2; 4.3; 4.4.
 
@@ -86,7 +85,7 @@ Requirements:
 
 - **A `HEALTHCHECK` in the runner stage of `apps/portal/Dockerfile`** that asks `http://127.0.0.1:3000/healthz` with what the image already has (Node's `fetch`, or the `wget` Alpine ships) and carries its flags. Coolify's own check stays off on both apps: turned on, it replaces the Dockerfile's.
 - **The window covers a start that migrates.** The window is the start period plus retries times interval. A container still migrating when it ends is stopped mid-migration: Postgres rolls the migration back, `_prisma_migrations` keeps the started row, and every later start stops at `P3009` until the Prisma rule's recovery is run. Make the window at least 2 minutes. Keep the start period short and get the length from retries, since Coolify sleeps the full start period on every deploy. A migration expected to run longer widens the window in the release that carries it.
-- **A migration leaves the release before it working.** With the gate, the old container serves against the new schema: for seconds on every deploy, and for as long as a repair takes when the new container's migration applied and its server then failed. So one release only adds: a table, a nullable column, a column with a default, an index. A rename, a type change, a new `NOT NULL` without a default, and a drop are each split over two releases, as dropping a column already is. `.claude/rules/prisma.md` says so under "Schema changes", in place of the sentences saying a failed migration takes the app down.
+- **A migration leaves the release before it working.** With the gate, the old container serves against the new schema: for seconds on every deploy, and for as long as a repair takes when the new container's migration applied and its server then failed. So one release only adds: a table, a nullable column, a column with a default, an index. A rename, a type change, a new `NOT NULL` without a default, and a drop are each split over two releases, as dropping a column already is. `.claude/rules/prisma.md` says so under "Schema changes", in place of the sentences saying a failed migration takes the app down. It is a rule a session follows when it reads the generated SQL, with no check behind it (section 6, 2026-12-05).
 - **One command says whether a deploy landed.** After the gate a failed deploy is quiet: the old release serves and nothing looks wrong. `scripts/deploy-landed.sh <dev|prod> [commit]` fetches, then asks that environment's `/healthz` until the commit it names is the target or contains it, and exits 0. The target defaults to the tip of the environment's branch on `origin`. It exits 0 at once when nothing between the serving commit and the target touches the deploy's watch paths (CLAUDE.md, Environments), and non-zero when its wait runs out, printing the commit that is serving. The wait covers a build and the gate's window. A session reports a deploy as landed on that exit code and on nothing else. It replaces the Prisma rule's "tell the user to check the Coolify logs", and CLAUDE.md's Push and Release steps run it. Why a deploy didn't land is read in `application_deployment_queues` (the Coolify page).
 
 Proved on dev on 2026-12-04 (the counts are in section 9):
@@ -107,8 +106,7 @@ Production adopts the check on its first deploy after the release, from the same
 - **A builder job**, on Node 24: `@canopy/builder`'s `test` and `typecheck`. The root `npm test` runs the portal and the contract only, so nothing runs the builder's today.
 - **It holds no secret.** The repo is public, so anyone can open a pull request and run the workflow. It uses no repository secret, declares `permissions: contents: read`, triggers on `pull_request` and never `pull_request_target`, and pins each action to a commit. What the build wants from the environment (`NEXT_PUBLIC_APP_URL`, and whatever else running it turns up) is a placeholder written in the file.
 - **A test that passes in the container and fails in CI is fixed, not skipped.** It leaned on something the dev container has (a host name, a mounted file, `.env`), and that assumption is the bug. Any test left skipped in CI is named in the progress log with its reason.
-- **A check holds 4.2's migration rule.** Nobody reads a migration before it ships, so the rule is a script, `apps/portal/scripts/check-migrations.mjs`, run in the portal job and by hand before a commit. It reads each `migration.sql` that `origin/main` doesn't have and fails on a dropped table or column, a rename, a type change, and a `NOT NULL` with no default. A file passes with a comment line that starts `-- safe for the release before:` and says why (the second half of a split, or a table this release created). A unit test covers each statement it refuses and the comment that passes one.
-- **`main` requires both jobs**, through a pull request, with administrators included and no approval, once Michael says so (section 7, item 1). `gh pr merge` then refuses a release PR whose checks are red or unfinished, and CLAUDE.md's Release steps say to wait for them.
+- **`main` requires both jobs**, through a pull request, with administrators included and no approval, once the workflow has passed on one real release PR (section 6, 2026-12-05). `gh pr merge` then refuses a release PR whose checks are red or unfinished, and CLAUDE.md's Release steps say to wait for them.
 - How long a run takes goes in the progress log.
 
 ### 4.4 Upkeep
@@ -144,8 +142,7 @@ Section 10, each with the change that causes it.
 - [x] A build whose `/healthz` answers 500, deployed the same way, is rolled back.
 - [ ] `scripts/deploy-landed.sh dev` exits 0 after a deploy that landed, non-zero after the failed-migration deploy, and 0 at once after a push that touches no watch path. The first two were seen on dev 2026-12-04; the third waits for such a push.
 - [ ] Production's first deploy through the gate is confirmed by `scripts/deploy-landed.sh prod`.
-- [ ] `check-migrations.mjs` fails the portal job on a migration that drops a column and passes it with the comment line.
-- [ ] A pull request to `main` with a failing test shows a failed check; a push to `dev` runs the same jobs. Once item 1 of section 7 is a yes, that pull request can't be merged.
+- [ ] A pull request to `main` with a failing test shows a failed check; a push to `dev` runs the same jobs. Once `main` is protected, that pull request can't be merged.
 - [ ] The workflow uses no secret, its token is read-only, and its actions are pinned to commits.
 - [ ] The portal's images and the workflow run Node 24, `node -v` in the dev app's container says so, and Vitest 5 runs the portal's, the contract's, and the builder's tests.
 - [ ] `npm audit --omit=dev` reports nothing high or critical, or the progress log names what is left and why. `uuid` is gone from `apps/portal/package.json`.
@@ -167,7 +164,7 @@ Section 10, each with the change that causes it.
 Asked for this epic with the changes a review of the E48 and E49 briefs proposed that day:
 
 - **The deploy check asks nothing but the portal**, and the health answer that covers the builder is a second one, E49's.
-- **CI runs on pushes to `dev` too**, and is meant to be required on `main` (the switch itself is section 7, item 1).
+- **CI runs on pushes to `dev` too**, and is meant to be required on `main` (he said when on 2026-12-05, below).
 - **The order**: the gate, CI, E49's alerting, then upkeep.
 
 On reading the draft:
@@ -177,10 +174,14 @@ On reading the draft:
 ### Michael (2026-12-05)
 
 - **The requests a deploy fails as the old container stops are left alone.** He said yes to trying a retry at the proxy on dev, and once it worked asked whether it was more than the portal needs. It was. The measurement that found the failures ran at ten requests a second; at a request every ten seconds the same window is about one failed request in thirty deploys. The retry asked for a file in the proxy's config that Coolify doesn't write, without which the app answers 503, and for the app's proxy labels to be kept by hand. It came off dev the same day (section 9). The Docker rule says what a deploy can cost and when to look again.
+- **The migration rule is a rule in `.claude/rules/prisma.md`, with no script behind it.** The draft had CI refuse a migration that drops, renames, or retypes. Put to him as what an owner would see, he chose the rule alone. Broken, it costs a save that fails in the seconds of a swap and works when tried again, and every query on what changed for as long as a repair takes if the new container then fails to start. Of the 61 migrations so far (counted that day), six drop a column, which already takes two releases, one renames and retypes, and one sets a column `NOT NULL`: too rare for a script and its test to earn their keep.
+- **`main` is protected once CI has passed on one real release PR**: a pull request and both jobs required, administrators included, no approval.
+- **The upkeep (4.4) comes now**, ahead of E49's alerting.
+- **A session merges each of this epic's release PRs** once build, lint, the tests, and the release smoke on dev pass, and stops and tells him when anything fails.
 
 ### Agent calls inside scope
 
-- **A rule a session would have to remember is a command or a check.** Whether a deploy landed is an exit code (4.2), and the migration rule is a script CI runs (4.3). A session's own report that it did either is what this epic stops relying on, and the next session reads the result without being told.
+- **A rule a session would have to remember is a command or a check.** Whether a deploy landed is an exit code (4.2), and whether the build, the lint, and the tests pass is CI's answer (4.3). A session's own report of either is what this epic stops relying on, and the next session reads the result without being told.
 - **`main` is protected by checks, with no approval.** A reviewer is one person checking another, and here an agent opens and merges the PR. The protection stays: CLAUDE.md's "never pushed to directly" is a rule a session follows, GitHub refusing is one it can't break, and a push to `main` deploys production.
 
 - **The Dockerfile's check, not Coolify's own.** It is in the repo, one line serves both apps and Fox's copies, and it is the path the Coolify page records as working.
@@ -192,10 +193,7 @@ On reading the draft:
 
 ## 7. Open
 
-For Michael.
-
-1. **Protecting `main`.** Requiring a pull request and both CI jobs, administrators included and no approval, means GitHub refuses a direct push to `main` and a merge of a red release PR, for his account too, which is the one sessions push as. Nothing pushes to `main` today except a release merge (CLAUDE.md), and the contract's release tags aren't affected. It costs a session the wait for the checks and costs Michael nothing. Recommended: yes, switched on after the workflow has passed on one real release PR, so a check that turns out flaky isn't made a gate on its first day.
-2. **What the migration rule costs.** From 4.2 on, a rename or a type change takes two releases, as a dropped column does now. The brief already says so; it is here because it is the one part of this epic that changes how every later schema change is written. The alternative is to allow such a migration in one release and accept that the old container fails the queries it touches until the switch, and keeps failing them if the new one doesn't start. Recommended: keep the rule, held by 4.3's check. The second case is exactly the one the gate exists for.
+Nothing. The two items put to Michael, protecting `main` and what the migration rule costs, were answered on 2026-12-05 (section 6).
 
 ## 8. Completion report
 
@@ -230,7 +228,7 @@ Each lands with the change that causes it, never in a later pass.
 What 4.1 and 4.2 made stale is written (2026-12-04). Still to come:
 
 - `CLAUDE.md`: the stack line (Vitest 4, Node 20) with 4.4; the Release steps, where the release waits for green checks before the merge, with 4.3.
-- `.claude/rules/prisma.md`: "Schema changes", where the sentence saying nothing checks the migration rule gives way to the check and its comment line, with 4.3; the installed version with 4.4.
+- `.claude/rules/prisma.md`: the installed version with 4.4.
 - `.claude/rules/docker.md`: "The production image", once production has the gate; the dev stack's Node with 4.4.
 - `.claude/rules/tests.md`: CI as a second place the suite runs, and the last sentence, on Vitest and Node, with 4.4.
 - `docs/epics/epic-38-link-and-claim.md`: the line saying the image runs Node 20, which can't run TypeScript.
