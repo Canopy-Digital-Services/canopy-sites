@@ -82,7 +82,7 @@ Format: `feat(scope): description`, also `fix`, `docs`, `refactor`. Scope is the
 
 ### Push
 
-Confirm `git status` is clean (committing anything outstanding as proper atomic commits first), `git push origin dev`, then report which commits went up.
+Confirm `git status` is clean (committing anything outstanding as proper atomic commits first), `git push origin dev`, then report which commits went up. `scripts/deploy-landed.sh dev` then says whether the deploy landed: it exits 0 once dev serves the pushed commit (at once when the push touched no watch path), and non-zero when the deploy failed, which leaves the release before it serving and looks like nothing from outside. Call a deploy landed on that exit code and nothing else.
 
 ### Release (dev → main)
 
@@ -91,8 +91,8 @@ Confirm `git status` is clean (committing anything outstanding as proper atomic 
 3. `gh pr create --base main`.
 4. Title summarizes the release, e.g. `v4.5.0: Field validation overhaul + embed theme fixes`.
 5. Body groups key changes by category (features, fixes, docs), written as a summary rather than a dump of commit messages.
-6. Once dev has deployed the pushed commits, run the release smoke (`docs/VERIFICATION_CHECKLIST.md` section 9) and report it in the PR.
-7. When the user asks to release or deploy prod, merge the PR (`gh pr merge --merge`). The user does not merge release PRs. Merging `main` triggers the prod deploy; confirm it landed before reporting done.
+6. Once dev has deployed the pushed commits (`scripts/deploy-landed.sh dev` exits 0), run the release smoke (`docs/VERIFICATION_CHECKLIST.md` section 9) and report it in the PR.
+7. When the user asks to release or deploy prod, merge the PR (`gh pr merge --merge`). The user does not merge release PRs. Merging `main` triggers the prod deploy; `scripts/deploy-landed.sh prod` says whether it landed, and only its exit 0 is reported as done.
 
 ### After a merge to main
 
@@ -106,7 +106,7 @@ GitHub's merge commit lands on `main` only, so the branches diverge by exactly o
 | Dev | `https://forms-dev.canopyds.com`, `https://sites-dev.canopyds.com` | `dev` | `wogw0skcsgck80cs4gscs0c0` |
 | Prod | `https://forms.canopyds.com`, `https://sites.canopyds.com` | `main` | `j80s80ow8ss4444kk40cscsc` |
 
-Deployment is Coolify's, not this repo's: no deploy commands here. On push it builds `apps/portal/Dockerfile` with the repo root as context and runs `scripts/start.sh` (migrations, then `node server.js`; why there is in its header comment). Coolify's own API and behavior are documented in the Nextcloud Engineering collective (below).
+Deployment is Coolify's, not this repo's: no deploy commands here. On push it builds `apps/portal/Dockerfile` with the repo root as context and runs `scripts/start.sh` (migrations, then `node server.js`; why there is in its header comment), and it swaps containers only once the new one answers `/healthz` (the gate, and which environments have it: `.claude/rules/docker.md`, "The production image"). Coolify's own API and behavior are documented in the Nextcloud Engineering collective (below).
 
 - `NEXT_PUBLIC_APP_URL` must be set as a Coolify **build arg**, since it is baked into the bundle.
 - `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` must be set as a Coolify **build arg** on each app (base64 of 32 random bytes, one key per environment, never changed without a reason). Next salts every server action's id with it. Without it each build makes a new key, so a page open across a deploy can't call the server until it is reloaded: on 2026-11-13 a release restarted the portal under an open Editor and its saves were refused. With the key fixed, an action keeps its id while its file and export name stay the same (checked: two builds with one key gave the same 56 ids; a build without it gave different ones). A page from before a deploy still fails on an action that deploy renamed, moved or removed, which is why the Editor keeps unsent edits (`src/lib/unsaved-edits.ts`).

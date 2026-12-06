@@ -1,6 +1,6 @@
 # Canopy Sites: Roadmap and Epic Briefs
 
-**Status:** 2026-11-24. Companion to `docs/canopy-sites/PRD.md`, which owns *what and why*. This doc owns *order*, the brief for each epic not yet written up, and the known gaps that belong to no epic yet.
+**Status:** 2026-12-04. Companion to `docs/canopy-sites/PRD.md`, which owns *what and why*. This doc owns *order*, the brief for each epic not yet written up, and the known gaps that belong to no epic yet.
 
 **For the agent reading this:** each brief below is a starting point, not a full epic doc. When you pick one up, write the full epic in `docs/epics/epic-N-*.md` (Goal / Scope / Requirements / Acceptance), list it in `docs/epics/README.md`, and work from that; its brief here shrinks to a pointer. When the epic ships, its doc moves to the Nextcloud archive (`docs/epics/README.md` says where) and its brief goes. `CLAUDE.md` loads by itself, and so does each rule in `.claude/rules/` with the files it covers. One epic per Claude Code session is the intended grain.
 
@@ -20,7 +20,7 @@ Phase 5  Client 1                     [its repo]           E40                  
 Phase 6  Site kit                     [site-kit, starter]  E41                        (before the next client site)
 Phase 7  New client builds            [webber, this repo]  E43 → E44, E45             (before the next site built from scratch)
 Phase 8  Launch readiness             [this repo, webber]  E48, E49                   (the MVP's own work)
-Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E52   (Services now, then button and menu text; after the MVP: Gallery, Events, E55 past its first step; Booking when a client needs it)
+Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E52   (Services now, then button and menu text; after the MVP: Gallery, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
 Phase 10 Keeping a site true          [this repo]          E58, E59, E60, E61         (order to decide)
 Phase 11 Passkeys                     [this repo]          E62                        (after the MVP)
 ```
@@ -31,14 +31,15 @@ Every site on Sites deploys through its own Coolify app until E36: publish is a 
 
 Nothing has launched (PRD D51). The MVP is the owners of today's client sites (the test site and Clients 1 to 3; the key is the Nextcloud page "Client Sites") claiming their portal, editing, previewing, and publishing safely. Its work, in order; an item leaves this list when it ships:
 
-1. **E48, deploys and checks.**
-2. **E49, alerting and records.**
+1. **E48, deploys and checks**: its deploy gate, then CI, then its upkeep (Node 24, the dependencies), all ahead of E49 (Michael, 2026-12-05).
+2. **E49, alerting and records**: the outside check and the alerts first.
 3. **Mail that can carry a launch**, before claim links go to clients. The portal sends through the mail account that carries Canopy's own mailboxes and a client's, under one small daily ceiling (the private page). Past it, the portal's mail stops almost silently: the operator sees "Copy the link instead" for a claim link, a request to Michael waits in the operator console with no email, and a submission notification fails in the container's output only. The candidate is Cloudflare Email Sending over SMTP, which the portal can move to by changing four variables on each app; sending from Canopy's own server was ruled out (the private page). A cap on notification mail and confirmed recipients come with Forms opening to the public, not with this.
 4. **The Editor and Quick Edit for a first owner**:
    - A mark that shows on text a template wraps word by word. The dotted `text-decoration` underline (`src/lib/canvas-bridge.ts`) doesn't reach inline-block children, so canopyds.com's headline shows dots between its words; an outline or a background on the marked element doesn't depend on it.
    - The canvas's Quick Edit box (`ScopedQuickEdit`, a 224 px scroll area) scrolls to the end of a tall request card, with the reply that explains it out of view. Keep the reply in view.
    - Text that art is drawn against is Canopy's (PRD D56). On each site: lock the field's address on the `Site` row, take its mark out of the template, and keep the guide's list of them so Quick Edit offers the request to Michael. canopyds.com's hero headline is the known one, and its `Marked.astro` on marked text goes; Client 1's and the test site's guides list theirs.
    - New photos become a request card, which can't carry a photo. Until E50, the reply says how to get the photo to Michael.
+   - Every marked field on each site, opened on the canvas by a script before its owner claims. Each site is built by hand, so its marked text sits in markup the bridge (`src/lib/canvas-bridge.ts`) hasn't met: on canopyds.com a second click in an open field inside a link loaded the live site in the frame, found by using the Editor (fixed 2026-12-04). The script loads each page as the canvas does (the Sites Onboarding Runbook's section 2, step 9) and, for each marked field, opens it, clicks in it, types, and cancels, in Chromium and Firefox. It fails when the frame leaves the canvas, the click places no caret, or the text isn't put back. It lives in this repo, since it runs the portal's bridge, and it is the bridge's own test. Step 9 then runs it for a new site and after a change to a site's templates.
 5. **Epics 33, 37, and 38 closed**: their unticked acceptance boxes, mostly Michael's own checks.
 6. **Client 1's claim** (Epic 40, 4.7): the first client owner.
 7. **Client 2's claim** (Epic 46).
@@ -50,7 +51,7 @@ Nothing has launched (PRD D51). The MVP is the owners of today's client sites (t
 
 - The Editor on phones. If it isn't offered below a width, Quick Edit is the whole product on a phone. The Editor at a phone's width is unchecked.
 - Quick Edit's conversation surviving a reload or a tab switch. `quick-edit-workspace.tsx` keeps it in component state, so a reload empties the chat, and an unsent request card stays `DRAFT` with nothing listing it. It weighs more if phones get Quick Edit only.
-- Dated notices on client sites. Only the demo has `announcements`, so "we're closed Friday" is a request to Michael, and nothing rebuilds a client site at midnight before E36; a nightly redeploy of the site's app would cover it until then.
+- Dated notices on client sites (E63, banners): whether it is in the MVP. Only the demo has `announcements`, so "we're closed Friday" is a request to Michael, and nothing rebuilds a client site at midnight before E36; a nightly redeploy of the site's app would cover it until then.
 - Quick Edit spend the operator can see. Cost is recorded per conversation and shown nowhere; the only bound is 60 messages an hour per account. An owner turn cost 1 to 7 cents (2026-11-09).
 - Quick Edit changing a look-alike when the owner names text that lives in a template (on one client site, a menu's descriptions), since it reads the content files, never the rendered page. Parked by Michael (2026-11-13): the fix needs nuance, and mustn't refuse an ordinary request that mentions the menu.
 - Pages other than the Editor failing quietly when the server can't be reached: the Sites chrome's status poll, Publish on the preview page, Quick Edit's send, and Discard. One wrapper that says to reload the page, or leave it.
@@ -131,7 +132,7 @@ Goal: the code every Sites repo copies today lives in one versioned package, so 
   - **Build parity**: a check that the builder-style build and the production image name the same `_astro` files.
 - The starter (`canopy-site-template`): an Astro 7 repo wired to the kit and the contract, with the Dockerfile (`npm ci --ignore-scripts`), `nginx.conf` with CORS, Tailwind reading `src/` only, Umami with `data-domains`, and a `SITE_GUIDE.md` skeleton. The Sites Onboarding Runbook's section 2 starts from it.
 - canopyds.com and every client site move onto the kit; the demo with its contract upgrade.
-- Open for the epic doc: whether fixed lists move from the `Site` row into the guide's front matter, beside counts, since both are facts of the design; and a job that bumps the contract or kit on every site, builds, compares, and pushes, since a bump across 50 sites is otherwise 50 repo changes.
+- Open for the epic doc: whether fixed lists move from the `Site` row into the guide's front matter, beside counts, since both are facts of the design, and locks with them, so the marks check can refuse a mark on a locked address (PRD D56); whether that check also refuses a marked element that holds more than its text (a drawing set inside a heading, as beside canopyds.com's door names), since the bridge writes a closed field back as plain text; and a job that bumps the contract or kit on every site, builds, compares, and pushes, since a bump across 50 sites is otherwise 50 repo changes.
 - Acceptance: a new site from the starter passes the runbook's section 2 with no code copied from another site; a fix in the kit reaches canopyds.com and Client 1 by a version bump; the measure command reproduces Client 1's limits and catches a layout change that makes one stale.
 
 ---
@@ -181,23 +182,19 @@ The MVP's own work (PRD D51).
 
 ### E48 · Deploys and checks
 
-Goal: a release that fails to start leaves the one before it serving, and a change is checked by something other than the session that wrote it.
-
-- A `/healthz` route, a Dockerfile `HEALTHCHECK`, and health-gated deploys on the portal apps. Today migrations run after Coolify has swapped containers, so a failed migration leaves the portal down until fixed by hand, and every release blips. A migration is written so the release before it can run against it (add first, remove in a later release)
-- A workflow on pull requests to `main`: build, lint, and the suite against a Postgres service. The repo has no CI
-- The portal on Node 24 (it builds on `node:20-alpine`, out of maintenance since 2026-04-30), with Vitest 5; the Prisma CLI past its advisories, `js-yaml` under `gray-matter` past its own, and `uuid` dropped (declared, never imported)
-- Acceptance: a migration that fails on dev leaves dev serving the previous release; a pull request with a failing test shows it failed
+`docs/epics/epic-48-deploys-and-checks.md`. The deploy gate is on dev and proved there, production adopts it with the next release, and CI and the upkeep are not started (as of 2026-12-05). A deploy that lands can still fail a request as the old container stops, which is left alone at this traffic (`.claude/rules/docker.md`, "Deployed apps"). Three jobs: a deploy gate, so a release that fails to start leaves the one before it serving; CI on pushes to `dev` and on release PRs; and the portal on Node 24 with its dependencies past their advisories.
 
 ### E49 · Alerting and records
 
 Goal: Michael is told when the portal or the builder is down, and what happened on the platform can be looked up afterwards. Today a stopped portal, a stopped builder, a failed nightly rebuild, and a failed publish are each silent, and operator actions are a JSON line in the container's output, which a deploy replaces.
 
-- A check from outside Webber on the portal's health, which answers for the builder too (the builder has no public address), alerting through a channel that doesn't depend on Webber
-- An alert on a failed nightly rebuild, a failed publish, and a builder error
+- A check from outside Webber on a health answer of the portal's that asks the database and the builder too (the builder has no public address), alerting through a channel that doesn't depend on Webber. It is a second answer on a path of its own, never the deploy check `/healthz`: that one decides routing, so it asks nothing but the portal (Epic 48, section 2)
+- An alert on a failed nightly rebuild, a failed publish, and a builder error, as mail to the mailbox the reader below watches
 - An audit table for operator actions and sign-in events, replacing the lines printed to the container
 - A request log at the proxy on both boxes, without query strings and with a retention period (the Nextcloud Engineering page "Logging and Detection 2026-11-10")
-- Open for the epic doc: what does the checking (the health tool the New Client Checklist names, an outside monitor, or Cloudflare), and where alerts go: email shares the portal's mail ceiling, a text or a push doesn't
-- Acceptance: with the dev portal stopped, Michael is alerted within minutes, and the same check covers production's portal and builder; an operator action and a sign-in from the week before can be found
+- **Who is told, and how (Michael, 2026-12-04).** Claude Duet reads the alert mail: a watch on Michael's Canopy mailbox, where every source already mails (Cloudflare's tunnel and pool alerts, Coolify's failed deployments, the boxes' `OnFailure` and WAN failover mail). It messages him and can hand a fix to a Claude Code session. The fleet's 2026-09-07 incident found alert mail unread (Incident Reports collective), which is why the mail gets a reader. Duet is the reader and never the pager: by its own report (2026-12-03) nothing wakes it when mail arrives, a watch runs hourly at best, and its message is an ordinary push from the Claude app. The watch runs hourly from 7 AM to 9 PM Pacific (set up 2026-12-04), so an alert waits up to an hour by day and until 7 AM overnight. Tried that day with two test mails placed in the mailbox, one in each folder it reads: the next check reported both within a minute and left them unread. One alert goes straight to his phone with nothing deciding in between: the outside check failing on production. Everything else waits for the reader, a rolled-back deploy included, since Epic 48's gate leaves the release before it serving. Coolify's own push channels (Pushover, Telegram, Slack, Discord, a webhook in 4.7.5) stay off: one switch covers every app, so each failed dev build would reach the phone
+- Open for the epic doc: what does the outside check (the health tool the New Client Checklist names, an outside monitor, or Cloudflare; the fleet's decision log in the Engineering collective rejected Uptime Kuma for Cloudflare's alerts), and what carries its push. Read from Cloudflare's API on 2026-12-04: one load balancer monitor asks `health.canopyds.com` on each box every 60 seconds, and it is the monitor of the `webber` and `fox` pools, so the portal's answer never joins it (the trap `/healthz` avoids); nothing asks the portal; the zone is on the Free plan with no standalone health check; the account's alerts go by email and may also go to a webhook, with none set up. Pushover is the candidate for the push: one HTTPS request, and a level that repeats until acknowledged. The reader's handoff to a session is Duet's own account, untried. The test mails came from Michael's own address, so a mail from a real source reaching him through the reader is still to see: Epic 48's proof on dev put four of Coolify's "Deployment failed" mails in the mailbox on 2026-12-04 (about 4:20 to 4:45 PM Pacific), and whether the reader reported them is not recorded here yet
+- Acceptance: with the check pointed at dev and the dev portal stopped, the push reaches Michael's phone within minutes, and the same check covers production's portal and builder; an alert mail from a real source reaches him through the reader; an operator action and a sign-in from the week before can be found
 
 ---
 
@@ -243,6 +240,18 @@ Goal: an owner changes the words on a button or a menu item where they see it, a
 - Each site: its buttons' and menu items' labels move from the templates into content and are marked, and its guide gets a limit for each, measured at 360 and 1440 px, since a menu label that wraps breaks a header
 - Open for the epic doc: whether eyebrows follow; an analytics event named by a button's label, which must keep its name when the label changes; a label that names where it goes ("Book on <provider>")
 
+### E63 · Banners
+
+Goal: an owner puts a notice across the top of their site (a closure, an event, a sale) by saying it in Quick Edit, sees it on the preview page, and it comes down by itself when its dates pass. The demo does this today and no client site does (as of 2026-12-01). The content is the contract's `announcements` collection (PRD D42): a message of 160 characters or fewer, optional `startsOn` and `endsOn`, an optional link, at most 5.
+
+- **The banner is a slot in each site's template**, drawn in the site's own styles. It is a component in the site kit (E41) and the starter ships it; until E41, a site's template copies the demo's. A site with no slot sends an owner's notice to Michael as a request (D34), as today
+- **Quick Edit and the canvas**: "We're closed Saturday the 12th" becomes an announcement with the owner's words verbatim, starting today and ending the day it stops mattering (the runbook already says so), and the reply says where it went and that it ends by itself. The banner is a marked field, so the owner clicks it to change the message or the dates
+- **It ends on time**: D42's nightly rebuild only reaches a client's live site after E36. Open for the epic doc: a nightly redeploy of each site's app until then, or the banner hiding itself in the browser by comparing its dates with today's, which fetches nothing from the portal (D39)
+- **The warnings** `.claude/rules/quick-edit.md` plans for announcements: expired ones removed in the same change, a weekday that doesn't match its date, an announcement already covering that date
+- **Each site's guide** sets a limit for the message measured at 360 and 1440 px, since 160 characters can wrap to several lines on a phone and push the page down
+- Open for the epic doc: several active at once (stacked, or the one ending soonest); which pages carry it; whether a visitor can dismiss one and whether it stays dismissed; whether a notice has a tone (closure, event) and who picks it; a site whose header is drawn against art, where a banner has no place (D56)
+- Acceptance: on a client site, an owner asks Quick Edit for a closure, sees the banner on the preview page, publishes, and it shows across the top; after its end date it is gone with no publish and no request to Michael
+
 ---
 
 ## Phase 10: Keeping a site true
@@ -255,7 +264,7 @@ An owner sees what was published, when, and by whom, and takes the site back to 
 
 ### E59 · The site asks
 
-A concept. Every so often the owner is shown a few facts and asked whether each is still true (the hours, a price, a date that has passed), and answers with one tap or one Quick Edit message. Needs dated notices that end by themselves first, so only the rest is asked about.
+A concept. Every so often the owner is shown a few facts and asked whether each is still true (the hours, a price, a date that has passed), and answers with one tap or one Quick Edit message. Needs dated notices that end by themselves first (E63), so only the rest is asked about.
 
 ### E60 · The portal on a phone, and answers about the site
 
@@ -298,7 +307,7 @@ Goal: anyone on Forms or Sites can add a passkey beside their password and sign 
 - The public MCP endpoint and its OAuth (E34; PRD D59)
 - Tests for the builder's queue, publish, pruning, and nightly rebuild; it has one test file, in the service that pushes to client repos
 - Compatibility code to remove: `lockedFieldViolations` in the contract (only its own test uses it), and the pointer-op draft paths in the tool layer (`isDraftOps`, the rewrite on a draft's first write, the pre-draft failure in `syncDraft`), after discarding any pending pointer-op drafts
-- The tool-result warnings `.claude/rules/quick-edit.md` plans (stale mentions, dates, duplicates, links, expired announcements); only "what the copy avoids" is built
+- The tool-result warnings `.claude/rules/quick-edit.md` plans (stale mentions, dates, duplicates, links, expired announcements); only "what the copy avoids" is built, and the announcement ones are E63's
 - Quick Edit's model names list entries by position in `propose_change`, and the tool layer rewrites them as addresses: a miscount edits the wrong entry, caught only by the change report
 - Small:
   - Quick Edit sends no refusal fallback (`fallbacks` on `client.beta.messages`), so a decline by the API's safety classifiers ends at "send him a text" (`src/lib/quick-edit/index.ts`)

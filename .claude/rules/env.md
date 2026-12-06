@@ -26,6 +26,7 @@ paths:
 | `ANTHROPIC_API_KEY` | Quick edit (PRD D7, a Claude Platform key). Unset means quick edit says it isn't set up. |
 | `QUICK_EDIT_MODEL` | Optional, default `claude-opus-5-5`. Costs per model are estimated in `src/lib/quick-edit/index.ts`. |
 | `MEDIA_DIR` | Optional. The directory that holds welcome videos. Unset means no site has one. Locally `/srv/media`, the `portal_media` volume in `docker-compose.dev.yml`. On a deployed app `/app/media`, a Coolify volume on both the dev and prod apps (since 5.23.1), outside the backups by decision: a lost video is uploaded again from its original. |
+| `SOURCE_COMMIT` | Never set by hand. Coolify sets it on each container to the commit it built, and `/healthz` reports it (`null` where it is unset, as on the local stack). |
 
 `.env` and `.env.local` are git-ignored. `.env.example` is tracked and holds placeholders only.
 

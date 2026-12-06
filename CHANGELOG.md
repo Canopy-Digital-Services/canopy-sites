@@ -5,6 +5,19 @@ All notable changes to the Canopy portal (Canopy Forms, and from 5.0.0 the Canop
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.26.0] - 2026-12-05
+
+### Added
+
+- Deploys: a release that fails to start is rolled back and the release before it keeps serving. The portal's image carries a health check, and Coolify switches to a new container only once it answers
+- Deploys: `/healthz` says the server is up and names the commit it is serving, and `scripts/deploy-landed.sh` uses it to say whether a push's deploy landed
+
+### Fixed
+
+- Sites: in the Editor, a click to place the cursor in an open field that sits inside a link no longer follows the link
+- Sites: in the Editor and on the preview page, a canvas that leaves for the live site is put back
+- Sites: in the Editor, a publish or discard made while a field is open shows on the canvas once the field is closed
+
 ## [5.25.0] - 2026-11-24
 
 ### Added

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { getSitePreviewState, publishPreview } from "@/actions/site-editor";
 import { announceDraft } from "@/components/sites/draft-status";
+import { SiteFrame } from "@/components/sites/site-frame";
 import { useSiteHold } from "@/components/sites/site-hold";
 import { editingNotice, theirChanges } from "@/lib/site-hold-policy";
 import { sitePath, type LiveSite } from "@/lib/site-live";
@@ -30,7 +31,8 @@ const BAR_HEIGHT = 56;
  * (the canvas's document, in the bridge's view mode), and the preview bar.
  * A newer build of the draft loads behind the page on screen and swaps in at
  * the same scroll position. Publish sends the build on screen, so only what
- * the owner is looking at can go live.
+ * the owner is looking at can go live: a frame that has left for the live
+ * site (`SiteFrame`) is taken off the screen, and its page put back.
  */
 export function PreviewView({
   siteId,
@@ -64,6 +66,10 @@ export function PreviewView({
   const slotKey = useRef(0);
   const scrollY = useRef(0);
   const swapping = useRef<{ slot: number; y: number } | null>(null);
+  /** The newest call of `show`: an older one's page, arriving late, is dropped. */
+  const showing = useRef(0);
+  /** The frame the net loaded in place of one that was lost (`lost` below). */
+  const putBackKey = useRef<number | null>(null);
   /** The last build brought in, so a build the canvas route can't show isn't asked for again and again. */
   const attempted = useRef<string | null>(null);
   const firstPath = useRef(true);
@@ -82,22 +88,49 @@ export function PreviewView({
     [siteId],
   );
 
-  // Navigation: the page on screen, from the top.
+  /** Shows a page on screen, from the top. `putBack`: in place of a frame that was lost. */
+  const show = useCallback(
+    (to: string, putBack = false) => {
+      const mine = ++showing.current;
+      swapping.current = null;
+      fetchPage(to).then(
+        (page) => {
+          if (mine !== showing.current) return;
+          const key = ++slotKey.current;
+          if (putBack) putBackKey.current = key;
+          setLoadError(false);
+          setSlots((s) => s.map((x, i) => (i === activeRef.current ? { ...page, key } : x)));
+        },
+        () => mine === showing.current && setLoadError(true),
+      );
+    },
+    [fetchPage],
+  );
+
+  // Navigation.
   useEffect(() => {
-    let current = true;
-    swapping.current = null;
-    fetchPage(path).then(
-      (page) => {
-        if (!current) return;
-        setLoadError(false);
-        setSlots((s) => s.map((x, i) => (i === activeRef.current ? { ...page, key: ++slotKey.current } : x)));
-      },
-      () => current && setLoadError(true),
-    );
-    return () => {
-      current = false;
-    };
-  }, [path, fetchPage]);
+    show(path);
+  }, [path, show]);
+
+  /**
+   * A frame no longer shows the page it was given (`SiteFrame`): it has left for the live site, which is not the
+   * build Publish would send. It comes off the screen and its page is put back from the top. A page put back that
+   * leaves again at once is leaving by itself (a redirect), and loading it a third time would never end: the page
+   * says it couldn't be loaded.
+   */
+  const lost = useCallback(
+    (key: number, soon: boolean) => {
+      if (soon && putBackKey.current === key) {
+        swapping.current = null;
+        setSlots([null, null]);
+        setLoadError(true);
+        return;
+      }
+      setSlots((s) => s.map((slot) => (slot?.key === key ? null : slot)));
+      show(path, true);
+    },
+    [path, show],
+  );
 
   /** Loads the newest build of this page behind the one on screen; it swaps in once scrolled to the same place. */
   const refreshInPlace = useCallback(async () => {
@@ -145,6 +178,7 @@ export function PreviewView({
         else if (m.type === "restored") {
           swapping.current = null;
           setActive(swap.slot);
+          setLoadError(false);
         }
         return;
       }
@@ -259,12 +293,13 @@ export function PreviewView({
       <div className="relative flex-1">
         {slots.map((slot, i) =>
           slot ? (
-            <iframe
+            <SiteFrame
               key={slot.key}
               ref={(el) => {
                 frames.current[i] = el;
               }}
-              srcDoc={slot.html}
+              html={slot.html}
+              onLost={(soon) => lost(slot.key, soon)}
               sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms"
               title={i === active ? `Preview of ${siteName}` : "Updating"}
               aria-hidden={i === active ? undefined : true}
