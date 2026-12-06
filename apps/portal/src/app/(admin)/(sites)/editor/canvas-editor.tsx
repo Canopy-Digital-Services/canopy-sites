@@ -107,6 +107,9 @@ export function CanvasEditor({
   const selectedRef = useRef<Selected | null>(null);
   const hashRef = useRef<string | null>(null);
   const activeRef = useRef(0);
+  const pathRef = useRef(path);
+  /** How many times `load` has run: a refresh in place gives way to a load that began after it. */
+  const loads = useRef(0);
   const scrollYRef = useRef(0);
   const swapRef = useRef<{ slot: number; y: number; address?: string; index?: number; top?: number } | null>(null);
   const refreshWaitingRef = useRef(false);
@@ -117,6 +120,7 @@ export function CanvasEditor({
 
   selectedRef.current = selected;
   activeRef.current = active;
+  pathRef.current = path;
 
   const post = useCallback((msg: Record<string, unknown>) => {
     frames.current[activeRef.current]?.contentWindow?.postMessage(msg, "*");
@@ -134,7 +138,14 @@ export function CanvasEditor({
   /** Loads a page into the frame on screen: navigation, from the top. `putBack`: in place of a frame that was lost. */
   const load = useCallback(
     async (target: string, putBack = false) => {
-      swapRef.current = null;
+      loads.current++;
+      // A newer build loading behind the frame goes with its frame: the page loaded here is at that build too.
+      const swap = swapRef.current;
+      if (swap) {
+        swapRef.current = null;
+        setSaveState((s) => (s === "updating" ? "saved" : s));
+        setSlots((s) => s.map((slot, i) => (i === swap.slot ? null : slot)));
+      }
       setLoading(true);
       setLoadError(false);
       try {
@@ -142,6 +153,8 @@ export function CanvasEditor({
         const at = activeRef.current;
         const key = ++slotKey.current;
         if (putBack) putBackKey.current = key;
+        // The page starts at the top, and says where it is only once it scrolls: not where the one before it was.
+        scrollYRef.current = 0;
         setSlots((s) => s.map((slot, i) => (i === at ? { html, key } : slot)));
       } catch {
         setLoadError(true);
@@ -163,8 +176,15 @@ export function CanvasEditor({
       return;
     }
     refreshWaitingRef.current = false;
+    const loaded = loads.current;
     try {
-      const html = await fetchPage(history.stack[history.at]);
+      // The page on screen now: a save, or its wait for the draft's build, may have begun on another.
+      const html = await fetchPage(pathRef.current);
+      // The canvas loaded a page while this one was fetched, at this build or a newer one: nothing is left to swap in.
+      if (loads.current !== loaded) {
+        setSaveState((s) => (s === "updating" ? "saved" : s));
+        return;
+      }
       const slot = 1 - activeRef.current;
       const s = selectedRef.current;
       swapRef.current = { slot, y: scrollYRef.current, address: s?.address, index: s?.index, top: s?.rect.y };
@@ -172,7 +192,7 @@ export function CanvasEditor({
     } catch {
       setSaveState("error");
     }
-  }, [fetchPage, history]);
+  }, [fetchPage]);
 
   useEffect(() => {
     load(path);
