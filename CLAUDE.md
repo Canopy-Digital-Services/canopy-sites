@@ -70,7 +70,7 @@ This repo is developed in **WSL2 on Windows** with Docker Desktop. Plain `docker
 
 ## Git and deployment
 
-`dev` is the integration branch: commit directly to it for routine work, and push to `origin/dev` when the user asks. `main` is production, updated only by PR merge from `dev`, never pushed to directly. Use a feature branch only for large or experimental work.
+`dev` is the integration branch: commit directly to it for routine work, and push to `origin/dev` when the user asks. `main` is production, updated only by PR merge from `dev`, never pushed to directly. GitHub holds it to that: `main`'s branch protection takes only a pull request whose `portal` and `builder` checks passed, from administrators too, with no approval (set 2026-12-07; `gh api repos/{owner}/{repo}/branches/main/protection` reads it). Use a feature branch only for large or experimental work.
 
 ### Commits
 
@@ -92,7 +92,7 @@ Confirm `git status` is clean (committing anything outstanding as proper atomic 
 4. Title summarizes the release, e.g. `v4.5.0: Field validation overhaul + embed theme fixes`.
 5. Body groups key changes by category (features, fixes, docs), written as a summary rather than a dump of commit messages.
 6. Once dev has deployed the pushed commits (`scripts/deploy-landed.sh dev` exits 0), run the release smoke (`docs/VERIFICATION_CHECKLIST.md` section 9) and report it in the PR.
-7. When the user asks to release or deploy prod, merge the PR (`gh pr merge --merge`) once its two checks, `portal` and `builder`, are green (`gh pr checks <number>`). The user does not merge release PRs. Merging `main` triggers the prod deploy; `scripts/deploy-landed.sh prod` says whether it landed, and only its exit 0 is reported as done.
+7. When the user asks to release or deploy prod, merge the PR (`gh pr merge --merge`) once its two checks, `portal` and `builder`, are green (`gh pr checks <number>`); GitHub refuses the merge until they are, and a red check is fixed on `dev`, never worked around. The user does not merge release PRs. Merging `main` triggers the prod deploy; `scripts/deploy-landed.sh prod` says whether it landed, and only its exit 0 is reported as done.
 
 ### After a merge to main
 
