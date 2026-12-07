@@ -92,7 +92,7 @@ Confirm `git status` is clean (committing anything outstanding as proper atomic 
 4. Title summarizes the release, e.g. `v4.5.0: Field validation overhaul + embed theme fixes`.
 5. Body groups key changes by category (features, fixes, docs), written as a summary rather than a dump of commit messages.
 6. Once dev has deployed the pushed commits (`scripts/deploy-landed.sh dev` exits 0), run the release smoke (`docs/VERIFICATION_CHECKLIST.md` section 9) and report it in the PR.
-7. When the user asks to release or deploy prod, merge the PR (`gh pr merge --merge`) once its two checks, `portal` and `builder`, are green (`gh pr checks <number>`); GitHub refuses the merge until they are, and a red check is fixed on `dev`, never worked around. The user does not merge release PRs. Merging `main` triggers the prod deploy; `scripts/deploy-landed.sh prod` says whether it landed, and only its exit 0 is reported as done.
+7. When the user asks to release or deploy prod, merge the PR (`gh pr merge --merge`) once its two checks, `portal` and `builder`, are green (`gh pr checks <number>`); GitHub refuses the merge until they are, and a red check is fixed on `dev`, never worked around. While GitHub Actions is down (githubstatus.com) the checks can't run and a release waits; taking the protection off is Michael's call. The user does not merge release PRs. Merging `main` triggers the prod deploy; `scripts/deploy-landed.sh prod` says whether it landed, and only its exit 0 is reported as done.
 
 ### After a merge to main
 

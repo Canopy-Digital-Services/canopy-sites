@@ -31,7 +31,7 @@ Every site on Sites deploys through its own Coolify app until E36: publish is a 
 
 Nothing has launched (PRD D51). The MVP is the owners of today's client sites (the test site and Clients 1 to 3; the key is the Nextcloud page "Client Sites") claiming their portal, editing, previewing, and publishing safely. Its work, in order; an item leaves this list when it ships:
 
-1. **E48, deploys and checks**: its deploy gate, then CI, then its upkeep (Node 24, the dependencies), all ahead of E49 (Michael, 2026-12-05).
+1. **E48, deploys and checks**: released (5.26.0 and 5.27.0); it leaves this list when its doc is closed.
 2. **E49, alerting and records**: the outside check and the alerts first.
 3. **Mail that can carry a launch**, before claim links go to clients. The portal sends through the mail account that carries Canopy's own mailboxes and a client's, under one small daily ceiling (the private page). Past it, the portal's mail stops almost silently: the operator sees "Copy the link instead" for a claim link, a request to Michael waits in the operator console with no email, and a submission notification fails in the container's output only. The candidate is Cloudflare Email Sending over SMTP, which the portal can move to by changing four variables on each app; sending from Canopy's own server was ruled out (the private page). A cap on notification mail and confirmed recipients come with Forms opening to the public, not with this.
 4. **The Editor and Quick Edit for a first owner**:
@@ -182,7 +182,7 @@ The MVP's own work (PRD D51).
 
 ### E48 · Deploys and checks
 
-`docs/epics/epic-48-deploys-and-checks.md`. The deploy gate is on dev and on production (5.26.0, 2026-12-05). CI runs on every push to `dev`, and the upkeep is on `dev` and not released (as of 2026-12-07). A deploy that lands can still fail a request as the old container stops, which is left alone at this traffic (`.claude/rules/docker.md`, "Deployed apps"). Three jobs: a deploy gate, so a release that fails to start leaves the one before it serving; CI on pushes to `dev` and on release PRs; and the portal on Node 24 with its dependencies past their advisories.
+`docs/epics/epic-48-deploys-and-checks.md`. The deploy gate is on dev and on production (5.26.0, 2026-12-05). CI runs on every push to `dev` and every release PR, the portal is on Node 24 (5.27.0, 2026-12-07), and `main` takes only a pull request whose checks passed. What is left is one proof, held up by a GitHub Actions outage that day, and the epic's close. A deploy that lands can still fail a request as the old container stops, which is left alone at this traffic (`.claude/rules/docker.md`, "Deployed apps"). Three jobs: a deploy gate, so a release that fails to start leaves the one before it serving; CI on pushes to `dev` and on release PRs; and the portal on Node 24 with its dependencies past their advisories.
 
 ### E49 · Alerting and records
 
