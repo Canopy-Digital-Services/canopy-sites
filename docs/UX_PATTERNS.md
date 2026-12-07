@@ -69,7 +69,7 @@ The four flow tokens in [globals.css](src/app/globals.css) (`--ease-flow-in/out`
 | `DialogContent` | Rise in with `slide-in-from-bottom-12`; drop away on close |
 | Progressive reveals | `.editor-reveal` grows the container to fit |
 | Dropdown menus | Fade and zoom in; close at once, with no exit animation |
-| The Editor's field panel | Shakes when the owner tries to leave a field while Done is off (a click on another field, or Enter) |
+| The Editor's field panel | Shakes when the owner tries to leave a field while Done is off (a click on another field, Enter, or going to another page) |
 
 `DialogContent` carries this globally. Don't override per dialog.
 

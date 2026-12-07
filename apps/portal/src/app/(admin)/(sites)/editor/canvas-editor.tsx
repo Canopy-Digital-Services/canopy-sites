@@ -221,24 +221,6 @@ export function CanvasEditor({
     [post, refreshInPlace],
   );
 
-  const navigate = useCallback(
-    (to: string) => {
-      const [, hash] = to.split("#");
-      hashRef.current = hash ?? null;
-      const next = sitePath(live, to);
-      setSelected(null);
-      setDates(null);
-      setHistory((h) => {
-        if (h.stack[h.at] === next) {
-          load(next);
-          return h;
-        }
-        return { stack: [...h.stack.slice(0, h.at + 1), next], at: h.at + 1 };
-      });
-    },
-    [live, load],
-  );
-
   /** Brings the canvas up to date once the draft's build has the change. */
   const reloadWhenBuilt = useCallback(
     async (changeSetId: string) => {
@@ -444,8 +426,11 @@ export function CanvasEditor({
     [announcements],
   );
 
-  /** Saves and closes the field being edited; false while Done is off (or nothing is being edited). */
-  const done = useCallback(() => {
+  /**
+   * Saves and closes the field being edited; false while Done is off (or nothing is being edited). `leaving`: the
+   * owner is going to another page, which loads at the newest build.
+   */
+  const done = useCallback((leaving = false) => {
     const s = selectedRef.current;
     if (!s || s.mode !== "edit" || problemOf(s)) return false;
     const text = oneLine(s.value);
@@ -462,9 +447,11 @@ export function CanvasEditor({
     }
     post({ type: "finish", value: text });
     // A refresh held back while the field was open goes with the save, which runs it once the page has this change
-    // (and leaves it waiting for the next field to close if the save fails).
-    const catchUp = edits.length > 0 && refreshWaitingRef.current;
-    close(false, !catchUp);
+    // (and leaves it waiting for the next field to close if the save fails). The page gone to loads before the draft's
+    // build has this change and may show the field too: the save brings it up to date the same way.
+    const catchUp = edits.length > 0 && (leaving || refreshWaitingRef.current);
+    if (leaving) refreshWaitingRef.current = false;
+    close(false, !catchUp && !leaving);
     if (edits.length) save(edits, () => post({ type: "patch", address: s.address, value: s.original }), { catchUp });
     return true;
   }, [announcementOf, close, dates, post, save]);
@@ -481,6 +468,49 @@ export function CanvasEditor({
     void el.offsetWidth; // restarts the animation when it's still running
     el.classList.add("refuse-shake");
   }, []);
+
+  /**
+   * Before going to another page (a link on the canvas, the page menu, Back or Forward): the field being edited
+   * finishes as Done would, or stays open while Done is off, and the page stays (false). Quick Edit's panel closes.
+   */
+  const leave = useCallback(() => {
+    const s = selectedRef.current;
+    if (!s) return true;
+    if (s.mode === "edit") {
+      if (doneRef.current(true)) return true;
+      refuse();
+      return false;
+    }
+    // The page loads at the newest build: all a refresh held back while the field was typed in would bring.
+    refreshWaitingRef.current = false;
+    close(false, false);
+    return true;
+  }, [close, refuse]);
+
+  const navigate = useCallback(
+    (to: string) => {
+      if (!leave()) return;
+      const [, hash] = to.split("#");
+      hashRef.current = hash ?? null;
+      const next = sitePath(live, to);
+      setHistory((h) => {
+        if (h.stack[h.at] === next) {
+          load(next);
+          return h;
+        }
+        return { stack: [...h.stack.slice(0, h.at + 1), next], at: h.at + 1 };
+      });
+    },
+    [leave, live, load],
+  );
+
+  /** Back (-1) or Forward (1) through the pages visited. */
+  const go = useCallback(
+    (step: number) => {
+      if (leave()) setHistory((h) => ({ ...h, at: h.at + step }));
+    },
+    [leave],
+  );
 
   const select = useCallback(
     (address: string, index: number, value: string, rect: Rect) => {
@@ -595,7 +625,7 @@ export function CanvasEditor({
         <div className="flex items-center gap-1">
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label="Back" disabled={history.at === 0} onClick={() => setHistory((h) => ({ ...h, at: h.at - 1 }))}>
+              <Button variant="ghost" size="icon-sm" aria-label="Back" disabled={history.at === 0} onClick={() => go(-1)}>
                 <ArrowLeft className="h-4 w-4" />
               </Button>
             </TooltipTrigger>
@@ -608,7 +638,7 @@ export function CanvasEditor({
                 size="icon-sm"
                 aria-label="Forward"
                 disabled={history.at >= history.stack.length - 1}
-                onClick={() => setHistory((h) => ({ ...h, at: h.at + 1 }))}
+                onClick={() => go(1)}
               >
                 <ArrowRight className="h-4 w-4" />
               </Button>
@@ -725,7 +755,7 @@ export function CanvasEditor({
             selected={selected}
             dates={dates}
             onDates={setDates}
-            onDone={done}
+            onDone={() => done()}
             onCancel={() => close(true)}
             onAsk={() => {
               post({ type: "finish" });

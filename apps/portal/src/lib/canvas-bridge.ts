@@ -78,11 +78,11 @@ export function canvasBridge(mode: "edit" | "view"): string {
     fieldsAt(e.address).forEach(function (o) { o.textContent = text; });
   }
 
-  // A press on another field keeps the caret in the one being edited, for when the Editor keeps it open.
+  // A press on another field, or on a link, keeps the caret in the one being edited, for when the Editor keeps it open.
   document.addEventListener("mousedown", function (e) {
     var t = e.target instanceof Element ? e.target : null;
     if (VIEW || !editing || !t || editing.el.contains(t)) return;
-    if (t.closest(FIELD)) e.preventDefault();
+    if (t.closest(FIELD) || t.closest("a[href]")) e.preventDefault();
   }, true);
 
   // A marked field asks the Editor to select it; a link asks it to navigate; anything else is the site's own.
