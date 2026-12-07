@@ -61,14 +61,15 @@ Migration failures and `P2022` in production: the migration did not run. Confirm
 
 ## Prisma 7
 
-**Installed version:** `prisma`, `@prisma/client`, and `@prisma/adapter-pg` in `apps/portal/package.json`, resolved in the root `package-lock.json` (7.3.0 as of 2026-11-14). Upgrade guide: https://www.prisma.io/docs/orm/more/upgrade-guides/upgrading-versions/upgrading-to-prisma-7
+**Installed version:** `prisma`, `@prisma/client`, and `@prisma/adapter-pg` in `apps/portal/package.json`, resolved in the root `package-lock.json` (7.10.1 as of 2026-12-05, the last release of 7). Upgrade guide: https://www.prisma.io/docs/orm/more/upgrade-guides/upgrading-versions/upgrading-to-prisma-7
 
 What Prisma 7 changed that older habits get wrong, and how this repo uses it.
 
 ### The client
 
-- **This repo stays on the `prisma-client-js` generator, with no `output`.** Prisma 7's docs show `provider = "prisma-client"` with an `output` path; 7.3.0 still accepts the old generator, which generates into `node_modules/.prisma/client`, so every import is from `@prisma/client` (verified 2026-11-14). Don't paste the new block into the schema: it moves the client and breaks every import. Switching is its own piece of work.
+- **This repo stays on the `prisma-client-js` generator, with no `output`.** Prisma 7's docs show `provider = "prisma-client"` with an `output` path; 7.10.1 still accepts the old generator with no warning, so every import is from `@prisma/client` (generate, build, and the suite run on it 2026-12-05). Don't paste the new block into the schema: it moves the client and breaks every import. Switching is its own piece of work.
 - **No `"type": "module"`** in `apps/portal/package.json`, though the upgrade guide says to add one: `prisma-client-js` still emits CommonJS (read 2026-11-15).
+- **Tell a database error by its `code`, never its message.** 7.10 changed the text of `P2002` on the `pg` adapter to name the constraint in place of the fields, reports a deadlock as `P2034`, and since 7.9 an error the adapter doesn't map arrives as `P2039` (their release notes, read 2026-12-05).
 - **A driver adapter is required.** The one client is created in `apps/portal/src/lib/db.ts` (`@prisma/adapter-pg` over a `pg` pool, kept on `globalThis` outside production): import `prisma` from there and never construct a second. The pool has node-postgres's defaults, since `db.ts` passes only the connection string: 10 connections, no connection timeout (Prisma 6 had 5 seconds), so a request waits for a connection as long as it takes (read from `pg` 8.17.2, 2026-11-15).
 - **Client middleware (`prisma.$use`) is gone**; `$extends` replaces it. The portal uses neither (as of 2026-11-15).
 - A query without `select` names every column the schema declares, and a `create` inserts every `@default`. Retiring or dropping a column follows "Schema changes" above ("Dropping a column takes two production releases").
