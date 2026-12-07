@@ -182,7 +182,7 @@ The MVP's own work (PRD D51).
 
 ### E48 · Deploys and checks
 
-`docs/epics/epic-48-deploys-and-checks.md`. The deploy gate is on dev and on production (5.26.0, 2026-12-05). CI's workflow is written and waits for a GitHub permission before it can be pushed, and the upkeep follows it (as of 2026-12-05). A deploy that lands can still fail a request as the old container stops, which is left alone at this traffic (`.claude/rules/docker.md`, "Deployed apps"). Three jobs: a deploy gate, so a release that fails to start leaves the one before it serving; CI on pushes to `dev` and on release PRs; and the portal on Node 24 with its dependencies past their advisories.
+`docs/epics/epic-48-deploys-and-checks.md`. The deploy gate is on dev and on production (5.26.0, 2026-12-05). CI runs on every push to `dev`, and the upkeep is on `dev` and not released (as of 2026-12-07). A deploy that lands can still fail a request as the old container stops, which is left alone at this traffic (`.claude/rules/docker.md`, "Deployed apps"). Three jobs: a deploy gate, so a release that fails to start leaves the one before it serving; CI on pushes to `dev` and on release PRs; and the portal on Node 24 with its dependencies past their advisories.
 
 ### E49 · Alerting and records
 
