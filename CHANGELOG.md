@@ -5,6 +5,21 @@ All notable changes to the Canopy portal (Canopy Forms, and from 5.0.0 the Canop
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.27.0] - 2026-12-07
+
+### Added
+
+- Checks: GitHub runs the build, the lint, and every test on each push to `dev` and each release pull request
+
+### Changed
+
+- Deploys: the portal runs on Node 24. Its time zone data is this year's, so Vancouver reads GMT-7 all year
+- Dependencies: Prisma 7.10.1, Vitest 5, and `js-yaml` and `cross-spawn` past their advisories
+
+### Removed
+
+- Dependencies: `uuid`, which nothing imported
+
 ## [5.26.0] - 2026-12-05
 
 ### Added
