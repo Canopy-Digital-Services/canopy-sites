@@ -1,6 +1,6 @@
 # Epic 48: Deploys and checks
 
-**Status:** 4.1 and 4.2 are released (5.26.0, 2026-12-05): both portal apps deploy through the gate, and production's first such deploy was that release's own. A deploy that lands can still fail a request as the old container stops, which the gate neither causes nor cures and which is left alone (section 6, 2026-12-05). 4.3's workflow is written and rehearsed, and waits on the branch `epic-48-ci` for a GitHub permission; nothing runs it yet and `main` is unprotected. 4.4 is prepared on the branch `epic-48-upkeep`, on top of it, and is not on `dev`. Section 7 has the two things that wait on Michael.
+**Status:** 4.1 and 4.2 are released (5.26.0, 2026-12-05): both portal apps deploy through the gate. A deploy that lands can still fail a request as the old container stops, which the gate neither causes nor cures and which is left alone (section 6, 2026-12-05). 4.3's workflow runs on GitHub on every push to `dev` (since 2026-12-07); `main` is unprotected until it has passed on a release PR, which 4.4's release is. 4.4 is on `dev` (2026-12-07) and not released.
 **Phase:** 8, Launch readiness (`docs/canopy-sites/ROADMAP.md`, E48); the first item of "The MVP"
 **Successor:** E49 (alerting and records), after all of this epic (Michael, 2026-12-05).
 
@@ -193,10 +193,7 @@ On reading the draft:
 
 ## 7. Open
 
-For Michael. The two items of the first draft, protecting `main` and what the migration rule costs, were answered on 2026-12-05 (section 6).
-
-1. **The `workflow` permission on the workstation's GitHub sign-in.** GitHub refuses a push that adds or changes a file under `.github/workflows/` from a sign-in without the `workflow` scope, and `gh`'s has `repo` without it: the push of 4.3's commit was refused on 2026-12-05. `gh auth refresh -h github.com -s workflow` grants it, in a browser. Until then the workflow can't reach GitHub, so nothing runs it, `main` stays unprotected, and 4.4 waits behind it (section 3).
-2. **Docker Desktop on the workstation gives containers no internet** (2026-12-05: every container answers `Host is unreachable`, and no image can be pulled). 4.4's local half needs it: the dev image rebuilt on Node 24 and the `node_modules` volume reinstalled. A restart of Docker Desktop is the usual cure, and it stops every container on the machine, another session's test runs among them, so it waits for his word.
+Nothing (as of 2026-12-07). The first draft's two items, protecting `main` and what the migration rule costs, were answered on 2026-12-05 (section 6).
 
 ## 8. Completion report
 
@@ -231,6 +228,13 @@ For Michael. The two items of the first draft, protecting `main` and what the mi
   - **What the preparation turned up**, each now in `.claude/rules/docker.md` on that branch: `npm audit fix` stops on npm 10.8.2 ("Cannot read properties of null (reading 'edgesOut')") and under npm 11 moves Prisma along with everything else, so the two lockfile fixes were `npm update`; an install of Prisma 7.10.1 over the lockfile nested it under `apps/portal/node_modules`, which `hoisted-dependencies.test.ts` refused, and `@types/node` 25 stayed at the root until its lockfile entries were deleted.
   - **`npm audit --omit=dev` on that branch** reports one package, `effect` 3.20.0 (high: a ReDoS in `Schema.TemplateLiteral`). `@prisma/config` pins it exactly and no release of Prisma 7 moves it. It stays: the config loader runs it on this repo's own `prisma.config.ts` at container start, on nothing a visitor or owner sends, and Prisma 8 is outside this epic (section 2).
   - **Not done for 4.4**: anything on `dev`; the dev image rebuilt on Node 24 and its volume reinstalled; the dev deploy with its three checks (a sign-in, the claim page's picture, a submission email); the release.
+- 2026-12-07: CI on GitHub, and 4.4 on `dev`. The two things that held them on 2026-12-05 were in place: the workstation's GitHub sign-in has the `workflow` scope, and Docker Desktop's containers reach the internet again.
+  - **CI's first runs.** The workflow went to `dev` and passed on its first run: `portal` in 2 minutes 51 seconds, `builder` in 34 seconds. The push after it took the same. No test was changed or skipped for it.
+  - **`uuid`, the two lockfile fixes, and Prisma 7.10.1** went to `dev` together. Before the push, in the dev container on Node 20 with the volume reinstalled: every optional package present, lint, the portal's 588 tests and the contract's 54. CI passed, dev deployed it through the gate, and `scripts/deploy-landed.sh dev` exited 0.
+  - **Node 24 with Vitest 5.** The dev image was rebuilt (Node 24.23.0, npm 11.21.3) and its volume reinstalled with the Docker rule's recipe. Lint, `tsc`, the portal's 588 tests and the contract's 54 pass there.
+  - **One test failed on the first run, and it was the test.** Node 24.23.0 carries time zone data 2026e, in which Vancouver keeps GMT-7 all year. The test of the Account page's zone list expected Vancouver beside Los Angeles on a winter day. It had passed on the workstation's Node 24.13.1, whose data is 2025c, which is why the preparation on 2026-12-05 missed it. It now reads Palau and Tokyo, which keep one offset all year and whose zone names sort the other way round from their places, and it fails with the sort by place taken out. The list itself was right throughout.
+  - **npm 11 ends the install with a notice** that five packages' install scripts are not covered by `allowScripts` (`bcrypt`, `esbuild`, `prisma`, `@prisma/engines`, `unrs-resolver`). They ran. npm 12 skips them, and `@prisma/engines`' script is what downloads the schema engine `start.sh` migrates with. Both were tried in the Node 24 image that day, and the Docker rule says what the change that brings npm 12 does first.
+  - **A submission email on Node 24**, from the dev container to a local stand-in for the mail server, over STARTTLS with a password login: accepted, with the sender, the reply-to, and both bodies as before. Not done: a send through the real mail server from the deployed dev, which spends the shared daily quota and is Michael's call.
 
 ## 10. Docs this makes stale
 
@@ -238,16 +242,12 @@ Each lands with the change that causes it, never in a later pass.
 
 **This repo**
 
-What 4.1 and 4.2 made stale is written (2026-12-04). Still to come:
+What 4.1 to 4.4 made stale is written, each with its change. Still to come:
 
-- `CLAUDE.md`: the stack line (Vitest 4, Node 20) with 4.4; the Release steps say GitHub refuses the merge of a red PR once `main` is protected.
-- `.claude/rules/prisma.md`: the installed version with 4.4.
-- `.claude/rules/docker.md`: "The production image", once production has the gate; the dev stack's Node with 4.4.
-- `.claude/rules/tests.md`: the last sentence, on Vitest and Node, with 4.4.
-- `docs/epics/epic-38-link-and-claim.md`: the line saying the image runs Node 20, which can't run TypeScript.
-- `docs/canopy-sites/ROADMAP.md`: E48's pointer and the MVP's first item as each part ships; "Not scheduled" has nothing of this epic's.
+- `CLAUDE.md`: the Release steps say GitHub refuses the merge of a red PR once `main` is protected.
+- `docs/canopy-sites/ROADMAP.md`: E48's pointer and the MVP's first item when the epic closes.
 - `CHANGELOG.md`, the root `package.json`, and `docs/epics/README.md` with each release.
 
 **Nextcloud (Engineering collective)**
 
-- **Platforms/Coolify**: "Deployed apps", whose health check paragraph names the dev portal as gated (written 2026-12-04, with what a deploy does and costs in the behavioral model) and says the production portal follows: reworded once production has deployed through the gate.
+- **Platforms/Coolify**: "Deployed apps" says both portal apps are gated (written 2026-12-05). Nothing is left to change there.
