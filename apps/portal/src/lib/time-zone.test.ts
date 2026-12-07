@@ -55,10 +55,11 @@ describe("timeZoneOptions", () => {
   it("runs west to east, then by place", () => {
     const at = (zone: string) => values.indexOf(zone);
     expect(at("Pacific/Honolulu")).toBeLessThan(at("America/Los_Angeles"));
-    expect(at("America/Los_Angeles")).toBeLessThan(at("America/Vancouver"));
-    expect(at("America/Vancouver")).toBeLessThan(at("America/Denver"));
+    expect(at("America/Los_Angeles")).toBeLessThan(at("America/Denver"));
     expect(at("America/New_York")).toBeLessThan(at("UTC"));
     expect(at("UTC")).toBeLessThan(at("Asia/Tokyo"));
+    // Both keep GMT+9 all year, so the place decides, and the zone names sort the other way round.
+    expect(at("Pacific/Palau")).toBeLessThan(at("Asia/Tokyo"));
   });
 
   it("includes the account's own zone when the list would lack it, and nothing that isn't a zone", () => {

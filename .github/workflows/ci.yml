@@ -1,0 +1,109 @@
+# The build, the lint, and the tests, run by GitHub on every push to dev and on
+# every pull request to main (a release). Nothing here deploys: Coolify deploys
+# a branch on the push, whatever this says.
+#
+# The repo is public, so anyone can open a pull request that runs this file.
+# It holds no secret: no `secrets.*`, a read-only token, `pull_request` and
+# never `pull_request_target`, and each action pinned to a commit, with its
+# tag in the comment beside it. What the build and the tests want from the
+# environment is a placeholder written here.
+#
+# `main` requires the two jobs by name (`portal`, `builder`): renaming a job
+# means changing the branch's protection in the same change.
+name: CI
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request cancels the run before it.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  portal:
+    name: portal
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      # The database tests never touch this database: test/db-url.ts turns the
+      # URL into canopy_test, which test/db-global-setup.ts creates and migrates.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/canopy
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The tests run on the Node the image runs, read from its Dockerfile so
+      # the two can't drift apart.
+      - name: Read the Node version from the portal's Dockerfile
+        id: node
+        run: |
+          major=$(sed -n 's/^FROM node:\([0-9][0-9]*\).*/\1/p' apps/portal/Dockerfile | head -n 1)
+          test -n "$major"
+          echo "major=$major" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.node.outputs.major }}
+          cache: npm
+      # The check is in the same step as the install for the reason the
+      # Dockerfile gives: npm exits 0 after an optional package fails to install.
+      - name: Install
+        run: npm ci && node apps/portal/scripts/check-optional-packages.mjs
+      - name: Build the content contract
+        run: npm run contract:build
+      - name: Generate the Prisma client
+        run: npm run db:generate
+      - name: Lint
+        run: npm run lint
+      - name: Build
+        run: npm run build
+      - name: Test
+        run: npm test
+
+  builder:
+    name: builder
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the Node version from the builder's Dockerfile
+        id: node
+        run: |
+          major=$(sed -n 's/^FROM node:\([0-9][0-9]*\).*/\1/p' apps/builder/Dockerfile | head -n 1)
+          test -n "$major"
+          echo "major=$major" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.node.outputs.major }}
+          cache: npm
+      # The whole workspace, since the builder's test runner and compiler are
+      # the copies the portal and the contract declare.
+      - name: Install
+        run: npm ci
+      - name: Build the content contract
+        run: npm run contract:build
+      - name: Typecheck
+        run: npm run typecheck -w @canopy/builder
+      - name: Test
+        run: npm run test -w @canopy/builder

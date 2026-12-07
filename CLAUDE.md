@@ -19,7 +19,7 @@ This repo is the unified Canopy portal (npm workspaces): `apps/portal/` is the N
 
 Canopy Forms: embedded forms for static websites, built in a visual editor, embedded with two lines of HTML, and managed in a dashboard with email notifications. The same app is the portal for Canopy Sites clients, who get Quick Edit, an Editor, and Stats beside Forms.
 
-Next.js 16 · React 19 · Prisma 7 · TypeScript 5 · Tailwind v4 · Vitest 4 · Node 20. No auth library: sessions are ours (`src/lib/session.ts`, PRD D16). Each is a recent major with breaking changes from what older training data knows; its rule loads with the files that use it. When training data led you to a wrong command, flag, or API, correct that rule in the same session.
+Next.js 16 · React 19 · Prisma 7 · TypeScript 5 · Tailwind v4 · Vitest 5 · Node 24. No auth library: sessions are ours (`src/lib/session.ts`, PRD D16). Each is a recent major with breaking changes from what older training data knows; its rule loads with the files that use it. When training data led you to a wrong command, flag, or API, correct that rule in the same session.
 
 Identify which layer a change touches before starting.
 
@@ -64,7 +64,7 @@ npm run db:migrate -- --name x  # prisma migrate dev (creates + applies migratio
 
 The portal's own scripts are in `apps/portal/package.json`. Dependencies go to the workspace that uses them (`npm install <pkg> -w @canopy/portal`); npm `overrides` only work in the root `package.json`. `npm run fonts:sync` downloads the self-hosted font set from Fontsource (`npm pack`, not installed) into `public/fonts/`, `src/lib/self-hosted-fonts.json`, and the admin fonts in `src/app/fonts/`. Output is committed. The catalog is the curated picker lists plus `EXTRA_FAMILIES` in `scripts/sync-fonts.ts`; to self-host a new font, add it there and rerun. `-- --update` refetches everything.
 
-`npm run build`, `npm run lint`, and `npm test` must pass before committing, and `docs/VERIFICATION_CHECKLIST.md` says which further checks a change needs. Tests run in the container (`docker exec canopy-portal npm test`); never mock Prisma. The local stack is `docker-compose.dev.yml`: the portal at `http://localhost:3006` (Sites branding at `http://sites.localhost:3006`), and `docker exec canopy-portal <cmd>` runs in `apps/portal`. Never run `next build` on the host while the container's dev server shares `.next`.
+`npm run build`, `npm run lint`, and `npm test` must pass before committing, and `docs/VERIFICATION_CHECKLIST.md` says which further checks a change needs. GitHub runs the three again, with the builder's tests and typecheck, on every push to `dev` and every pull request to `main` (CI, `.github/workflows/ci.yml`). Tests run in the container (`docker exec canopy-portal npm test`); never mock Prisma. The local stack is `docker-compose.dev.yml`: the portal at `http://localhost:3006` (Sites branding at `http://sites.localhost:3006`), and `docker exec canopy-portal <cmd>` runs in `apps/portal`. Never run `next build` on the host while the container's dev server shares `.next`.
 
 This repo is developed in **WSL2 on Windows** with Docker Desktop. Plain `docker` / `docker compose` works here (verified 2026-08-14) and either form is fine for every command here. The Windows binary `docker.exe` drives the same daemon and is the fallback when WSL integration breaks (the symptom is plain `docker` vanishing from PATH after a Docker Desktop restart; full path `/mnt/c/Program Files/Docker/Docker/resources/bin/docker.exe`).
 
@@ -82,7 +82,7 @@ Format: `feat(scope): description`, also `fix`, `docs`, `refactor`. Scope is the
 
 ### Push
 
-Confirm `git status` is clean (committing anything outstanding as proper atomic commits first), `git push origin dev`, then report which commits went up. `scripts/deploy-landed.sh dev` then says whether the deploy landed: it exits 0 once dev serves the pushed commit (at once when the push touched no watch path), and non-zero when the deploy failed, which leaves the release before it serving and looks like nothing from outside. Call a deploy landed on that exit code and nothing else.
+Confirm `git status` is clean (committing anything outstanding as proper atomic commits first), `git push origin dev`, then report which commits went up. `scripts/deploy-landed.sh dev` then says whether the deploy landed: it exits 0 once dev serves the pushed commit (at once when the push touched no watch path), and non-zero when the deploy failed, which leaves the release before it serving and looks like nothing from outside. Call a deploy landed on that exit code and nothing else. The push also starts CI, which the deploy doesn't wait for: `gh run list --branch dev --limit 1` shows the run, and a red one is reported with the push and fixed before other work.
 
 ### Release (dev → main)
 
@@ -92,7 +92,7 @@ Confirm `git status` is clean (committing anything outstanding as proper atomic 
 4. Title summarizes the release, e.g. `v4.5.0: Field validation overhaul + embed theme fixes`.
 5. Body groups key changes by category (features, fixes, docs), written as a summary rather than a dump of commit messages.
 6. Once dev has deployed the pushed commits (`scripts/deploy-landed.sh dev` exits 0), run the release smoke (`docs/VERIFICATION_CHECKLIST.md` section 9) and report it in the PR.
-7. When the user asks to release or deploy prod, merge the PR (`gh pr merge --merge`). The user does not merge release PRs. Merging `main` triggers the prod deploy; `scripts/deploy-landed.sh prod` says whether it landed, and only its exit 0 is reported as done.
+7. When the user asks to release or deploy prod, merge the PR (`gh pr merge --merge`) once its two checks, `portal` and `builder`, are green (`gh pr checks <number>`). The user does not merge release PRs. Merging `main` triggers the prod deploy; `scripts/deploy-landed.sh prod` says whether it landed, and only its exit 0 is reported as done.
 
 ### After a merge to main
 

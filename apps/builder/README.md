@@ -31,4 +31,4 @@ A site's install and build run as that site's own unprivileged user (`src/sandbo
 | `FETCH_TTL_SECONDS` | Default 60: how stale a content read may be before it fetches the branch |
 | `BUILDER_ALLOW_LOCAL_REPOS` | `1` only in development, to build from a local bare repo path |
 
-Runs on Node 24 with type stripping (`node src/server.ts`), so there is no build step; `npm run typecheck` checks types, and `npm test -w @canopy/builder` runs its unit tests (Vitest, in the dev container like the portal's).
+Runs on Node 24 with type stripping (`node src/server.ts`), so there is no build step; `npm run typecheck` checks types, and `npm test -w @canopy/builder` runs its unit tests (Vitest, in the dev container like the portal's). CI runs both on every push to `dev` and every pull request to `main` (`.github/workflows/ci.yml`, the `builder` job).

@@ -186,7 +186,7 @@ The layout computes the list once per request (one form count; the site row it a
 At the end of a build in Claude Code, the link step runs without the browser.
 
 - A server action can't serve: it needs a browser session, and its action id changes with every build (project memory, "server actions over curl"). A new HTTP route with an operator key would be a second way to authenticate a request (`.claude/rules/auth.md`).
-- So the CLI calls the same `linkSite` (4.3): `scripts/link-site.ts`, bundled into the production image at build time (the image runs Node 20, which can't run TypeScript), run as `ssh webber docker exec <portal container> node …/link-site.mjs` with the form's fields as JSON and `--actor <email>`, which must be a Global Admin. The trust boundary is a shell on webber, which already reaches everything. The container is found by its Coolify label, not its name, which changes every deploy.
+- So the CLI calls the same `linkSite` (4.3): `scripts/link-site.ts`, bundled into the production image at build time (the image carries compiled output only, so a `.ts` script and its `@/` imports can't run there as they are), run as `ssh webber docker exec <portal container> node …/link-site.mjs` with the form's fields as JSON and `--actor <email>`, which must be a Global Admin. The trust boundary is a shell on webber, which already reaches everything. The container is found by its Coolify label, not its name, which changes every deploy.
 - The Sites Onboarding Runbook names it as the alternative to the form.
 
 ### 4.10 Docs with the behavior
