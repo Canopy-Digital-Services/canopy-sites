@@ -1,6 +1,6 @@
 # Epic 48: Deploys and checks
 
-**Status:** 4.1 and 4.2 are released (5.26.0, 2026-12-05): both portal apps deploy through the gate. A deploy that lands can still fail a request as the old container stops, which the gate neither causes nor cures and which is left alone (section 6, 2026-12-05). 4.3's workflow runs on GitHub on every push to `dev` (since 2026-12-07); `main` is unprotected until it has passed on a release PR, which 4.4's release is. 4.4 is on `dev` (2026-12-07) and not released.
+**Status:** Everything is released: the deploy gate in 5.26.0 (2026-12-05), and CI, Node 24, and the dependencies in 5.27.0 (2026-12-07). `main` is protected since 2026-12-07. One acceptance line is open, the pull request with a failing test: its checks never started, because GitHub Actions went down that evening (section 7). The completion report and the archive follow it.
 **Phase:** 8, Launch readiness (`docs/canopy-sites/ROADMAP.md`, E48); the first item of "The MVP"
 **Successor:** E49 (alerting and records), after all of this epic (Michael, 2026-12-05).
 
@@ -143,12 +143,12 @@ Section 10, each with the change that causes it.
 - [x] `scripts/deploy-landed.sh dev` exits 0 after a deploy that landed, non-zero after the failed-migration deploy, and 0 at once after a push that touches no watch path. The first two were seen on dev 2026-12-04, the third on 2026-12-05.
 - [x] Production's first deploy through the gate is confirmed by `scripts/deploy-landed.sh prod`.
 - [ ] A pull request to `main` with a failing test shows a failed check; a push to `dev` runs the same jobs. Once `main` is protected, that pull request can't be merged.
-- [ ] The workflow uses no secret, its token is read-only, and its actions are pinned to commits.
-- [ ] The portal's images and the workflow run Node 24, `node -v` in the dev app's container says so, and Vitest 5 runs the portal's, the contract's, and the builder's tests.
-- [ ] `npm audit --omit=dev` reports nothing high or critical, or the progress log names what is left and why. `uuid` is gone from `apps/portal/package.json`.
-- [ ] The release that carries 4.4 goes through the gate on dev and on production with CI green.
+- [x] The workflow uses no secret, its token is read-only, and its actions are pinned to commits. Read in the file on 2026-12-07: no `secrets.` outside its comment, `permissions: contents: read`, `pull_request` alone, and each of its four `uses:` lines at a 40-character commit.
+- [x] The portal's images and the workflow run Node 24, `node -v` in the dev app's container says so, and Vitest 5 runs the portal's, the contract's, and the builder's tests. The dev app's container and production's both answered `v24.23.0` on 2026-12-07, and CI's log shows Vitest 5.1.2 running all three.
+- [x] `npm audit --omit=dev` reports nothing high or critical, or the progress log names what is left and why. `uuid` is gone from `apps/portal/package.json`. One package is left, `effect`, with its reason in the log (2026-12-05, later) and in `.claude/rules/prisma.md`.
+- [x] The release that carries 4.4 goes through the gate on dev and on production with CI green. 5.27.0, 2026-12-07.
 - [x] `.claude/rules/prisma.md` no longer says a failed migration takes the portal down, and says what one release's migration may not do.
-- [ ] Every migration read (none is expected); `npm run build`, `lint`, and `test` pass; each new test fails with its guard removed.
+- [x] Every migration read (none is expected); `npm run build`, `lint`, and `test` pass; each new test fails with its guard removed. Neither release carried a migration. The tests of `/healthz` and the changed test of the zone list were each run with their guard taken out, and failed.
 
 ## 6. Decisions
 
@@ -193,7 +193,9 @@ On reading the draft:
 
 ## 7. Open
 
-Nothing (as of 2026-12-07). The first draft's two items, protecting `main` and what the migration rule costs, were answered on 2026-12-05 (section 6).
+Nothing for Michael. One thing for the next session, as of 2026-12-07:
+
+1. **The pull request with a failing test** (number 76, from the branch `epic-48-failing-test`, which adds `apps/portal/src/lib/ci-proof.test.ts`). It is open and reads `BLOCKED`, with no check reported: GitHub Actions stopped starting runs at about 19:10 UTC and GitHub called it a major outage at 19:29. Once Actions is back, push an empty commit to the branch if no run has started, read the failed `portal` check and `gh pr view 76 --json mergeStateStatus` (`BLOCKED`), then close the pull request, delete the branch, tick the line in section 5, and close the epic (CLAUDE.md, Release checklist, step 3). Never merge it.
 
 ## 8. Completion report
 
@@ -235,6 +237,14 @@ Nothing (as of 2026-12-07). The first draft's two items, protecting `main` and w
   - **One test failed on the first run, and it was the test.** Node 24.23.0 carries time zone data 2026e, in which Vancouver keeps GMT-7 all year. The test of the Account page's zone list expected Vancouver beside Los Angeles on a winter day. It had passed on the workstation's Node 24.13.1, whose data is 2025c, which is why the preparation on 2026-12-05 missed it. It now reads Palau and Tokyo, which keep one offset all year and whose zone names sort the other way round from their places, and it fails with the sort by place taken out. The list itself was right throughout.
   - **npm 11 ends the install with a notice** that five packages' install scripts are not covered by `allowScripts` (`bcrypt`, `esbuild`, `prisma`, `@prisma/engines`, `unrs-resolver`). They ran. npm 12 skips them, and `@prisma/engines`' script is what downloads the schema engine `start.sh` migrates with. Both were tried in the Node 24 image that day, and the Docker rule says what the change that brings npm 12 does first.
   - **A submission email on Node 24**, from the dev container to a local stand-in for the mail server, over STARTTLS with a password login: accepted, with the sender, the reply-to, and both bodies as before. Not done: a send through the real mail server from the deployed dev, which spends the shared daily quota and is Michael's call.
+- 2026-12-07, later: 5.27.0 released and `main` protected; the proof of the protection waits on GitHub.
+  - **Dev on Node 24.** CI passed on the push, dev deployed it through the gate, and `scripts/deploy-landed.sh dev` exited 0. The dev app's container answers `v24.23.0`, its start log shows the migrate step finding nothing to apply, and the claim page's picture, asked for through Webber's proxy on both hostnames, is a JPEG both times. The release smoke passed, which signs up and signs in.
+  - **5.27.0.** Ten commits, all this epic's, no migration. Two Editor fixes from other sessions sat unpushed on the workstation's `dev` and were left out. The pull request's two checks passed (`portal` in 2 minutes 27 seconds, `builder` in 42), the smoke passed on the deployed release commit, and the merge named that commit. Production's deployment read `healthy` on the first try and logged "New container is healthy."; `scripts/deploy-landed.sh prod` exited 0, both hostnames' `/healthz` name the merge commit, the container answers `v24.23.0`, and the claim picture is a JPEG on both.
+  - **CI's runner had Node 24.22.3** while the image had 24.23.0: the workflow follows the Dockerfile's major. The Docker rule now says a Node change is run in the rebuilt dev image before the push.
+  - **`main` protected** through GitHub's API once that pull request was merged: a pull request required with no approval, the checks `portal` and `builder` from GitHub Actions, administrators included, no force push, no deletion. Read back the same.
+  - **The proof is half seen.** A pull request to `main` from a throwaway branch with one failing test reads `BLOCKED`, which is the protection refusing a pull request whose checks have not passed. Its failed check is not seen: no run started for it, for the push that put `main`'s merge on `dev`, or for the next docs push, whose run then sat queued. GitHub's status page called it a major outage of Actions at 19:29 UTC. A rerun of the release commit's green push run, made to tell a dropped event from an outage, ended in "startup failure" with GitHub's "An unexpected error has occurred", so that run now reads failed on its second attempt; its first passed, and the pull request's own run is untouched.
+  - **What the outage shows about the protection**: while Actions is down no release can be merged, by anyone. CLAUDE.md says a release waits and that lifting the protection is Michael's call.
+  - **Docs with this entry**: CLAUDE.md (`main`'s rule is GitHub's, and a release waits for its checks), the Prisma rule (the advisory that stays), the Docker rule (a Node change), the ROADMAP's pointer.
 
 ## 10. Docs this makes stale
 
@@ -242,11 +252,7 @@ Each lands with the change that causes it, never in a later pass.
 
 **This repo**
 
-What 4.1 to 4.4 made stale is written, each with its change. Still to come:
-
-- `CLAUDE.md`: the Release steps say GitHub refuses the merge of a red PR once `main` is protected.
-- `docs/canopy-sites/ROADMAP.md`: E48's pointer and the MVP's first item when the epic closes.
-- `CHANGELOG.md`, the root `package.json`, and `docs/epics/README.md` with each release.
+Everything this epic made stale is written, each with its change (the progress log names them). Left for the close: this doc to the archive, its line in `docs/epics/README.md`, and its brief and its item in the ROADMAP, with E49's three mentions of this epic reworded to say what they mean.
 
 **Nextcloud (Engineering collective)**
 
