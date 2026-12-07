@@ -49,6 +49,8 @@ docker exec canopy-portal npm test
 
 Lint must exit 0 (or only pre-existing warnings). Do not suppress or disable lint rules to make it pass. Tests must all pass; never skip, weaken, or delete a test to get there. Changing session, sign-in, membership, entitlement, or deletion behavior means adding or updating the test that pins it.
 
+CI runs the build, the lint, and the tests again on GitHub after the push (`.github/workflows/ci.yml`). It replaces none of these: Coolify deploys `dev` on the push without waiting for it.
+
 ### 3. Migration verification (schema changes only)
 
 After running `npm run db:migrate -- --name ...`:

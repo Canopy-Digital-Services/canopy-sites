@@ -102,8 +102,8 @@ Production adopted the check on 5.26.0's deploy (2026-12-05), from the same Dock
 ### 4.3 CI
 
 - **One workflow, `.github/workflows/ci.yml`**, on `pull_request` to `main` and on `push` to `dev`. A newer push cancels the run before it.
-- **A portal job**, on the Node major the portal's Dockerfile names: `npm ci` with `node apps/portal/scripts/check-optional-packages.mjs`, `npm run contract:build`, `npm run db:generate`, then the three commands CLAUDE.md says must pass: `npm run lint`, `npm run build`, `npm test`. The database tests get a `postgres:17` service through `DATABASE_URL`; `test/db-url.ts` turns that into `canopy_test` and global setup creates it.
-- **A builder job**, on Node 24: `@canopy/builder`'s `test` and `typecheck`. The root `npm test` runs the portal and the contract only, so nothing runs the builder's today.
+- **A portal job**, on the Node major the portal's Dockerfile names (the workflow reads it from the file, and the builder's from its own, so neither is written twice): `npm ci` with `node apps/portal/scripts/check-optional-packages.mjs`, `npm run contract:build`, `npm run db:generate`, then the three commands CLAUDE.md says must pass: `npm run lint`, `npm run build`, `npm test`. The database tests get a `postgres:17` service through `DATABASE_URL`; `test/db-url.ts` turns that into `canopy_test` and global setup creates it.
+- **A builder job**, on the Node its Dockerfile names (24): `@canopy/builder`'s `test` and `typecheck`. The root `npm test` runs the portal and the contract only, so nothing runs the builder's today.
 - **It holds no secret.** The repo is public, so anyone can open a pull request and run the workflow. It uses no repository secret, declares `permissions: contents: read`, triggers on `pull_request` and never `pull_request_target`, and pins each action to a commit. What the build wants from the environment (`NEXT_PUBLIC_APP_URL`, and whatever else running it turns up) is a placeholder written in the file.
 - **A test that passes in the container and fails in CI is fixed, not skipped.** It leaned on something the dev container has (a host name, a mounted file, `.env`), and that assumption is the bug. Any test left skipped in CI is named in the progress log with its reason.
 - **`main` requires both jobs**, through a pull request, with administrators included and no approval, once the workflow has passed on one real release PR (section 6, 2026-12-05). `gh pr merge` then refuses a release PR whose checks are red or unfinished, and CLAUDE.md's Release steps say to wait for them.
@@ -125,7 +125,7 @@ Requirements:
 
 - **One commit each, smallest first**: `uuid` and its types removed; the lockfile fixes (`npm audit fix`, never `--force`); Prisma; Node 24 with Vitest 5 and `@types/node` at 24 in each workspace.
 - **Prisma**: before the bump, read its release notes from 7.3 to the target for the two things this repo leans on, the `prisma-client-js` generator with no `output` and the `pg` driver adapter (`.claude/rules/prisma.md`, "Prisma 7", checked there on 7.3.0). If the old generator is gone, stop and report: moving generators is section 2's last row.
-- **Node 24**: both Dockerfiles and the workflow's version in one commit. The dev image is rebuilt and its `node_modules` volume reinstalled with the Docker rule's Dependencies recipe, since what is in the volume was installed under Node 20.
+- **Node 24**: both Dockerfiles in one commit; the workflow's portal job follows `apps/portal/Dockerfile`. The dev image is rebuilt and its `node_modules` volume reinstalled with the Docker rule's Dependencies recipe, since what is in the volume was installed under Node 20.
 - **After the dev deploy, check what Node touches and a test doesn't reach**: a sign-in (`bcrypt`, a native module, in `src/lib/password.ts`), the claim page's picture (`sharp`, another, in `src/lib/claim-image.tsx`), and a submission email.
 - **`npm audit --omit=dev` ends with nothing high or critical.** Anything left is named in the progress log with why it stays.
 
@@ -240,10 +240,10 @@ Each lands with the change that causes it, never in a later pass.
 
 What 4.1 and 4.2 made stale is written (2026-12-04). Still to come:
 
-- `CLAUDE.md`: the stack line (Vitest 4, Node 20) with 4.4; the Release steps, where the release waits for green checks before the merge, with 4.3.
+- `CLAUDE.md`: the stack line (Vitest 4, Node 20) with 4.4; the Release steps say GitHub refuses the merge of a red PR once `main` is protected.
 - `.claude/rules/prisma.md`: the installed version with 4.4.
 - `.claude/rules/docker.md`: "The production image", once production has the gate; the dev stack's Node with 4.4.
-- `.claude/rules/tests.md`: CI as a second place the suite runs, and the last sentence, on Vitest and Node, with 4.4.
+- `.claude/rules/tests.md`: the last sentence, on Vitest and Node, with 4.4.
 - `docs/epics/epic-38-link-and-claim.md`: the line saying the image runs Node 20, which can't run TypeScript.
 - `docs/canopy-sites/ROADMAP.md`: E48's pointer and the MVP's first item as each part ships; "Not scheduled" has nothing of this epic's.
 - `CHANGELOG.md`, the root `package.json`, and `docs/epics/README.md` with each release.
