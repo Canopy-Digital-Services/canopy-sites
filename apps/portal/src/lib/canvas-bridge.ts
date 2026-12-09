@@ -29,10 +29,14 @@
  * Nothing the page sends can write: the portal saves and publishes through
  * server actions, which check everything again.
  */
+// The underline is set on everything inside a field as well as the field: a text decoration doesn't pass into an
+// inline-block, so a heading whose template wraps each word in one showed the dots only between its words.
 const MARKS = `<style>
-[data-canopy-field]{cursor:pointer!important;text-decoration:underline dotted rgba(95,212,140,.95)!important;text-decoration-thickness:2px!important;text-underline-offset:4px!important;border-radius:2px;transition:background-color .15s ease,outline-color .15s ease}
+[data-canopy-field]{cursor:pointer!important;border-radius:2px;transition:background-color .15s ease,outline-color .15s ease}
+[data-canopy-field],[data-canopy-field] *{text-decoration:underline dotted rgba(95,212,140,.95)!important;text-decoration-thickness:2px!important;text-underline-offset:4px!important}
 [data-canopy-field]:hover{outline:2px solid #005f6a;outline-offset:3px;background-color:rgba(95,212,140,.16)}
-[data-canopy-field].canopy-selected,[data-canopy-field].canopy-editing{outline:2px solid #005f6a;outline-offset:3px;background-color:rgba(95,212,140,.12);text-decoration:none!important}
+[data-canopy-field].canopy-selected,[data-canopy-field].canopy-editing{outline:2px solid #005f6a;outline-offset:3px;background-color:rgba(95,212,140,.12)}
+[data-canopy-field]:is(.canopy-selected,.canopy-editing),[data-canopy-field]:is(.canopy-selected,.canopy-editing) *{text-decoration:none!important}
 [data-canopy-field].canopy-editing{cursor:text!important}
 ::highlight(canopy-over){color:oklch(0.5 0.2 25);background-color:oklch(0.68 0.21 25 / .2)}
 @media (prefers-reduced-motion:reduce){[data-canopy-field]{transition:none}}
