@@ -37,7 +37,7 @@ Nothing has launched (PRD D51). The MVP is the owners of today's client sites (t
    - The canvas's Quick Edit box (`ScopedQuickEdit`, a 224 px scroll area) scrolls to the end of a tall request card, with the reply that explains it out of view. Keep the reply in view.
    - Text that art is drawn against is Canopy's (PRD D56). On each site: lock the field's address on the `Site` row, take its mark out of the template, and keep the guide's list of them so Quick Edit offers the request to Michael. canopyds.com's hero headline is the known one, and its `Marked.astro` on marked text goes; Client 1's and the test site's guides list theirs.
    - New photos become a request card, which can't carry a photo. Until E50, the reply says how to get the photo to Michael.
-4. **Epics 33, 37, and 38 closed**: their unticked acceptance boxes, mostly Michael's own checks. Epic 38 also has three sections to build first (the Sites list's status column in 4.7, the tabs in 4.8, and the link from Claude Code in 4.9; checked against the code 2026-12-09). Until 4.8, every Sites owner sees a Forms tab, a site with no form included.
+4. **Epics 33, 37, and 38 closed**: their unticked acceptance boxes, mostly Michael's own checks.
 5. **Client 1's claim** (Epic 40, 4.7): the first client owner.
 6. **Client 2's claim** (Epic 46).
 7. **Client 3 onto Sites**, through the Sites Onboarding Runbook, its form going to an outside provider (PRD D53). What is left is in its repo (the contract, its copy into content files, the site guide) and the link, which can happen on a `canopyds.com` name before its domain is live; the operator edits the hostnames at launch.
@@ -286,6 +286,10 @@ Goal: anyone on Forms or Sites can add a passkey beside their password and sign 
 - A demo-account home with a switcher between several demo sites (PRD D44)
 - An owner inviting their own people, member roles such as who may publish, and asking another person for control of the site (PRD D63, D64)
 - Creating a site's repo, DNS, Umami website, or hostname link from the portal (the operator links a live site, E38)
+- Left out of E38 (Michael, 2026-12-09), each to come back when its need does:
+  - A status column on the operator's Sites list (not sent, link sent, claimed, signed in recently). Each site's page shows the same on its people card
+  - The Editor tab hidden for a site with no live address, and Stats for one with no Umami id, as Forms is for an account with no form (PRD D49). The nav's shape is being planned (Epic 56, section 7, item 4)
+  - Linking a site from Claude Code without the browser: the operator form's `linkSite`, bundled as a script and run in the portal's container
 - Stripe or FreshBooks sync
 - SEO/report tier tooling
 - SMS intake
