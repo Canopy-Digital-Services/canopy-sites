@@ -15,6 +15,9 @@ import { DraftStatus } from "@/components/sites/draft-status";
 import { ActingBanner } from "@/components/acting-banner";
 import { homePathFor, productFor, productMetadata, requireHomeHost } from "@/lib/product";
 import { welcomeVideosFor } from "@/lib/welcome-video";
+import { accountHasForm } from "@/lib/data-access/forms";
+import { isActing } from "@/lib/act-as";
+import { sitesTabsFor } from "@/lib/sites-tabs";
 
 export async function generateMetadata(): Promise<Metadata> {
   return productMetadata(productFor(await getCurrentEntitlements()));
@@ -33,6 +36,8 @@ export default async function AdminLayout({
   // The account's products pick the chrome and the title; the hostname plays no part.
   const product = productFor(entitlements);
   const welcome = product === "sites" ? await welcomeVideosFor(session, accountId) : [];
+  const sitesTabs =
+    product === "sites" ? sitesTabsFor({ hasForm: await accountHasForm(accountId), acting: isActing(session) }) : [];
 
   // When a downgrade has unpublished all of the account's forms, block every
   // admin route with the resolution dialog. The user picks which forms stay
@@ -63,7 +68,7 @@ export default async function AdminLayout({
             <BrandMark size="sm" product={product} className="gap-2" />
           </Link>
         }
-        navItems={product === "sites" ? <SitesNav /> : undefined}
+        navItems={product === "sites" ? <SitesNav tabs={sitesTabs} /> : undefined}
         userMenu={
           <div className="flex items-center gap-3">
             {product === "sites" ? <DraftStatus /> : null}

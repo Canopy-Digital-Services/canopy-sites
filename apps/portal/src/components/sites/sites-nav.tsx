@@ -14,11 +14,11 @@ const ICONS: Record<SitesTabId, LucideIcon> = {
   stats: ChartLine,
 };
 
-/** Top-nav items for accounts with Canopy Sites. */
-export function SitesNav() {
+/** Top-nav items for accounts with Canopy Sites: the account's tabs, which the layout works out with `sitesTabsFor`. */
+export function SitesNav({ tabs }: { tabs: readonly SitesTabId[] }) {
   const current = sitesTabOf(usePathname());
 
-  return SITES_TABS.map(({ id, href, label }) => {
+  return SITES_TABS.filter(({ id }) => tabs.includes(id)).map(({ id, href, label }) => {
     const Icon = ICONS[id];
     const active = id === current;
     return (

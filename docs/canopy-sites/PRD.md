@@ -100,7 +100,7 @@ Source column: **M** = Michael stated it; **R** = Claude recommended, Michael ac
 | D24 | **No `canopy.json`.** The `Site` row owns the slug and the site's locks (guardrails are server-side, D9). The repo owns its contract version, as the `@canopy/site-contract` it installs, which the builder reports on every content read into `Site.contractVersion` | R |
 | D25 | **A `canopyds.com` name a site uses sits one level under the zone** (`<slug>.canopyds.com`): Universal SSL covers the apex and one level only | R |
 | D26 | **`site-contract` ships from this repo** as a tarball on a GitHub release `site-contract-vX.Y.Z`, which site repos install by URL; the portal and builder use the workspace copy | R |
-| D28 | **Sites nav: Quick Edit · Editor · Forms · Stats, with Quick Edit as home**, since it is the primary way to edit (D37) | M |
+| D28 | **Sites nav: Quick Edit · Editor · Forms · Stats, with Quick Edit as home**, since it is the primary way to edit (D37). Forms shows once the account has a form (D49) | M |
 | D29 | **Editing is content only; design is Canopy's.** The portal, Quick Edit, and MCP change content collections and nothing else: no colors, typefaces, layout, or components. Owners aren't designers, and design control is how a site becomes a mess | M |
 | D30 | **Quick Edit and the MCP endpoint render from one definitions module**: tool names, descriptions, schemas, the core guidance, and the site guide. MCP serves them as tools, server instructions, and `get_site_guide`; Quick Edit renders them as its system prompt plus its persona, and calls the tool layer in-process. Guidance goes where every client sees it: tool results, then tool descriptions, then instructions | R |
 | D31 | **The site guide is `SITE_GUIDE.md` in the site's repo**, the one home for a client's rules. Canopy writes it; agents never do (the tool layer writes only `src/content`). The portal reads it from the published commit. It holds nothing the client shouldn't see, since their own assistant can read it. What it covers: the Site Build Checklist (Nextcloud) | M/R |
@@ -256,7 +256,7 @@ The schema is `apps/portal/prisma/schema.prisma`; what it doesn't show is in `.c
 
 ## 6. Portal UX (sites chrome)
 
-Nav: **Quick Edit · Editor · Forms · Stats** (+ Account) (D28). Branding patterned on Canopy Forms (`docs/UX_PATTERNS.md` applies).
+Nav: **Quick Edit · Editor · Forms · Stats** (+ Account) (D28). Forms shows once the account has a form, and always to the operator acting as the client (D49). Branding patterned on Canopy Forms (`docs/UX_PATTERNS.md` applies).
 
 | Screen | Content |
 |---|---|
