@@ -861,10 +861,19 @@ function ScopedQuickEdit({ selected, onChanged }: { selected: Selected; onChange
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const seq = useRef(0);
+  const listRef = useRef<HTMLDivElement>(null);
+  const lastRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
+  // The box follows the end of the chat, except that a reply is never cut off at its start: a request card under
+  // it can be taller than the box, and the reply is what says what the card is for.
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "nearest" });
+    const list = listRef.current;
+    const last = lastRef.current;
+    if (busy || !list || !last || messages[messages.length - 1]?.role !== "assistant") return;
+    const above = last.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    if (above < 0) list.scrollTop += above;
   }, [messages, busy]);
 
   async function send() {
@@ -895,9 +904,13 @@ function ScopedQuickEdit({ selected, onChanged }: { selected: Selected; onChange
   return (
     <div className="space-y-3">
       {messages.length ? (
-        <div className="max-h-56 space-y-2 overflow-y-auto">
-          {messages.map((m) => (
-            <div key={m.id} className={m.role === "owner" ? "flex justify-end" : "flex flex-col items-start gap-2"}>
+        <div ref={listRef} className="max-h-56 space-y-2 overflow-y-auto">
+          {messages.map((m, i) => (
+            <div
+              key={m.id}
+              ref={i === messages.length - 1 ? lastRef : undefined}
+              className={m.role === "owner" ? "flex justify-end" : "flex flex-col items-start gap-2"}
+            >
               <p
                 className={
                   m.role === "owner"
