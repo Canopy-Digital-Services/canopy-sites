@@ -35,7 +35,6 @@ Nothing has launched (PRD D51). The MVP is the owners of today's client sites (t
 2. **Mail that can carry a launch**: before the first claim link goes to a client, Michael moves the mail account up a plan (his decision, 2026-12-09; the private page has the plans and their ceilings). The portal sends through the account that carries Canopy's own mailboxes and a client's, under one daily ceiling. Past it the provider refuses the mail, and the portal's mail stops almost silently: the operator sees "Copy the link instead" for a claim link, a request to Michael waits in the operator console with no email, and a submission notification fails in the container's output only. Not done as of 2026-12-09; this item goes when the plan has changed. A sender of the portal's own comes with Forms opening to the public (Not scheduled).
 3. **The Editor and Quick Edit for a first owner**:
    - Text that art is drawn against is Canopy's (PRD D56). On each site: lock the field's address on the `Site` row, take its mark out of the template, and keep the guide's list of them so Quick Edit offers the request to Michael. canopyds.com's hero headline is the known one, and its `Marked.astro` on marked text goes; Client 1's and the test site's guides list theirs.
-   - New photos become a request card, which can't carry a photo. Until E50, the reply says how to get the photo to Michael.
 4. **Epics 33, 37, and 38 closed**: their unticked acceptance boxes, mostly Michael's own checks.
 5. **Client 1's claim** (Epic 40, 4.7): the first client owner.
 6. **Client 2's claim** (Epic 46).
@@ -192,7 +191,7 @@ Goal: an owner adds, reorders, and removes photos in a tab, and Quick Edit does 
 
 - The media pipeline: `uploadMedia` with the preflight `.claude/rules/quick-edit.md` plans (formats, normalization, size per slot with its refuse and warn levels), staged until publish. The model gets a downscaled copy for alt text, placement, and moderation (PRD D33), and the owner accepts or edits the alt text
 - A draft's photo shows on the canvas from the builder: the canvas loads a client site's assets from its live address, where an unpublished photo doesn't exist
-- The Gallery tab, then Quick Edit and the canvas popover attaching through its form. Quick Edit answers an add with the tab's form filled in with what it heard, instead of asking for each part in turn
+- The Gallery tab, then Quick Edit and the canvas popover attaching through its form. Quick Edit answers an add with the tab's form filled in with what it heard, instead of asking for each part in turn. Until then a new photo is a request card, which can't carry one, so Quick Edit has the owner text it to Michael (2026-12-09): that sentence in `BASE_RUNBOOK` and the one in `request_help`'s description (`src/lib/quick-edit/`) go with this
 - Instagram as a source, for Client 1: fetched at build and never committed, so after E36, when the token lives with the one production build. Open: Meta's review of the app
 
 ### E51 · Events

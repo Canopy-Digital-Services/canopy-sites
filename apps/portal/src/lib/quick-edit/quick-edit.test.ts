@@ -27,6 +27,10 @@ describe("the system prompt", () => {
     expect(OUT_OF_LANE).toContain("request_help");
   });
 
+  it("has the owner text a photo to Michael, since a request card can't carry one (until ROADMAP E50)", () => {
+    expect(BASE_RUNBOOK).toContain("tell them to text the photo to Michael once they've sent the card");
+  });
+
   it("shows corrections back for approval and asks about what doesn't make sense (Michael, 2026-11-06)", () => {
     expect(BASE_RUNBOOK).toContain("show the corrections and the whole text as it would read, and ask before using it");
     expect(BASE_RUNBOOK).toContain("It would read: 'Book your appointment at the front desk.'");
