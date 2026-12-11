@@ -6,6 +6,8 @@ import { resolveFile, sendFile } from "./serve.ts";
 import {
   BUILD_ID,
   getBuild,
+  keepMedia,
+  mediaToSend,
   publish,
   readSiteContent,
   resetToTag,
@@ -18,6 +20,7 @@ import {
 } from "./sites.ts";
 import { failureFields, StepError } from "./run.ts";
 import { AppAccessError, appConfig, appRepos } from "./github-app.ts";
+import { MAX_MEDIA_BYTES, parseMedia, SHA256 } from "./media.ts";
 
 /**
  * Internal API for the portal. Not routed by Traefik: only containers on the
@@ -47,15 +50,19 @@ function json(res: ServerResponse, status: number, body: unknown) {
   res.end(text);
 }
 
-async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function readBody(req: IncomingMessage, max: number): Promise<Buffer> {
   let size = 0;
   const chunks: Buffer[] = [];
   for await (const chunk of req) {
     size += (chunk as Buffer).length;
-    if (size > MAX_BODY) throw new StepError("Request body too large");
+    if (size > max) throw new StepError("Request body too large");
     chunks.push(chunk as Buffer);
   }
-  const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+  return Buffer.concat(chunks);
+}
+
+async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const parsed = JSON.parse((await readBody(req, MAX_BODY)).toString("utf8") || "{}");
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new StepError("Expected a JSON object");
   return parsed;
 }
@@ -137,32 +144,56 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return res.end("Not found");
   }
 
+  // PUT /v1/sites/:slug/media/:sha256  (the photo's bytes)
+  // A photo of a draft, sent once and named by its hash; previews and publishes then list it.
+  if (req.method === "PUT" && action === "media" && parts[4]) {
+    if (!SHA256.test(parts[4])) return json(res, 400, { error: "Bad photo name" });
+    await keepMedia(slug, parts[4], await readBody(req, MAX_MEDIA_BYTES));
+    return json(res, 200, { ok: true });
+  }
+
   if (req.method !== "POST") return json(res, 404, { error: "Not found" });
   const body = await readJson(req);
+
+  // A preview or a publish that names photos the builder doesn't hold is answered 409 with their names;
+  // the portal sends them and asks again.
+  const media = action === "previews" || action === "publish" ? parseMedia(body.media) : [];
+  if (media.length) {
+    const missing = await mediaToSend(slug, media);
+    if (missing.length) return json(res, 409, { error: "The builder doesn't have this change's photos yet", missing });
+  }
 
   // POST /v1/sites/:slug/content  { repoUrl, branch, timeZone?, refresh? }
   if (action === "content") return json(res, 200, await readSiteContent(siteRef(slug, body), { refresh: body.refresh === true }));
 
-  // POST /v1/sites/:slug/previews  { repoUrl, branch, buildId, ops, baseCommit? }
+  // POST /v1/sites/:slug/previews  { repoUrl, branch, buildId, ops, baseCommit?, media? }
   if (action === "previews") {
     const buildId = body.buildId;
     if (typeof buildId !== "string" || !BUILD_ID.test(buildId)) throw new StepError("buildId is required");
     const base = typeof body.baseCommit === "string" ? body.baseCommit : undefined;
-    const rec = startPreview(siteRef(slug, body), buildId, parseOps(body.ops), base);
+    const rec = startPreview(siteRef(slug, body), buildId, parseOps(body.ops), base, media);
     return json(res, 202, { id: rec.id, status: rec.status });
   }
 
-  // POST /v1/sites/:slug/publish  { repoUrl, branch, buildId, ops, baseCommit, message, authorName, authorEmail }
+  // POST /v1/sites/:slug/publish  { repoUrl, branch, buildId, ops, baseCommit, message, authorName, authorEmail, media? }
   if (action === "publish") {
     const { buildId, baseCommit, message, authorName, authorEmail } = body;
     if (typeof buildId !== "string" || !BUILD_ID.test(buildId)) throw new StepError("buildId is required");
     if (typeof baseCommit !== "string" || !/^[0-9a-f]{40}$/.test(baseCommit)) throw new StepError("baseCommit is required");
     if (typeof message !== "string" || !message.trim() || message.length > 2000) throw new StepError("message is required");
     if (typeof authorName !== "string" || typeof authorEmail !== "string") throw new StepError("author is required");
-    const result = await publish(siteRef(slug, body), buildId, parseOps(body.ops), baseCommit, message, {
-      name: authorName.replace(/[\n\r<>]/g, "").slice(0, 100) || "Canopy",
-      email: /^[^\s<>@]+@[^\s<>@]+$/.test(authorEmail) ? authorEmail : "sites@canopyds.com",
-    });
+    const result = await publish(
+      siteRef(slug, body),
+      buildId,
+      parseOps(body.ops),
+      baseCommit,
+      message,
+      {
+        name: authorName.replace(/[\n\r<>]/g, "").slice(0, 100) || "Canopy",
+        email: /^[^\s<>@]+@[^\s<>@]+$/.test(authorEmail) ? authorEmail : "sites@canopyds.com",
+      },
+      media,
+    );
     return json(res, 200, result);
   }
 
