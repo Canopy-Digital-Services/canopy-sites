@@ -37,6 +37,8 @@ type Refusal = {
   heldBy?: string;
   /** Set when the refusal is that the draft is someone else's to publish or discard first (PRD D64): whose. */
   draftBy?: string;
+  /** Set when the refusal is a photo under its place's recommended size: it is used only on the owner's yes. */
+  lowResolution?: boolean;
 };
 type Result<T> = ({ success: true } & T) | Refusal;
 
@@ -55,6 +57,7 @@ function failure(err: unknown): Refusal {
       issues: err.issues?.map((i) => ({ address: i.address, message: i.message })),
       ...(err.heldBy ? { heldBy: err.heldBy } : {}),
       ...(err.draftBy ? { draftBy: err.draftBy } : {}),
+      ...(err.lowResolution ? { lowResolution: true } : {}),
     };
   }
   if (err instanceof QuickEditError) return { error: err.message };
@@ -188,6 +191,8 @@ export async function discardPendingChange(changeSetId: string): Promise<Result<
 export async function saveCanvasEdits(input: {
   siteId: string;
   edits: Array<{ address: string; value: string | null }>;
+  /** The owner's yes to a photo under its place's recommended size. */
+  allowLowResolution?: boolean;
 }): Promise<
   Result<{
     changeSetId: string | null;
@@ -207,7 +212,7 @@ export async function saveCanvasEdits(input: {
         ? { op: "remove", address: String(e.address) }
         : { op: "replace", address: String(e.address), value: String(e.value).replace(/\s+/g, " ").trim() },
     );
-    const result = await saveDraft(ctx, String(input.siteId), { ops });
+    const result = await saveDraft(ctx, String(input.siteId), { ops, allowLowResolution: input.allowLowResolution === true });
     return {
       success: true,
       changeSetId: result.changeSetId,

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import { builderConfigured, fetchSiteFile, isSiteFilePath } from "@/lib/builder-client";
-import { draftBuildIds, draftHasMedia, previewableSite } from "@/lib/site-tools";
+import { draftBuildIds, previewableSite } from "@/lib/site-tools";
 import { draftImages } from "@/lib/site-media/draft-assets";
 import { appUrlFor } from "@/lib/product";
 import { canvasBridge } from "@/lib/canvas-bridge";
@@ -65,8 +65,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ site
     if (res.ok && isHtml(res) && served && drafts.includes(served)) {
       html = await res.text();
       build = served;
-      // A photo the draft brings isn't on the live site yet: its images come from the draft's build.
-      if (!site.isDemo && (await draftHasMedia(site.id))) html = draftImages(html, appUrlFor({ sitesEnabled: true }), site.id);
+      // A draft's images come from its own build: one the draft brings, or one published a moment ago, isn't at the live address yet.
+      if (!site.isDemo) html = draftImages(html, appUrlFor({ sitesEnabled: true }), site.id);
     }
   }
   if (html === null) {

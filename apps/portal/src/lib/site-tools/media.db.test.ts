@@ -245,6 +245,48 @@ describe("a photo in a proposed change", () => {
   });
 });
 
+describe("a photo swapped on the Editor's canvas", () => {
+  it("goes into the draft as a path, like one Quick Edit placed", async () => {
+    const { ctx, site } = await siteAccount();
+    const photo = await tools.uploadMedia(ctx, { bytes: await jpeg(900, 900), name: "IMG_0042.JPG" });
+    const saved = await tools.saveDraft({ ...ctx, source: "EDITOR" }, site.id, { ops: [{ op: "replace", address: "team/ana-ruiz/photo", value: `upload:${photo.id}` }] });
+
+    const row = await prisma.siteMedia.findUniqueOrThrow({ where: { id: photo.id } });
+    expect(row.path).toBe(`team/ana-ruiz-${row.sha256.slice(0, 8)}.jpg`);
+    const cs = await prisma.changeSet.findUniqueOrThrow({ where: { id: saved.changeSetId as string } });
+    expect(cs.ops).toEqual([{ op: "replace", address: "team/ana-ruiz/photo", value: row.path }]);
+    expect(builder.previews.at(-1)?.media).toEqual([{ path: row.path, sha256: row.sha256 }]);
+  });
+
+  it("under the recommended size waits for the owner's yes", async () => {
+    const { ctx, site } = await siteAccount();
+    const photo = await tools.uploadMedia(ctx, { bytes: await jpeg(1000, 800), name: "small.jpg" });
+    const ops = [{ op: "replace", address: "gallery/front-window/src", value: `upload:${photo.id}` }];
+    const err = await tools.saveDraft(ctx, site.id, { ops }).catch((e) => e);
+    expect(err).toBeInstanceOf(ToolError);
+    expect(err.lowResolution).toBe(true);
+    expect(await prisma.changeSet.count()).toBe(0);
+    const saved = await tools.saveDraft(ctx, site.id, { ops, allowLowResolution: true });
+    expect(saved.changeSetId).toBeTruthy();
+  });
+
+  it("leaves the same words typed into a text field as text", async () => {
+    const { ctx, site } = await siteAccount();
+    const saved = await tools.saveDraft(ctx, site.id, { ops: [{ op: "replace", address: "team/ana-ruiz/role", value: "upload:abcdefghij1234" }] });
+    const cs = await prisma.changeSet.findUniqueOrThrow({ where: { id: saved.changeSetId as string } });
+    expect(cs.ops).toEqual([{ op: "replace", address: "team/ana-ruiz/role", value: "upload:abcdefghij1234" }]);
+  });
+
+  it("refuses another site's photo", async () => {
+    const { ctx, site } = await siteAccount();
+    const other = await siteAccount();
+    const theirs = await tools.uploadMedia(other.ctx, { bytes: await jpeg(900, 900), name: "theirs.jpg" });
+    const err = await tools.saveDraft(ctx, site.id, { ops: [{ op: "replace", address: "team/ana-ruiz/photo", value: `upload:${theirs.id}` }] }).catch((e) => e);
+    expect(err).toBeInstanceOf(ToolError);
+    expect(await prisma.changeSet.count()).toBe(0);
+  });
+});
+
 describe("photoPath", () => {
   const photo = { sha256: "0123456789abcdef".repeat(4), format: "jpeg", name: "IMG 0042 (1).JPG" };
 

@@ -3,7 +3,6 @@ import {
   applyChanges,
   AssetPath,
   fieldInfo,
-  isAddressOp,
   resolveAddress,
   stringValues,
   type AddressOp,
@@ -29,6 +28,9 @@ import { MediaError, modelView, preflight, sizeVerdict, slotFor } from "@/lib/si
  */
 
 const UPLOAD = /^upload:([a-z0-9]{10,40})$/;
+
+/** Whether a value names a staged photo, as `uploadRef` writes it. */
+export const isUploadRef = (value: unknown): value is string => typeof value === "string" && UPLOAD.test(value);
 export const uploadRef = (id: string) => `upload:${id}`;
 
 /** A photo no draft uses is kept this long, for the conversation it was sent in. */
@@ -212,11 +214,4 @@ export async function placeUploads(siteId: string, draftContent: RawContent, ops
   // Named in an op but nowhere in the content it leaves (an entry a later op removed): nothing to place.
   for (const ref of named) if (!paths.has(ref) && !rows.some((r) => uploadRef(r.id) === ref)) throw new MediaError("That photo isn't here any more. Ask the owner to attach it again.");
   return ops.map((op) => (op.value === undefined ? op : { ...op, value: swap(op.value, paths) }));
-}
-
-/** Whether a draft's ops bring a photo of their own, which its preview has to be shown from the draft's build. */
-export async function draftHasMedia(siteId: string): Promise<boolean> {
-  const draft = await prisma.changeSet.findFirst({ where: { siteId, status: { in: ["DRAFT", "PREVIEWED"] } }, orderBy: { createdAt: "desc" }, select: { ops: true } });
-  const ops = (Array.isArray(draft?.ops) ? draft.ops : []) as unknown as ChangeOp[];
-  return (await draftMedia(siteId, ops.filter(isAddressOp))).length > 0;
 }

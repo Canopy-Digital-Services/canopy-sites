@@ -60,9 +60,8 @@ import { builderFailure } from "./builder-failure";
 import { changedFields, type FieldChange } from "./changes";
 import { draftNotice, editingNotice } from "@/lib/site-hold-policy";
 import { currentHold, extendHold, releaseHold, takeHold } from "./hold";
-import { draftMedia, forgetMedia, LowResolution, mediaBytes, placeUploads, stagePhoto, type DraftPhoto, type StagedPhoto } from "./media";
+import { draftMedia, forgetMedia, isUploadRef, LowResolution, mediaBytes, placeUploads, stagePhoto, type DraftPhoto, type StagedPhoto } from "./media";
 
-export { draftHasMedia } from "./media";
 
 export type { FieldChange } from "./changes";
 
@@ -913,7 +912,7 @@ export async function uploadMedia(ctx: ToolContext, input: { bytes: Buffer; name
  * field wins. Saving a field back to its published value drops that edit;
  * undoing every edit drops the draft.
  */
-export async function saveDraft(ctx: ToolContext, siteId: string, input: { ops: unknown }): Promise<DraftWriteResult> {
+export async function saveDraft(ctx: ToolContext, siteId: string, input: { ops: unknown; allowLowResolution?: boolean }): Promise<DraftWriteResult> {
   const site = await ownedSite(ctx.accountId, siteId);
   await requireEdit(site.id, ctx);
   if (isRateLimited(`site-tools:save:${ctx.accountId}`, SAVES_PER_HOUR, HOUR)) {
@@ -922,7 +921,13 @@ export async function saveDraft(ctx: ToolContext, siteId: string, input: { ops: 
   const parsed = SaveOpsSchema.safeParse(input.ops);
   if (!parsed.success) throw shapeError(parsed.error);
   const read = await readSite(site);
-  return writeDraft(site, ctx, read, { ops: parsed.data as AddressOp[], allowNoop: true });
+  const ops = parsed.data as AddressOp[];
+  // The canvas swapping a photo (media.ts). Only in a photo field: the same words typed into a text field are text.
+  const swaps = ops.some((op) => isUploadRef(op.value) && fieldInfo(op.address)?.kind === "image");
+  return writeDraft(site, ctx, read, {
+    ops: swaps ? (draftContent) => placeUploads(site.id, draftContent, ops, input.allowLowResolution === true) : ops,
+    allowNoop: true,
+  });
 }
 
 /** A change the account owns, or a ToolError that reveals nothing else. */
