@@ -2,7 +2,7 @@
 
 // UI: see docs/UX_PATTERNS.md for layout and component conventions.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Lightbulb, Loader2, Monitor, Send, Smartphone, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ImagePlus, Lightbulb, Loader2, Monitor, Send, Smartphone, X } from "lucide-react";
 import { toast } from "sonner";
 import { fieldInfo, fieldLimit, type FieldInfo } from "@canopy/site-contract";
 import { Button } from "@/components/ui/button";
@@ -17,19 +17,21 @@ import { browserEditStorage, clearUnsavedEdits, keepUnsavedEdits, outdatedEdits,
 import { HelpRequestCard, type DraftedRequest } from "@/components/sites/help-request-card";
 import { announceDraft, DRAFT_PUBLISHED } from "@/components/sites/draft-status";
 import { SiteFrame } from "@/components/sites/site-frame";
+import { uploadPhoto } from "@/components/sites/photo-attach";
+import { PHOTO_ACCEPT } from "@/lib/site-media/upload";
 import { SITE_MOVED, useSiteHold } from "@/components/sites/site-hold";
 import { sitePath, type LiveSite } from "@/lib/site-live";
 
 export type CanvasPage = { path: string; title: string };
 type AnnouncementDates = { id: string; startsOn: string; endsOn: string };
 type Rect = { x: number; y: number; width: number; height: number };
-type Edit = { address: string; value: string | null };
+type Edit = { address: string; value: string | null; /** The owner's yes to an image under its place's recommended size. */ allowLow?: boolean };
 type ChatMessage = { id: number; role: "owner" | "assistant"; text: string; helpRequest?: DraftedRequest };
 
 const DESKTOP_WIDTH = 1280;
 const PHONE_WIDTH = 390;
 const PANEL_WIDTH = 320;
-/** Kinds the canvas edits in place; every other marked field opens quick edit (PRD D37). */
+/** Kinds the canvas edits in place; an image is swapped from its panel; every other marked field opens quick edit (PRD D37). */
 const IN_PLACE = new Set(["text", "paragraph", "price"]);
 
 interface Selected {
@@ -41,7 +43,30 @@ interface Selected {
   rect: Rect;
   info: FieldInfo | null;
   limit?: number;
-  mode: "edit" | "ask";
+  mode: "edit" | "ask" | "image";
+  /** The image the owner picked for this field, shown in its place; `id` once the portal has it (`/site-photos`). */
+  picked?: { src: string | null; id?: string };
+  /** The picked image is under its place's recommended size: it is saved on the owner's yes. */
+  low?: boolean;
+}
+
+/** A field with something in it that Done would save, or that is still on its way to being saved. */
+const open = (s: Selected | null) => Boolean(s && (s.mode === "edit" || s.picked));
+
+/** A picked file as the canvas shows it until the draft's build has it: small enough to hand to the frame. Null when the browser can't read it. */
+async function previewOf(file: File): Promise<string | null> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    return canvas.toDataURL("image/webp", 0.85);
+  } catch {
+    return null;
+  }
 }
 
 const encodePath = (path: string) => path.split("/").map(encodeURIComponent).join("/");
@@ -171,7 +196,7 @@ export function CanvasEditor({
    * same field, and only then swaps in. Waits while the owner is typing in a field.
    */
   const refreshInPlace = useCallback(async () => {
-    if (selectedRef.current?.mode === "edit") {
+    if (open(selectedRef.current)) {
       refreshWaitingRef.current = true;
       return;
     }
@@ -211,6 +236,8 @@ export function CanvasEditor({
   const close = useCallback(
     (restore: boolean, catchUp = true) => {
       if (restore) post({ type: "finish" });
+      const s = selectedRef.current;
+      if (restore && s?.picked) post({ type: "image", address: s.address, src: null });
       post({ type: "deselect" });
       // The ref follows the state only at the next render: cleared now, so the refresh below doesn't find the field still open and wait again.
       selectedRef.current = null;
@@ -272,7 +299,7 @@ export function CanvasEditor({
         left.edits = left.edits.filter((e) => !batch.includes(e));
       }
       if (edits.length) {
-        last = await saveCanvasEdits({ siteId, edits });
+        last = await saveCanvasEdits({ siteId, edits, allowLowResolution: edits.some((e) => e.allowLow) });
         if (!("error" in last)) savedAny = true;
         left.edits = [];
       }
@@ -282,7 +309,7 @@ export function CanvasEditor({
   );
 
   const save = useCallback(
-    (edits: Edit[], revert: () => void, { afterReload = false, catchUp = false } = {}) => {
+    (edits: Edit[], revert: () => void, { afterReload = false, catchUp = false, onLow }: { afterReload?: boolean; catchUp?: boolean; onLow?: () => void } = {}) => {
       setSaveState("saving");
       // The chain never rejects: one failed save must not stop every later one.
       saveChain.current = saveChain.current.then(async () => {
@@ -319,6 +346,12 @@ export function CanvasEditor({
         const { last, dropped, savedAny } = sent;
         if (savedAny) announceDraft("changed");
         if (dropped) toast.error(`Changes from before couldn't be saved: ${dropped}`);
+        if (last && "error" in last && last.lowResolution && onLow) {
+          // Not refused: the image waits, in its place on the canvas, for the owner's yes.
+          setSaveState("idle");
+          onLow();
+          return;
+        }
         if (last && "error" in last) {
           toast.error(last.issues?.[0]?.message ?? last.error);
           revert();
@@ -432,6 +465,34 @@ export function CanvasEditor({
    */
   const done = useCallback((leaving = false) => {
     const s = selectedRef.current;
+    if (s?.mode === "image") {
+      const picked = s.picked;
+      if (!picked) {
+        close(false, !leaving);
+        return true;
+      }
+      // Still on its way to the portal.
+      if (!picked.id) return false;
+      const catchUp = true;
+      if (leaving) refreshWaitingRef.current = false;
+      close(false, false);
+      save([{ address: s.address, value: `upload:${picked.id}`, allowLow: s.low }], () => post({ type: "image", address: s.address, src: null }), {
+        catchUp,
+        onLow: () => {
+          // Another field was opened since: this image goes back, and says why.
+          if (selectedRef.current) {
+            post({ type: "image", address: s.address, src: null });
+            toast.error("That image is low resolution and would look blurry there. It wasn't used.");
+            return;
+          }
+          const again: Selected = { ...s, low: true };
+          selectedRef.current = again;
+          setSelected(again);
+          post({ type: "select", address: s.address, index: s.index });
+        },
+      });
+      return true;
+    }
     if (!s || s.mode !== "edit" || problemOf(s)) return false;
     const text = oneLine(s.value);
     const edits: Edit[] = [];
@@ -458,6 +519,39 @@ export function CanvasEditor({
 
   const doneRef = useRef(done);
   doneRef.current = done;
+
+  /** The owner picked an image for the open field: it shows in the field's place at once, and goes to the portal. */
+  const pick = useCallback(
+    async (file: File) => {
+      const s = selectedRef.current;
+      if (!s || s.mode !== "image") return;
+      const still = () => selectedRef.current?.address === s.address && selectedRef.current.mode === "image";
+      const set = (picked: Selected["picked"]) => {
+        if (!still()) return;
+        const next: Selected = { ...(selectedRef.current as Selected), picked, low: false };
+        selectedRef.current = next;
+        setSelected(next);
+      };
+      set({ src: null });
+      const sending = uploadPhoto(file);
+      const src = await previewOf(file);
+      if (src && still()) {
+        post({ type: "image", address: s.address, src });
+        set({ src });
+      }
+      const sent = await sending;
+      if (!still()) return;
+      if ("id" in sent) {
+        set({ src, id: sent.id });
+        return;
+      }
+      post({ type: "image", address: s.address, src: null });
+      set(undefined);
+      toast.error(sent.refusal.error ?? "That image didn't upload. Try again.");
+      refused(sent.refusal);
+    },
+    [post, refused],
+  );
 
   // The field panel, which shakes when the owner tries to leave a field Done can't save yet.
   const panelRef = useRef<HTMLDivElement>(null);
@@ -519,7 +613,7 @@ export function CanvasEditor({
       const info = fieldInfo(address);
       const inPlace = Boolean(info && IN_PLACE.has(info.kind));
       const limit = fieldLimit(address, limits);
-      const next: Selected = { address, index, original: value, value, rect, info, limit, mode: inPlace ? "edit" : "ask" };
+      const next: Selected = { address, index, original: value, value, rect, info, limit, mode: inPlace ? "edit" : info?.kind === "image" ? "image" : "ask" };
       // Set now, not at the next render: a newer build about to swap in must see this field open ("restored" below).
       selectedRef.current = next;
       setSelected(next);
@@ -544,9 +638,9 @@ export function CanvasEditor({
           swapRef.current = null;
           // A field opened or closed while it loaded. One being typed in keeps the frame it is typed in, and the
           // newer build waits for it to close; after any other change, the build loads again to restore the field open now.
-          const open = selectedRef.current;
-          if (open?.mode === "edit") refreshWaitingRef.current = true;
-          else if (open?.address !== swap.address || open?.index !== swap.index) refreshInPlace();
+          const now = selectedRef.current;
+          if (open(now)) refreshWaitingRef.current = true;
+          else if (now?.address !== swap.address || now?.index !== swap.index) refreshInPlace();
           else {
             setActive(swap.slot);
             setLoadError(false);
@@ -564,7 +658,7 @@ export function CanvasEditor({
           break;
         case "select":
           // Another field clicked while one is being edited: that one finishes as Done would, or stays open while Done is off.
-          if (selectedRef.current?.mode === "edit" && !doneRef.current()) {
+          if (open(selectedRef.current) && !doneRef.current()) {
             refuse();
             break;
           }
@@ -756,6 +850,7 @@ export function CanvasEditor({
             dates={dates}
             onDates={setDates}
             onDone={() => done()}
+            onPick={pick}
             onCancel={() => close(true)}
             onAsk={() => {
               post({ type: "finish" });
@@ -776,6 +871,7 @@ function FieldPanel({
   dates,
   onDates,
   onDone,
+  onPick,
   onCancel,
   onAsk,
   onChanged,
@@ -786,6 +882,7 @@ function FieldPanel({
   dates: { startsOn: string; endsOn: string } | null;
   onDates: (d: { startsOn: string; endsOn: string }) => void;
   onDone: () => void;
+  onPick: (file: File) => void;
   onCancel: () => void;
   onAsk: () => void;
   onChanged: (changeSetId: string) => void;
@@ -793,6 +890,7 @@ function FieldPanel({
   const label = selected.info?.label ?? "This part of your site";
   const length = oneLine(selected.value).length;
   const problem = problemOf(selected);
+  const fileInput = useRef<HTMLInputElement>(null);
   const note = problem ?? (selected.limit && length >= selected.limit - COUNT_FROM ? `${length} of ${selected.limit} characters` : null);
   return (
     <div
@@ -844,6 +942,51 @@ function FieldPanel({
                 Done
               </Button>
             </div>
+          </div>
+        </>
+      ) : selected.mode === "image" ? (
+        <>
+          <input
+            ref={fileInput}
+            type="file"
+            accept={PHOTO_ACCEPT}
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              // The same file picked again is a change too.
+              e.target.value = "";
+              if (file) onPick(file);
+            }}
+          />
+          {selected.low ? <p className="text-xs text-amber-700">This image is low resolution and will look blurry here.</p> : null}
+          <div className="flex items-center justify-between gap-2">
+            {selected.picked ? (
+              <Button variant="ghost" size="sm" className="-ml-2" disabled={!selected.picked.id} onClick={() => fileInput.current?.click()}>
+                <ImagePlus className="h-4 w-4" />
+                Choose another
+              </Button>
+            ) : (
+              <Button variant="ghost" size="sm" className="-ml-2" onClick={onAsk}>
+                <Lightbulb className="h-4 w-4" />
+                Quick Edit
+              </Button>
+            )}
+            {selected.picked ? (
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" onClick={onCancel}>
+                  Cancel
+                </Button>
+                <Button size="sm" disabled={!selected.picked.id} onClick={onDone}>
+                  {selected.picked.id ? null : <Loader2 className="h-4 w-4 animate-spin" />}
+                  {selected.low ? "Use it anyway" : "Done"}
+                </Button>
+              </div>
+            ) : (
+              <Button size="sm" onClick={() => fileInput.current?.click()}>
+                <ImagePlus className="h-4 w-4" />
+                Replace
+              </Button>
+            )}
           </div>
         </>
       ) : (

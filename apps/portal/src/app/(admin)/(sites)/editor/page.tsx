@@ -25,7 +25,7 @@ export default async function EditorPage() {
   const session = await requireAuth();
   const accountId = await getCurrentAccountId();
   const site = await getAccountSite(accountId);
-  const header = <PageHeader title="Editor" description="Change the marked text right on your site." />;
+  const header = <PageHeader title="Editor" description="Change the marked text and images right on your site." />;
 
   const live = site ? liveSite(site) : null;
   if (!site || !live || !builderConfigured()) {

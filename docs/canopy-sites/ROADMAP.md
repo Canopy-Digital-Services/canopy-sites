@@ -20,7 +20,7 @@ Phase 5  Client 1                     [its repo]           E40                  
 Phase 6  Site kit                     [site-kit, starter]  E41                        (before the next client site)
 Phase 7  New client builds            [webber, this repo]  E43 → E44, E45             (before the next site built from scratch)
 Phase 8  Launch readiness             [this repo, webber]  E49                        (the MVP's own work)
-Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E52   (Services now, then button and menu text; after the MVP: the Gallery tab, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
+Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E52   (Services now, then button and menu text; after the MVP: the tab for images, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
 Phase 10 Keeping a site true          [this repo]          E58, E59, E60, E61         (order to decide)
 Phase 11 Passkeys                     [this repo]          E62                        (after the MVP)
 ```
@@ -187,15 +187,16 @@ After the MVP (PRD D52, D54, D55), except E55's first step.
 
 ### E50 · Media pipeline and the Gallery tab
 
-Goal: an owner attaches a photo in Quick Edit and says where it goes, and adds, reorders, and removes photos in a tab (PRD D41, D54).
+Goal: an owner changes an image where they see it (Quick Edit, the Editor's canvas), and keeps a gallery fresh (PRD D41, D54).
 
-Built 2026-12-11, ahead of the MVP's end: the media pipeline, and Quick Edit on it. An owner attaches a photo to a Quick Edit message; it goes through the preflight (`.claude/rules/quick-edit.md`), is staged in the database until its change is published, and lands in a photo field the contract already has (a person's photo, a gallery photo). The model sees a downscaled copy and writes the alt text. A draft's photo shows on the preview page and the canvas from the draft's build (`/draft-assets`), so this did not wait for E36. Checked on a local copy of Client 3's site through the tool layer and the Quick Edit page; not yet run through the model (the local API key is refused), so the Quick Edit Eval Runbook's photo cases are still to run on dev.
+Built 2026-12-11, ahead of the MVP's end: the media pipeline, with Quick Edit and the Editor's canvas on it. An owner attaches a photo to a Quick Edit message, or clicks an image on the canvas and replaces it from its panel; it goes through the preflight (`.claude/rules/quick-edit.md`), is staged in the database until its change is published, and lands in a photo field the contract already has (a person's photo, a gallery photo). In Quick Edit the model sees a downscaled copy and writes the alt text. A draft's images show on the preview page and the canvas from the draft's build (`/draft-assets`), so this did not wait for E36. A site's template marks an image as it marks text (the site's `field()` on the `<img>`), or the canvas has nothing to click. Checked on a local copy of Client 3's site through the tool layer, the Quick Edit page, and the canvas; not yet run through the model (the local API key is refused), so the Quick Edit Eval Runbook's photo cases are still to run on dev.
 
 What remains:
 
-- The Gallery tab on the same pipeline: a grid of the site's `gallery`, add (the same upload), alt text, reorder, remove. A site needs a template that renders `gallery` before the tab means anything on it
-- The Editor's canvas: a photo field's popover attaches a photo
-- HEIC: the image's `sharp` reads no HEIC, so one is refused with a reason, and the file picker leaves it out so a phone hands over a JPEG. Not checked on a real phone
+- Shape and crop (Michael, 2026-12-11): a place has a shape, and an image picked for it is cropped to it by the owner, who moves and zooms the image inside a fixed frame, as a profile picture is set. Open: where a place's shape is declared, and what Quick Edit does with an image of the wrong shape. Until then the site's CSS crops
+- A place with no image yet (a person without a photo) has nothing on the canvas to click: Quick Edit adds it
+- A tab for images, put off (Michael, 2026-12-11) until its model is simple enough to need no explaining. What is settled: a gallery is a list the owner adds to and takes from, and that needs a tab. Open: whether the tab also lists every single image on the site (a hero, a person's photo, later a product's), which the canvas already reaches, and what it is called ("Images" over "Gallery", since not every image is a photograph). A site needs a template that renders `gallery` before a gallery means anything on it
+- HEIC is converted, not refused (Michael, 2026-12-11): the image's `sharp` reads no HEIC, so this takes a decoder of its own in the preflight. Today one is refused with a reason, and the file picker leaves it out so a phone hands over a JPEG (not checked on a real phone)
 - A photo the model refuses notifies the operator (PRD D33). Today it drafts a request marked Refused, which reaches Canopy only if the owner sends it
 - A request card that carries a photo. Until then, a photo for a place with no photo field (a page's main picture, a logo) is a request card and the owner texts the photo to Michael: that sentence in `BASE_RUNBOOK` and the one in `request_help`'s description (`src/lib/quick-edit/`) go with this
 - The demo site: a draft's photo there doesn't show on the canvas (`/draft-assets` serves client sites only)

@@ -26,6 +26,22 @@ export interface AttachedPhoto {
 
 type Refusal = { heldBy?: string; draftBy?: string };
 
+/** Sends one picked file to the portal (`/site-photos`). The refusal carries the sentence to show, when the portal gave one. */
+export async function uploadPhoto(file: File): Promise<{ id: string } | { refusal: Refusal & { error?: string } }> {
+  if (file.size > MAX_PHOTO_BYTES) return { refusal: { error: "That photo is over 25 MB. Send a smaller one." } };
+  try {
+    const res = await fetch(PHOTO_UPLOAD_PATH, {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream", [PHOTO_NAME_HEADER]: encodeURIComponent(file.name) },
+      body: file,
+    });
+    const body = (await res.json().catch(() => ({}))) as { photo?: { id: string }; error?: string } & Refusal;
+    return res.ok && body.photo ? { id: body.photo.id } : { refusal: body };
+  } catch {
+    return { refusal: {} };
+  }
+}
+
 export function usePhotos(onRefused: (refusal: Refusal) => void) {
   const [photos, setPhotos] = useState<AttachedPhoto[]>([]);
   const seq = useRef(0);
@@ -49,31 +65,16 @@ export function usePhotos(onRefused: (refusal: Refusal) => void) {
           toast.error(`Send ${PHOTOS_PER_MESSAGE} photos at a time, at most.`);
           return;
         }
-        if (file.size > MAX_PHOTO_BYTES) {
-          toast.error("That photo is over 25 MB. Send a smaller one.");
-          continue;
-        }
         const key = ++seq.current;
         count.current += 1;
         setPhotos((list) => [...list, { key, name: file.name, url: URL.createObjectURL(file) }]);
         void (async () => {
-          let refusal: (Refusal & { error?: string }) | null = null;
-          try {
-            const res = await fetch(PHOTO_UPLOAD_PATH, {
-              method: "POST",
-              headers: { "Content-Type": "application/octet-stream", [PHOTO_NAME_HEADER]: encodeURIComponent(file.name) },
-              body: file,
-            });
-            const body = (await res.json().catch(() => ({}))) as { photo?: { id: string }; error?: string } & Refusal;
-            if (res.ok && body.photo) {
-              const id = body.photo.id;
-              setPhotos((list) => list.map((p) => (p.key === key ? { ...p, id } : p)));
-              return;
-            }
-            refusal = body;
-          } catch {
-            refusal = {};
+          const sent = await uploadPhoto(file);
+          if ("id" in sent) {
+            setPhotos((list) => list.map((p) => (p.key === key ? { ...p, id: sent.id } : p)));
+            return;
           }
+          const { refusal } = sent;
           drop(key);
           toast.error(refusal.error ?? "That photo didn't send. Try again.");
           onRefused(refusal);

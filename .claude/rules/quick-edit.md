@@ -26,7 +26,7 @@ Canopy's own copy mechanics (no em dashes, sentence case) are not checks: they g
 
 ## Photos
 
-An owner attaches a photo in Quick Edit (PRD D41; what is left, the Gallery tab included, is ROADMAP E50). The preflight is `src/lib/site-media/preflight.ts`, and the only code that touches the staged photos is `src/lib/site-tools/media.ts`.
+An owner attaches a photo in Quick Edit, or replaces an image on the Editor's canvas (PRD D41; what is left is ROADMAP E50). The preflight is `src/lib/site-media/preflight.ts`, and the only code that touches the staged photos is `src/lib/site-tools/media.ts`.
 
 - Accepted: JPEG, PNG, WebP, AVIF, up to 25 MB. Refused with a reason: HEIC (the image's `sharp` can't read it; the file picker's `accept` leaves it out so a phone hands over a JPEG), GIF, SVG, PDF, anything that won't decode.
 - Every upload: EXIF orientation applied, then EXIF stripped (phone photos carry GPS); long edge at most 2400 px; re-encoded to 1 MB or less, JPEG, or WebP when the image has transparency. The repo keeps that one master, and the site's template makes the sizes it serves.

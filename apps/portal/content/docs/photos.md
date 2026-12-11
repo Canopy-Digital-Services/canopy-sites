@@ -1,12 +1,21 @@
 ---
 title: Adding a photo
-description: Send a photo in Quick Edit to replace a picture on your site, what kinds of photo work, and what happens if one is too small.
+description: Replace a picture on your site from the Editor or Quick Edit, what kinds of photo work, and what happens if one is too small.
 icon: ImagePlus
 ---
 
-You can send a photo in **Quick Edit** and say where it goes, the same way you'd ask for a change to your text. For example: attach the picture, type "Use this as Sam's photo on the team page", and send.
+There are two ways to change a picture on your site: click it in the **Editor**, or send the new one in **Quick Edit** and say where it goes.
 
-## Sending a photo
+## Replacing a picture in the Editor
+
+1. On the **Editor**, go to the page and click the picture. Pictures you can change have a dotted outline.
+2. Click **Replace** and pick the new picture. It shows on the page right away.
+3. Click **Done** to keep it, or **Cancel** to put the old one back.
+4. Click **Preview** to look it over. Nothing is live until you click **Publish**.
+
+## Sending a photo in Quick Edit
+
+Attach the picture and say where it goes, the same way you'd ask for a change to your text. For example: "Use this as Sam's photo on the team page".
 
 1. On **Quick Edit**, click the photo button beside the message box and pick a picture. On a phone you can take one with the camera. You can also paste a picture into the message box.
 2. The picture shows above the message box while it uploads. Click the **x** on it to take it off.
@@ -25,7 +34,7 @@ Your photo is resized to fit the site, and the location and camera details a pho
 
 ## If the photo is too small
 
-A small picture looks blurry when the page shows it large. If yours is a little small, Quick Edit says so and asks whether you have a better version or want to see it on the preview anyway. If it's much too small, it asks for a larger one.
+A small picture looks blurry when the page shows it large. If yours is a little small, you're told so and asked whether to use it anyway. If it's much too small, you're asked for a larger one.
 
 ## Where a photo can go
 
