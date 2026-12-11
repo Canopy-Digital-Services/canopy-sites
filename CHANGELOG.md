@@ -5,6 +5,27 @@ All notable changes to the Canopy portal (Canopy Forms, and from 5.0.0 the Canop
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.28.0] - 2026-12-11
+
+### Added
+
+- Sites: an owner attaches a photo to a Quick Edit message, and Quick Edit puts it where they say: a person's photo, a gallery photo, or an image a page has a place for. It writes the alt text, asks when it can't tell where the photo goes, and drafts a request to Michael for a place the site has none for
+- Sites: in the Editor, an image the site marks is replaced from its panel on the canvas, and shows in place at once
+- Sites: an uploaded photo is turned the right way up, stripped of its location data, and brought down to 2400 px and about 1 MB. One too small for its place is refused with the size it needs; one under the recommended size is used only if the owner says so
+- Sites: a draft's new image shows on the preview page and the canvas before it is published
+- Site contract 0.8.0: a page's hero, a section, and a card can each hold an image (file, alt text, optional caption). An owner replaces one a place has, and only Canopy gives a place an image or takes one away
+- Help: "Photos", on adding and replacing pictures
+
+### Changed
+
+- Sites: an account whose site has no form no longer shows a Forms tab. It appears once the account has a form, and always to an operator acting as the client
+
+### Fixed
+
+- Sites: in the Editor, going to another page finishes the open field as Done, and an update under way follows the canvas to that page
+- Sites: in the Editor, a field's underline reaches text a template wraps word by word
+- Sites: the canvas's Quick Edit box keeps the start of a reply in view
+
 ## [5.27.0] - 2026-12-07
 
 ### Added
