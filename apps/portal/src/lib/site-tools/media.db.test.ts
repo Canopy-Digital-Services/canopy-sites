@@ -23,7 +23,7 @@ vi.mock("@/lib/builder-client", async () => {
   };
   return {
     ...actual,
-    fetchContent: vi.fn(async () => ({ commit: builder.commit, content: structuredClone(builder.content), guide: null, contractVersion: "0.7.1" })),
+    fetchContent: vi.fn(async () => ({ commit: builder.commit, content: structuredClone(builder.content), guide: null, contractVersion: "0.8.0" })),
     requestPreview: vi.fn(async (_site, buildId: string, ops: unknown[], _base: string, media: Media = []) => {
       needs(media);
       builder.previews.push({ buildId, ops, media });
@@ -59,6 +59,16 @@ const CONTENT = {
     { id: "sam-lee", name: "Sam Lee", role: "Mechanic" },
   ],
   gallery: [{ id: "front-window", src: "images/gallery/front-window.jpg", alt: "The shop's front window" }],
+  pages: [
+    {
+      id: "home",
+      path: "/",
+      title: "Corner Bikes",
+      description: "A bike shop.",
+      hero: { headline: "Bikes, fixed right", image: { src: "images/home-hero.jpg", alt: "The shop from the street" } },
+      sections: [{ id: "visit", heading: "Visit us" }],
+    },
+  ],
 };
 
 const jpeg = (width: number, height: number, background = "#3a7") => sharp({ create: { width, height, channels: 3, background } }).jpeg().toBuffer();
@@ -258,6 +268,32 @@ describe("a photo swapped on the Editor's canvas", () => {
     expect(builder.previews.at(-1)?.media).toEqual([{ path: row.path, sha256: row.sha256 }]);
   });
 
+  it("replaces the picture at the top of a page, which wants a wider one than a headshot", async () => {
+    const { ctx, site } = await siteAccount();
+    const address = "pages/home/hero/image/src";
+    const small = await tools.uploadMedia(ctx, { bytes: await jpeg(1000, 700), name: "small.jpg" });
+    const refused = await tools.saveDraft(ctx, site.id, { ops: [{ op: "replace", address, value: `upload:${small.id}` }] }).catch((e) => e);
+    expect(refused).toBeInstanceOf(ToolError);
+    expect(refused.message).toContain("1200");
+
+    const photo = await tools.uploadMedia(ctx, { bytes: await jpeg(2000, 1200), name: "IMG_0101.JPG" });
+    const saved = await tools.saveDraft(ctx, site.id, { ops: [{ op: "replace", address, value: `upload:${photo.id}` }] });
+    const row = await prisma.siteMedia.findUniqueOrThrow({ where: { id: photo.id } });
+    expect(row.path).toBe(`images/home-hero-${row.sha256.slice(0, 8)}.jpg`);
+    expect(saved.changeSetId).toBeTruthy();
+  });
+
+  it("refuses an image for a place on a page that has none", async () => {
+    const { ctx } = await siteAccount();
+    const photo = await tools.uploadMedia(ctx, { bytes: await jpeg(1600, 1200), name: "IMG_0102.JPG" });
+    const changes = [{ collection: "pages", op: "add", path: "/0/sections/0/image", value: { src: `upload:${photo.id}`, alt: "The repair stand" } }];
+    const err = await tools.proposeChange(ctx, { summary: "A photo by Visit us", ops: changes }).catch((e) => e);
+    expect(err.message).toContain("Only Canopy adds an image where the page has none");
+    expect(err).toBeInstanceOf(ToolError);
+    expect(err.outOfLane).toBe(true);
+    expect(await prisma.changeSet.count()).toBe(0);
+  });
+
   it("under the recommended size waits for the owner's yes", async () => {
     const { ctx, site } = await siteAccount();
     const photo = await tools.uploadMedia(ctx, { bytes: await jpeg(1000, 800), name: "small.jpg" });
@@ -299,5 +335,10 @@ describe("photoPath", () => {
     const before = { gallery: [] };
     expect(media.photoPath(photo, "gallery/Été 2026!/src", before)).toBe("gallery/t-2026-01234567.jpg");
     expect(media.photoPath({ ...photo, format: "webp" }, "gallery/x/src", before)).toBe("gallery/x-01234567.webp");
+  });
+
+  it("names a new image on a page for its place", () => {
+    const before = { pages: [{ id: "home", sections: [{ id: "visit", cards: [{ id: "repairs" }] }] }] };
+    expect(media.photoPath(photo, "pages/home/sections/visit/cards/repairs/image/src", before)).toBe("pages/home-visit-repairs-01234567.jpg");
   });
 });

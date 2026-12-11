@@ -167,8 +167,9 @@ export function photoPath(photo: { sha256: string; format: string; name: string 
     const collection = address.split("/")[0];
     const beside = stringValues(before).find((s) => s.collection === collection && fieldInfo(s.address)?.kind === "image" && AssetPath.safeParse(s.value).success);
     dir = beside ? path.posix.dirname(beside.value) : collection;
-    const entry = address.split("/").at(-2) ?? "";
-    stem = slug(entry === collection ? "" : entry) || slug(photo.name.replace(/\.[a-z0-9]+$/i, "")) || "photo";
+    // Named for where it goes: "home-hero" for pages/home/hero/image/src, "sam-lee" for team/sam-lee/photo.
+    const place = address.split("/").slice(1, -1).filter((part) => !["image", "sections", "cards"].includes(part));
+    stem = slug(place.join("-")) || slug(photo.name.replace(/\.[a-z0-9]+$/i, "")) || "photo";
   }
   return `${dir === "." ? "" : `${dir}/`}${slug(stem) || "photo"}-${photo.sha256.slice(0, 8)}.${ext}`;
 }

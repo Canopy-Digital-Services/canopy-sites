@@ -107,6 +107,8 @@ describe("size per slot", () => {
   it("names the slot by the field's address", () => {
     expect(slotFor("team/ana-ruiz/photo")).toMatchObject({ name: "headshot", floor: 400 });
     expect(slotFor("gallery/front-window/src")).toMatchObject({ floor: 800, recommended: 1200 });
+    expect(slotFor("pages/home/hero/image/src")).toMatchObject({ floor: 1200, recommended: 1800 });
+    expect(slotFor("pages/home/sections/visit/image/src")).toMatchObject({ floor: 800, recommended: 1200 });
   });
 
   it("refuses under the floor, whatever the owner says", () => {

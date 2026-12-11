@@ -114,6 +114,7 @@ export interface Slot {
 
 const SLOTS: Array<{ pattern: RegExp; slot: Slot }> = [
   { pattern: /^team\/[^/]+\/photo$/, slot: { name: "headshot", floor: 400 } },
+  { pattern: /^pages\/[^/]+\/hero\/image\/src$/, slot: { name: "picture at the top of a page", floor: 1200, recommended: 1800 } },
   { pattern: /^gallery\/[^/]+\/src$/, slot: { name: "gallery photo", floor: 800, recommended: 1200 } },
 ];
 

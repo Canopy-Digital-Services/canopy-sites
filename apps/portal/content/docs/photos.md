@@ -38,7 +38,7 @@ A small picture looks blurry when the page shows it large. If yours is a little 
 
 ## Where a photo can go
 
-A photo can replace a picture your site already has a place for, such as a person's photo. For anywhere else, such as a logo or the large picture at the top of a page, Quick Edit writes a request to Michael for you to send.
+A photo can replace a picture your site already has a place for, such as a person's photo. For anywhere else, such as a logo, Quick Edit writes a request to Michael for you to send.
 
 ## Describing the photo
 
