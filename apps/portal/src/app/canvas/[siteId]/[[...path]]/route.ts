@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import { builderConfigured, fetchSiteFile, isSiteFilePath } from "@/lib/builder-client";
-import { draftBuildIds, previewableSite } from "@/lib/site-tools";
+import { draftBuildIds, draftHasMedia, previewableSite } from "@/lib/site-tools";
+import { draftImages } from "@/lib/site-media/draft-assets";
+import { appUrlFor } from "@/lib/product";
 import { canvasBridge } from "@/lib/canvas-bridge";
 import { liveSite, liveUrl } from "@/lib/site-live";
 
@@ -15,7 +17,8 @@ import { liveSite, liveUrl } from "@/lib/site-live";
  *
  * The page's styles, fonts, and scripts load from where the site is live,
  * through a `<base>` at the page's live address; the canvas's own requests
- * carry no session. `?view=preview` injects the bridge in view mode (no
+ * carry no session. A client site's draft that brings a photo has its images
+ * pointed at `/draft-assets`, which serves them from the draft's build. `?view=preview` injects the bridge in view mode (no
  * marks) for the preview page, else the canvas's edit mode. The portal
  * fetches this HTML with the session and shows it in a sandboxed srcdoc
  * frame; a direct visit still gets the sandbox CSP, so site HTML never runs
@@ -62,6 +65,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ site
     if (res.ok && isHtml(res) && served && drafts.includes(served)) {
       html = await res.text();
       build = served;
+      // A photo the draft brings isn't on the live site yet: its images come from the draft's build.
+      if (!site.isDemo && (await draftHasMedia(site.id))) html = draftImages(html, appUrlFor({ sitesEnabled: true }), site.id);
     }
   }
   if (html === null) {
