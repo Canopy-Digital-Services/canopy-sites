@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSitesTab, sitesTabLabel, sitesTabOf } from "./sites-tabs";
+import { isSitesTab, sitesTabLabel, sitesTabOf, sitesTabsFor } from "./sites-tabs";
 
 describe("the Sites portal's tabs", () => {
   it("finds the tab a page is on, its own page or one under it", () => {
@@ -23,5 +23,20 @@ describe("the Sites portal's tabs", () => {
     expect(isSitesTab({ id: "forms" })).toBe(false);
     expect(isSitesTab(undefined)).toBe(false);
     expect(sitesTabLabel("quick-edit")).toBe("Quick Edit");
+  });
+});
+
+describe("sitesTabsFor", () => {
+  it("leaves Forms out for an account with no form", () => {
+    expect(sitesTabsFor({ hasForm: false, acting: false })).toEqual(["quick-edit", "editor", "stats"]);
+  });
+
+  it("shows Forms once the account has a form", () => {
+    expect(sitesTabsFor({ hasForm: true, acting: false })).toEqual(["quick-edit", "editor", "forms", "stats"]);
+  });
+
+  it("shows Forms to an operator acting as the client, form or no form", () => {
+    expect(sitesTabsFor({ hasForm: false, acting: true })).toEqual(["quick-edit", "editor", "forms", "stats"]);
+    expect(sitesTabsFor({ hasForm: true, acting: true })).toEqual(["quick-edit", "editor", "forms", "stats"]);
   });
 });

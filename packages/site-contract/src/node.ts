@@ -3,7 +3,9 @@ import path from "node:path";
 import {
   collections,
   COLLECTION_NAMES,
+  fieldInfo,
   migrateContent,
+  stringValues,
   validateContent,
   type CollectionName,
   type ContentIssue,
@@ -51,7 +53,7 @@ export async function writeContent(siteDir: string, content: RawContent, names: 
 
 /**
  * The builder's gate before `astro build`: every collection file parses and
- * matches the contract, references resolve, and every gallery and team image
+ * matches the contract, references resolve, and every image the content names
  * exists.
  */
 export async function validateSite(siteDir: string): Promise<ValidationResult> {
@@ -59,14 +61,10 @@ export async function validateSite(siteDir: string): Promise<ValidationResult> {
   const result = validateContent(content);
   const all = [...issues, ...(result.ok ? [] : result.issues)];
   if (result.ok) {
-    for (const [i, item] of (result.content.gallery ?? []).entries()) {
-      if (!(await exists(path.join(siteDir, ASSETS_DIR, item.src)))) {
-        all.push({ collection: "gallery", path: `/${i}/src`, message: `No image at src/assets/${item.src}` });
-      }
-    }
-    for (const [i, person] of (result.content.team ?? []).entries()) {
-      if (person.photo && !(await exists(path.join(siteDir, ASSETS_DIR, person.photo)))) {
-        all.push({ collection: "team", path: `/${i}/photo`, message: `No image at src/assets/${person.photo}` });
+    for (const s of stringValues(result.content as RawContent)) {
+      if (fieldInfo(s.address)?.kind !== "image") continue;
+      if (!(await exists(path.join(siteDir, ASSETS_DIR, s.value)))) {
+        all.push({ collection: s.collection, path: s.pointer, message: `No image at src/assets/${s.value}` });
       }
     }
   }

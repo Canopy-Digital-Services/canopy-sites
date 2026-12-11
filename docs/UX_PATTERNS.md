@@ -69,7 +69,7 @@ The four flow tokens in [globals.css](src/app/globals.css) (`--ease-flow-in/out`
 | `DialogContent` | Rise in with `slide-in-from-bottom-12`; drop away on close |
 | Progressive reveals | `.editor-reveal` grows the container to fit |
 | Dropdown menus | Fade and zoom in; close at once, with no exit animation |
-| The Editor's field panel | Shakes when the owner tries to leave a field while Done is off (a click on another field, or Enter) |
+| The Editor's field panel | Shakes when the owner tries to leave a field while Done is off (a click on another field, Enter, or going to another page) |
 
 `DialogContent` carries this globally. Don't override per dialog.
 
@@ -391,7 +391,7 @@ Baseline-aligned, since it's a parenthetical to the title rather than a chip bes
 
 `PageHeader` ([page-header.tsx](src/components/patterns/page-header.tsx)): prefer its `backHref` (an ArrowLeft before the title) over a "Back to X" action button.
 
-`TopNavLayout` ([top-nav-layout.tsx](src/components/patterns/top-nav-layout.tsx)) is the admin and operator chrome: a bar from `md` up, and below it a hamburger opening a Sheet with the logo, nav, and user menu. The `logo` slot renders in **both** places, so anything in it appears in both with no mobile handling. Sites accounts get `SitesNav` ([sites-nav.tsx](src/components/sites/sites-nav.tsx)) as its nav items, the current section `variant="secondary"` with `aria-current="page"` (the same soft highlight as a pressed `ToggleGroup` option); Forms-only accounts get none. Sites accounts also get `DraftStatus` ([draft-status.tsx](src/components/sites/draft-status.tsx)) at the start of the user menu slot: the draft's state as dot plus text, Discard behind `ConfirmDialog`, and Preview, which opens the preview page in a new tab, the only place to publish (PRD D47). Anything that changes the draft calls `announceDraft("changed")` so the chrome catches up at once, and `announceDraft("published")` after a publish or discard.
+`TopNavLayout` ([top-nav-layout.tsx](src/components/patterns/top-nav-layout.tsx)) is the admin and operator chrome: a bar from `md` up, and below it a hamburger opening a Sheet with the logo, nav, and user menu. The `logo` slot renders in **both** places, so anything in it appears in both with no mobile handling. Sites accounts get `SitesNav` ([sites-nav.tsx](src/components/sites/sites-nav.tsx)) as its nav items (the account's tabs from `sitesTabsFor`: Forms only once the account has a form, or while an operator acts as the client), the current section `variant="secondary"` with `aria-current="page"` (the same soft highlight as a pressed `ToggleGroup` option); Forms-only accounts get none. Sites accounts also get `DraftStatus` ([draft-status.tsx](src/components/sites/draft-status.tsx)) at the start of the user menu slot: the draft's state as dot plus text, Discard behind `ConfirmDialog`, and Preview, which opens the preview page in a new tab, the only place to publish (PRD D47). Anything that changes the draft calls `announceDraft("changed")` so the chrome catches up at once, and `announceDraft("published")` after a publish or discard.
 
 **Asking Canopy (PRD D34).** A request Quick Edit drafts shows as `HelpRequestCard` ([help-request-card.tsx](src/components/sites/help-request-card.tsx)) under the reply that offered it, in Quick Edit's chat and the canvas popover alike: the owner's words, a primary send button and a ghost Not now, then dot plus text once sent. What was sent, and the operator's `/operator/requests`, list each request with dot plus status.
 

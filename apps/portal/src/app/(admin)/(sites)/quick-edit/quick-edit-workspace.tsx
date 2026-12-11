@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { discardPendingChange, refreshPendingChange, sendQuickEdit } from "@/actions/site-editor";
 import { HelpRequestCard, type DraftedRequest } from "@/components/sites/help-request-card";
 import { announceDraft } from "@/components/sites/draft-status";
+import { AttachedPhotos, AttachPhotoButton, imageFiles, SentPhotos, usePhotos, type AttachedPhoto } from "@/components/sites/photo-attach";
 import { blockedNotice, SiteNotice, useSiteHold } from "@/components/sites/site-hold";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { discardQuestion, theirChanges } from "@/lib/site-hold-policy";
@@ -20,7 +21,7 @@ import { LocalTime } from "@/components/local-time";
 type Pending = { id: string; summary: string; status: string; buildStatus: string | null; version: number; error: string | null; by: string | null };
 type Recent = { id: string; summary: string; publishedAt: string | null; by: string | null };
 export type SentRequest = { id: string; summary: string; status: "OPEN" | "DONE" | "DECLINED"; sentAt: string | null; note: string | null };
-type ChatMessage = { id: number; role: "owner" | "assistant"; text: string; helpRequest?: DraftedRequest; changeSetId?: string };
+type ChatMessage = { id: number; role: "owner" | "assistant"; text: string; photos?: AttachedPhoto[]; helpRequest?: DraftedRequest; changeSetId?: string };
 
 export function QuickEditWorkspace({
   siteId,
@@ -86,6 +87,7 @@ function QuickEdit({
   const seq = useRef(0);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const attached = usePhotos(refused);
   // Preview under the newest reply that changed the draft, where the draft's own card is stacked
   // out of view below the chat; it goes once the draft is published or discarded.
   const previewAt = pendingId ? messages.findLast((m) => m.changeSetId === pendingId)?.id : undefined;
@@ -96,11 +98,13 @@ function QuickEdit({
 
   function send(text: string) {
     const message = text.trim();
-    if (!message || isPending) return;
-    setMessages((m) => [...m, { id: ++seq.current, role: "owner", text: message }]);
+    // A photo still on its way goes with the message once it has arrived.
+    if (isPending || attached.sending || (!message && attached.photos.length === 0)) return;
+    const photos = attached.take();
+    setMessages((m) => [...m, { id: ++seq.current, role: "owner", text: message, photos }]);
     setDraft("");
     startTransition(async () => {
-      const result = await sendQuickEdit({ conversationId, message });
+      const result = await sendQuickEdit({ conversationId, message, photoIds: photos.map((p) => p.id as string) });
       if ("error" in result) {
         setMessages((m) => [...m, { id: ++seq.current, role: "assistant", text: result.error }]);
         refused(result);
@@ -146,16 +150,19 @@ function QuickEdit({
           </Suspense>
         ) : null}
         {messages.map((m) => (
-          <div key={m.id} className={m.role === "owner" ? "flex justify-end" : "flex flex-col items-start gap-2"}>
-            <p
-              className={
-                m.role === "owner"
-                  ? "max-w-[85%] whitespace-pre-wrap rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground"
-                  : "max-w-[85%] whitespace-pre-wrap rounded-lg bg-muted px-3 py-2 text-sm"
-              }
-            >
-              {m.text}
-            </p>
+          <div key={m.id} className={m.role === "owner" ? "flex flex-col items-end gap-2" : "flex flex-col items-start gap-2"}>
+            {m.photos?.length ? <SentPhotos photos={m.photos} /> : null}
+            {m.text ? (
+              <p
+                className={
+                  m.role === "owner"
+                    ? "max-w-[85%] whitespace-pre-wrap rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground"
+                    : "max-w-[85%] whitespace-pre-wrap rounded-lg bg-muted px-3 py-2 text-sm"
+                }
+              >
+                {m.text}
+              </p>
+            ) : null}
             {m.id === previewAt ? (
               <Button size="sm" className="lg:hidden" asChild>
                 <a href={previewHref} target="_blank" rel="opener">
@@ -175,7 +182,8 @@ function QuickEdit({
         ) : null}
         <div ref={endRef} />
       </CardContent>
-      <CardFooter>
+      <CardFooter className="flex-col items-stretch gap-3">
+        <AttachedPhotos photos={attached.photos} onRemove={attached.drop} />
         <form
           className="flex w-full items-end gap-2"
           noValidate
@@ -184,6 +192,7 @@ function QuickEdit({
             send(draft);
           }}
         >
+          <AttachPhotoButton onFiles={attached.add} disabled={isPending} />
           <Textarea
             ref={inputRef}
             value={draft}
@@ -194,12 +203,18 @@ function QuickEdit({
                 send(draft);
               }
             }}
+            onPaste={(e) => {
+              const files = imageFiles(e.clipboardData);
+              if (files.length === 0) return;
+              e.preventDefault();
+              attached.add(files);
+            }}
             maxLength={2000}
             rows={2}
             className="min-h-[2.75rem] resize-none"
             aria-label="What would you like to change?"
           />
-          <Button type="submit" disabled={isPending || !draft.trim()}>
+          <Button type="submit" disabled={isPending || attached.sending || (!draft.trim() && attached.photos.length === 0)}>
             <Send className="h-4 w-4" />
             Send
           </Button>

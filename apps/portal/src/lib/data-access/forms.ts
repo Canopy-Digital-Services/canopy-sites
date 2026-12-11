@@ -104,6 +104,15 @@ export async function formExists(formId: string) {
   return count > 0;
 }
 
+/** Whether the account has a form of its own, published or not. */
+export async function accountHasForm(accountId: string): Promise<boolean> {
+  const form = await prisma.form.findFirst({
+    where: { accountId: requireId(accountId, "account id") },
+    select: { id: true },
+  });
+  return form !== null;
+}
+
 /**
  * Get all forms for an account with new-submission counts.
  * Used for forms list page.

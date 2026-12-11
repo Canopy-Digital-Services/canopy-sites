@@ -37,6 +37,8 @@ type Refusal = {
   heldBy?: string;
   /** Set when the refusal is that the draft is someone else's to publish or discard first (PRD D64): whose. */
   draftBy?: string;
+  /** Set when the refusal is a photo under its place's recommended size: it is used only on the owner's yes. */
+  lowResolution?: boolean;
 };
 type Result<T> = ({ success: true } & T) | Refusal;
 
@@ -55,6 +57,7 @@ function failure(err: unknown): Refusal {
       issues: err.issues?.map((i) => ({ address: i.address, message: i.message })),
       ...(err.heldBy ? { heldBy: err.heldBy } : {}),
       ...(err.draftBy ? { draftBy: err.draftBy } : {}),
+      ...(err.lowResolution ? { lowResolution: true } : {}),
     };
   }
   if (err instanceof QuickEditError) return { error: err.message };
@@ -67,6 +70,8 @@ export async function sendQuickEdit(input: {
   message: string;
   /** Set when quick edit opens from a field on the Editor's canvas. */
   scope?: QuickEditScope | null;
+  /** Photos the owner attached, by the ids the upload route gave (`/site-photos`). */
+  photoIds?: string[];
 }): Promise<Result<{ conversationId: string; reply: string; changeSetId: string | null; helpRequest: HelpRequestView | null }>> {
   try {
     const ctx = await context();
@@ -74,7 +79,8 @@ export async function sendQuickEdit(input: {
       ? { address: String(input.scope.address ?? ""), label: String(input.scope.label ?? ""), value: String(input.scope.value ?? "") }
       : null;
     const conversationId = input.conversationId ? String(input.conversationId) : null;
-    const result = await runQuickEdit(ctx, { conversationId, message: String(input.message ?? ""), scope });
+    const photoIds = Array.isArray(input.photoIds) ? input.photoIds.slice(0, 20).map(String) : [];
+    const result = await runQuickEdit(ctx, { conversationId, message: String(input.message ?? ""), scope, photoIds });
     if (result.changeSetId) revalidatePath("/quick-edit");
     return { success: true, ...result };
   } catch (err) {
@@ -185,6 +191,8 @@ export async function discardPendingChange(changeSetId: string): Promise<Result<
 export async function saveCanvasEdits(input: {
   siteId: string;
   edits: Array<{ address: string; value: string | null }>;
+  /** The owner's yes to a photo under its place's recommended size. */
+  allowLowResolution?: boolean;
 }): Promise<
   Result<{
     changeSetId: string | null;
@@ -204,7 +212,7 @@ export async function saveCanvasEdits(input: {
         ? { op: "remove", address: String(e.address) }
         : { op: "replace", address: String(e.address), value: String(e.value).replace(/\s+/g, " ").trim() },
     );
-    const result = await saveDraft(ctx, String(input.siteId), { ops });
+    const result = await saveDraft(ctx, String(input.siteId), { ops, allowLowResolution: input.allowLowResolution === true });
     return {
       success: true,
       changeSetId: result.changeSetId,

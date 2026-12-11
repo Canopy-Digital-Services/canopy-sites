@@ -24,15 +24,23 @@
  * followed nor dragged while the field is open. A
  * click on another field while one is being edited is reported too: the
  * Editor finishes the open one as Done would, or leaves it open while Done
- * can't. In "view" mode (the preview page) nothing is marked or selectable.
+ * can't. A field that is an image is marked with a dotted outline, and shows
+ * a picture the Editor sends in its place ("image") until the draft's build
+ * has it, or puts back its own. In "view" mode (the preview page) nothing is
+ * marked or selectable.
  *
  * Nothing the page sends can write: the portal saves and publishes through
  * server actions, which check everything again.
  */
+// The underline is set on everything inside a field as well as the field: a text decoration doesn't pass into an
+// inline-block, so a heading whose template wraps each word in one showed the dots only between its words.
 const MARKS = `<style>
-[data-canopy-field]{cursor:pointer!important;text-decoration:underline dotted rgba(95,212,140,.95)!important;text-decoration-thickness:2px!important;text-underline-offset:4px!important;border-radius:2px;transition:background-color .15s ease,outline-color .15s ease}
+[data-canopy-field]{cursor:pointer!important;border-radius:2px;transition:background-color .15s ease,outline-color .15s ease}
+[data-canopy-field],[data-canopy-field] *{text-decoration:underline dotted rgba(95,212,140,.95)!important;text-decoration-thickness:2px!important;text-underline-offset:4px!important}
+img[data-canopy-field],[data-canopy-field]:has(> img:only-child){outline:2px dotted rgba(95,212,140,.95);outline-offset:3px}
 [data-canopy-field]:hover{outline:2px solid #005f6a;outline-offset:3px;background-color:rgba(95,212,140,.16)}
-[data-canopy-field].canopy-selected,[data-canopy-field].canopy-editing{outline:2px solid #005f6a;outline-offset:3px;background-color:rgba(95,212,140,.12);text-decoration:none!important}
+[data-canopy-field].canopy-selected,[data-canopy-field].canopy-editing{outline:2px solid #005f6a;outline-offset:3px;background-color:rgba(95,212,140,.12)}
+[data-canopy-field]:is(.canopy-selected,.canopy-editing),[data-canopy-field]:is(.canopy-selected,.canopy-editing) *{text-decoration:none!important}
 [data-canopy-field].canopy-editing{cursor:text!important}
 ::highlight(canopy-over){color:oklch(0.5 0.2 25);background-color:oklch(0.68 0.21 25 / .2)}
 @media (prefers-reduced-motion:reduce){[data-canopy-field]{transition:none}}
@@ -63,6 +71,33 @@ export function canvasBridge(mode: "edit" | "view"): string {
     selected = el;
     if (el) el.classList.add("canopy-selected");
   }
+  // A picture the owner picked, shown in the field's place until the draft's build has it. src null puts back what was there.
+  var pictures = [];
+  function showImage(address, src) {
+    pictures = pictures.filter(function (p) {
+      if (p.address !== address) return true;
+      p.restore();
+      return false;
+    });
+    if (typeof src !== "string") return;
+    fieldsAt(address).forEach(function (o) {
+      var img = o.tagName === "IMG" ? o : o.querySelector("img");
+      if (!img) return;
+      var was = { src: img.getAttribute("src"), srcset: img.getAttribute("srcset"), sources: [] };
+      var picture = img.parentElement && img.parentElement.tagName === "PICTURE" ? img.parentElement : null;
+      if (picture) picture.querySelectorAll("source").forEach(function (el) {
+        was.sources.push({ el: el, srcset: el.getAttribute("srcset") });
+        el.setAttribute("srcset", src);
+      });
+      img.removeAttribute("srcset");
+      img.setAttribute("src", src);
+      pictures.push({ address: address, restore: function () {
+        was.sources.forEach(function (x) { if (x.srcset === null) x.el.removeAttribute("srcset"); else x.el.setAttribute("srcset", x.srcset); });
+        if (was.srcset !== null) img.setAttribute("srcset", was.srcset);
+        if (was.src === null) img.removeAttribute("src"); else img.setAttribute("src", was.src);
+      } });
+    });
+  }
   function finish(value) {
     if (!editing) return;
     var e = editing;
@@ -78,11 +113,11 @@ export function canvasBridge(mode: "edit" | "view"): string {
     fieldsAt(e.address).forEach(function (o) { o.textContent = text; });
   }
 
-  // A press on another field keeps the caret in the one being edited, for when the Editor keeps it open.
+  // A press on another field, or on a link, keeps the caret in the one being edited, for when the Editor keeps it open.
   document.addEventListener("mousedown", function (e) {
     var t = e.target instanceof Element ? e.target : null;
     if (VIEW || !editing || !t || editing.el.contains(t)) return;
-    if (t.closest(FIELD)) e.preventDefault();
+    if (t.closest(FIELD) || t.closest("a[href]")) e.preventDefault();
   }, true);
 
   // A marked field asks the Editor to select it; a link asks it to navigate; anything else is the site's own.
@@ -227,6 +262,9 @@ export function canvasBridge(mode: "edit" | "view"): string {
       select(those[m.index || 0] || those[0] || null);
     } else if (m.type === "finish") {
       finish(m.value);
+    } else if (m.type === "image" && !VIEW && typeof m.address === "string") {
+      showImage(m.address, m.src);
+      queue();
     } else if (m.type === "patch" && typeof m.value === "string") {
       fieldsAt(m.address).forEach(function (o) { o.textContent = m.value; });
     } else if (m.type === "deselect") {

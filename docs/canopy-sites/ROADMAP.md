@@ -1,6 +1,6 @@
 # Canopy Sites: Roadmap and Epic Briefs
 
-**Status:** 2026-12-04. Companion to `docs/canopy-sites/PRD.md`, which owns *what and why*. This doc owns *order*, the brief for each epic not yet written up, and the known gaps that belong to no epic yet.
+**Status:** 2026-12-09. Companion to `docs/canopy-sites/PRD.md`, which owns *what and why*. This doc owns *order*, the brief for each epic not yet written up, and the known gaps that belong to no epic yet.
 
 **For the agent reading this:** each brief below is a starting point, not a full epic doc. When you pick one up, write the full epic in `docs/epics/epic-N-*.md` (Goal / Scope / Requirements / Acceptance), list it in `docs/epics/README.md`, and work from that; its brief here shrinks to a pointer. When the epic ships, its doc moves to the Nextcloud archive (`docs/epics/README.md` says where) and its brief goes. `CLAUDE.md` loads by itself, and so does each rule in `.claude/rules/` with the files it covers. One epic per Claude Code session is the intended grain.
 
@@ -19,8 +19,8 @@ Phase 4  Production on nginx          [webber]             E36                  
 Phase 5  Client 1                     [its repo]           E40                        (its claim is in the MVP)
 Phase 6  Site kit                     [site-kit, starter]  E41                        (before the next client site)
 Phase 7  New client builds            [webber, this repo]  E43 → E44, E45             (before the next site built from scratch)
-Phase 8  Launch readiness             [this repo, webber]  E48, E49                   (the MVP's own work)
-Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E52   (Services now, then button and menu text; after the MVP: Gallery, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
+Phase 8  Launch readiness             [this repo, webber]  E49                        (the MVP's own work)
+Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E52   (Services now, then button and menu text; after the MVP: the tab for images, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
 Phase 10 Keeping a site true          [this repo]          E58, E59, E60, E61         (order to decide)
 Phase 11 Passkeys                     [this repo]          E62                        (after the MVP)
 ```
@@ -31,19 +31,14 @@ Every site on Sites deploys through its own Coolify app until E36: publish is a 
 
 Nothing has launched (PRD D51). The MVP is the owners of today's client sites (the test site and Clients 1 to 3; the key is the Nextcloud page "Client Sites") claiming their portal, editing, previewing, and publishing safely. Its work, in order; an item leaves this list when it ships:
 
-1. **E48, deploys and checks**: its deploy gate, then CI, then its upkeep (Node 24, the dependencies), all ahead of E49 (Michael, 2026-12-05).
-2. **E49, alerting and records**: the outside check and the alerts first.
-3. **Mail that can carry a launch**, before claim links go to clients. The portal sends through the mail account that carries Canopy's own mailboxes and a client's, under one small daily ceiling (the private page). Past it, the portal's mail stops almost silently: the operator sees "Copy the link instead" for a claim link, a request to Michael waits in the operator console with no email, and a submission notification fails in the container's output only. The candidate is Cloudflare Email Sending over SMTP, which the portal can move to by changing four variables on each app; sending from Canopy's own server was ruled out (the private page). A cap on notification mail and confirmed recipients come with Forms opening to the public, not with this.
-4. **The Editor and Quick Edit for a first owner**:
-   - A mark that shows on text a template wraps word by word. The dotted `text-decoration` underline (`src/lib/canvas-bridge.ts`) doesn't reach inline-block children, so canopyds.com's headline shows dots between its words; an outline or a background on the marked element doesn't depend on it.
-   - The canvas's Quick Edit box (`ScopedQuickEdit`, a 224 px scroll area) scrolls to the end of a tall request card, with the reply that explains it out of view. Keep the reply in view.
+1. **E49, alerting and records**: the outside check and the alerts first.
+2. **Mail that can carry a launch**: before the first claim link goes to a client, Michael moves the mail account up a plan (his decision, 2026-12-09; the private page has the plans and their ceilings). The portal sends through the account that carries Canopy's own mailboxes and a client's, under one daily ceiling. Past it the provider refuses the mail, and the portal's mail stops almost silently: the operator sees "Copy the link instead" for a claim link, a request to Michael waits in the operator console with no email, and a submission notification fails in the container's output only. Not done as of 2026-12-09; this item goes when the plan has changed. A sender of the portal's own comes with Forms opening to the public (Not scheduled).
+3. **The Editor and Quick Edit for a first owner**:
    - Text that art is drawn against is Canopy's (PRD D56). On each site: lock the field's address on the `Site` row, take its mark out of the template, and keep the guide's list of them so Quick Edit offers the request to Michael. canopyds.com's hero headline is the known one, and its `Marked.astro` on marked text goes; Client 1's and the test site's guides list theirs.
-   - New photos become a request card, which can't carry a photo. Until E50, the reply says how to get the photo to Michael.
-   - Every marked field on each site, opened on the canvas by a script before its owner claims. Each site is built by hand, so its marked text sits in markup the bridge (`src/lib/canvas-bridge.ts`) hasn't met: on canopyds.com a second click in an open field inside a link loaded the live site in the frame, found by using the Editor (fixed 2026-12-04). The script loads each page as the canvas does (the Sites Onboarding Runbook's section 2, step 9) and, for each marked field, opens it, clicks in it, types, and cancels, in Chromium and Firefox. It fails when the frame leaves the canvas, the click places no caret, or the text isn't put back. It lives in this repo, since it runs the portal's bridge, and it is the bridge's own test. Step 9 then runs it for a new site and after a change to a site's templates.
-5. **Epics 33, 37, and 38 closed**: their unticked acceptance boxes, mostly Michael's own checks.
-6. **Client 1's claim** (Epic 40, 4.7): the first client owner.
-7. **Client 2's claim** (Epic 46).
-8. **Client 3 onto Sites**, through the Sites Onboarding Runbook, its form going to an outside provider (PRD D53). What is left is in its repo (the contract, its copy into content files, the site guide) and the link, which can happen on a `canopyds.com` name before its domain is live; the operator edits the hostnames at launch.
+4. **Epics 33, 37, and 38 closed**: their unticked acceptance boxes, mostly Michael's own checks.
+5. **Client 1's claim** (Epic 40, 4.7): the first client owner.
+6. **Client 2's claim** (Epic 46).
+7. **Client 3 onto Sites**, through the Sites Onboarding Runbook, its form going to an outside provider (PRD D53). What is left is in its repo (the contract, its copy into content files, the site guide) and the link, which can happen on a `canopyds.com` name before its domain is live; the operator edits the hostnames at launch.
 
 **Client 2's request form** (E55's first step) is in the MVP with no place in the order: the site's booking buttons stop working on a date the client sets, which Canopy doesn't have yet. When, and what the form asks, are on the Nextcloud page "Client Sites". Services (E56) is built first. This paragraph goes when the form is live.
 
@@ -58,7 +53,7 @@ Nothing has launched (PRD D51). The MVP is the owners of today's client sites (t
 
 Restore is E58 and holds up no claim: Client 1, the first, is a free customer and a portfolio piece.
 
-**After the MVP:** E36 first, because the nightly rebuild, a draft's photo on the canvas, and a feed fetched at build all need the builder to be the one production build; then E50, E51, E41, and E43 to E45. E56 is built now, ahead of E55's later steps, whose place is to decide. E52 waits for a client who needs it (PRD D55). E62 is after the MVP too, its place among these to decide.
+**After the MVP:** E36 first, because the nightly rebuild and a feed fetched at build both need the builder to be the one production build; then E50, E51, E41, and E43 to E45. E56 is built now, ahead of E55's later steps, whose place is to decide. E52 waits for a client who needs it (PRD D55). E62 is after the MVP too, its place among these to decide.
 
 **Fallback** (PRD D6): if the builder and nginx model is abandoned, Coolify keeps building each site from GitHub on push, the builder serves preview only, publish stays a commit to `main`, and only E36 is dropped. Record the choice in the PRD if taken.
 
@@ -180,21 +175,9 @@ Goal: a site's form is part of the site (PRD D68): written with its pages, in it
 
 The MVP's own work (PRD D51).
 
-### E48 · Deploys and checks
-
-`docs/epics/epic-48-deploys-and-checks.md`. The deploy gate is on dev and on production (5.26.0, 2026-12-05). CI runs on every push to `dev`, and the upkeep is on `dev` and not released (as of 2026-12-07). A deploy that lands can still fail a request as the old container stops, which is left alone at this traffic (`.claude/rules/docker.md`, "Deployed apps"). Three jobs: a deploy gate, so a release that fails to start leaves the one before it serving; CI on pushes to `dev` and on release PRs; and the portal on Node 24 with its dependencies past their advisories.
-
 ### E49 · Alerting and records
 
-Goal: Michael is told when the portal or the builder is down, and what happened on the platform can be looked up afterwards. Today a stopped portal, a stopped builder, a failed nightly rebuild, and a failed publish are each silent, and operator actions are a JSON line in the container's output, which a deploy replaces.
-
-- A check from outside Webber on a health answer of the portal's that asks the database and the builder too (the builder has no public address), alerting through a channel that doesn't depend on Webber. It is a second answer on a path of its own, never the deploy check `/healthz`: that one decides routing, so it asks nothing but the portal (Epic 48, section 2)
-- An alert on a failed nightly rebuild, a failed publish, and a builder error, as mail to the mailbox the reader below watches
-- An audit table for operator actions and sign-in events, replacing the lines printed to the container
-- A request log at the proxy on both boxes, without query strings and with a retention period (the Nextcloud Engineering page "Logging and Detection 2026-11-10")
-- **Who is told, and how (Michael, 2026-12-04).** Claude Duet reads the alert mail: a watch on Michael's Canopy mailbox, where every source already mails (Cloudflare's tunnel and pool alerts, Coolify's failed deployments, the boxes' `OnFailure` and WAN failover mail). It messages him and can hand a fix to a Claude Code session. The fleet's 2026-09-07 incident found alert mail unread (Incident Reports collective), which is why the mail gets a reader. Duet is the reader and never the pager: by its own report (2026-12-03) nothing wakes it when mail arrives, a watch runs hourly at best, and its message is an ordinary push from the Claude app. The watch runs hourly from 7 AM to 9 PM Pacific (set up 2026-12-04), so an alert waits up to an hour by day and until 7 AM overnight. Tried that day with two test mails placed in the mailbox, one in each folder it reads: the next check reported both within a minute and left them unread. One alert goes straight to his phone with nothing deciding in between: the outside check failing on production. Everything else waits for the reader, a rolled-back deploy included, since Epic 48's gate leaves the release before it serving. Coolify's own push channels (Pushover, Telegram, Slack, Discord, a webhook in 4.7.5) stay off: one switch covers every app, so each failed dev build would reach the phone
-- Open for the epic doc: what does the outside check (the health tool the New Client Checklist names, an outside monitor, or Cloudflare; the fleet's decision log in the Engineering collective rejected Uptime Kuma for Cloudflare's alerts), and what carries its push. Read from Cloudflare's API on 2026-12-04: one load balancer monitor asks `health.canopyds.com` on each box every 60 seconds, and it is the monitor of the `webber` and `fox` pools, so the portal's answer never joins it (the trap `/healthz` avoids); nothing asks the portal; the zone is on the Free plan with no standalone health check; the account's alerts go by email and may also go to a webhook, with none set up. Pushover is the candidate for the push: one HTTPS request, and a level that repeats until acknowledged. The reader's handoff to a session is Duet's own account, untried. The test mails came from Michael's own address, so a mail from a real source reaching him through the reader is still to see: Epic 48's proof on dev put four of Coolify's "Deployment failed" mails in the mailbox on 2026-12-04 (about 4:20 to 4:45 PM Pacific), and whether the reader reported them is not recorded here yet
-- Acceptance: with the check pointed at dev and the dev portal stopped, the push reaches Michael's phone within minutes, and the same check covers production's portal and builder; an alert mail from a real source reaches him through the reader; an operator action and a sign-in from the week before can be found
+`docs/epics/epic-49-alerting-and-records.md`. Drafted 2026-12-09, nothing built; its section 7 is what waits on Michael.
 
 ---
 
@@ -204,11 +187,20 @@ After the MVP (PRD D52, D54, D55), except E55's first step.
 
 ### E50 · Media pipeline and the Gallery tab
 
-Goal: an owner adds, reorders, and removes photos in a tab, and Quick Edit does the same through the tab's own form (PRD D41, D54).
+Goal: an owner changes an image where they see it (Quick Edit, the Editor's canvas), and keeps a gallery fresh (PRD D41, D54).
 
-- The media pipeline: `uploadMedia` with the preflight `.claude/rules/quick-edit.md` plans (formats, normalization, size per slot with its refuse and warn levels), staged until publish. The model gets a downscaled copy for alt text, placement, and moderation (PRD D33), and the owner accepts or edits the alt text
-- A draft's photo shows on the canvas from the builder: the canvas loads a client site's assets from its live address, where an unpublished photo doesn't exist
-- The Gallery tab, then Quick Edit and the canvas popover attaching through its form. Quick Edit answers an add with the tab's form filled in with what it heard, instead of asking for each part in turn
+Built 2026-12-11, ahead of the MVP's end: the media pipeline, with Quick Edit and the Editor's canvas on it. An owner attaches a photo to a Quick Edit message, or clicks an image on the canvas and replaces it from its panel; it goes through the preflight (`.claude/rules/quick-edit.md`), is staged in the database until its change is published, and lands in a photo field of the contract: a person's photo, a gallery photo, and from contract 0.8.0 the image of a page's hero, a section, or a card. In Quick Edit the model sees a downscaled copy and writes the alt text. A draft's images show on the preview page and the canvas from the draft's build (`/draft-assets`), so this did not wait for E36. A site's template marks an image as it marks text (the site's `field()` on the `<img>`), or the canvas has nothing to click. Checked on a local copy of Client 3's site through the tool layer, the Quick Edit page, and the canvas; not yet run through the model (the local API key is refused), so the Quick Edit Eval Runbook's photo cases are still to run on dev.
+
+What remains:
+
+- Each site's own images in its content (Michael, 2026-12-11). A site's template imports most of its images or keeps them in a file of its own, where neither surface reaches them. Per site, in its own repo: install contract 0.8.0, move each image that is a picture in a frame (PRD D41) into `pages.json` under the page, section, or card it belongs to, render it from there, and mark it with the site's `field(...)` helper. Logos, favicons, social cards, and video posters stay the template's. A site can only do this after the portal and builder carrying 0.8.0 are in production, since an older builder refuses the new field. Which sites are done is on the Nextcloud page "Client Sites"
+- Shape and crop (Michael, 2026-12-11): a place has a shape, and an image picked for it is cropped to it by the owner, who moves and zooms the image inside a fixed frame, as a profile picture is set. Open: where a place's shape is declared, and what Quick Edit does with an image of the wrong shape. Until then the site's CSS crops
+- A place with no image yet (a person without a photo) has nothing on the canvas to click: Quick Edit adds it
+- A tab for images, put off (Michael, 2026-12-11) until its model is simple enough to need no explaining. What is settled: a gallery is a list the owner adds to and takes from, and that needs a tab. Open: whether the tab also lists every single image on the site (a hero, a person's photo, later a product's), which the canvas already reaches, and what it is called ("Images" over "Gallery", since not every image is a photograph). A site needs a template that renders `gallery` before a gallery means anything on it
+- HEIC is converted, not refused (Michael, 2026-12-11): the image's `sharp` reads no HEIC, so this takes a decoder of its own in the preflight. Today one is refused with a reason, and the file picker leaves it out so a phone hands over a JPEG (not checked on a real phone)
+- A photo the model refuses notifies the operator (PRD D33). Today it drafts a request marked Refused, which reaches Canopy only if the owner sends it
+- A request card that carries a photo. Until then, a photo for a place with no photo field (a page's main picture, a logo) is a request card and the owner sends the photo to Michael themselves, by text or email: that sentence in `BASE_RUNBOOK` and the one in `request_help`'s description (`src/lib/quick-edit/`) go with this
+- The demo site: a draft's photo there doesn't show on the canvas (`/draft-assets` serves client sites only)
 - Instagram as a source, for Client 1: fetched at build and never committed, so after E36, when the token lives with the one production build. Open: Meta's review of the app
 
 ### E51 · Events
@@ -293,14 +285,19 @@ Goal: anyone on Forms or Sites can add a passkey beside their password and sign 
 
 - Tool tabs after Gallery and Events (PRD D39): a Calendar putting announcements and events on one timeline (D42), blog, newsletter
 - Members (a light CRM) and newsletters as runtime components (PRD D52)
-- Forms sold as a public product (PRD D67). Before it is: a usability round with a few real users, and a keyboard and screen-reader pass on the form builder, the embed, and hosted forms
+- Forms sold as a public product (PRD D67). Before it is: a usability round with a few real users; a keyboard and screen-reader pass on the form builder, the embed, and hosted forms; a cap on notification mail, and recipients confirmed by a link before they get any; and the portal's mail on a sender apart from the account that carries mailboxes. The candidate is Cloudflare Email Sending over SMTP, which the portal can move to by changing four variables on each app; sending from Canopy's own server was ruled out (the private page)
 - Forms features asked for, none decided: a stored value apart from an option's label (a code behind "United States"); fields shown by an earlier answer, and steps or titled sections in a long form; starting a form from a template; an email to the person who submitted, with their answers; changing an account's email, confirmed from the new address; a click anywhere on a row opening it, as the Fields list does; each appearance control marking what it styles in the preview, as `PreviewMark` does for a header input and a field row (UX_PATTERNS section 10)
 - An operator build log for each site (status, duration, the build's output)
 - Confirming a request with a time, after E55: the client gets an email with a calendar invite, then a reminder by email at the cancellation cutoff. Proposed, not decided
 - The portal on two boxes: database failover to Fox (PRD D51), designed before Booking carries a client's revenue; rate limits (`src/lib/rate-limit.ts`) and the builder's queue are in memory, so neither runs as two copies today
 - A demo-account home with a switcher between several demo sites (PRD D44)
+- A builder for the dev environment (Michael, 2026-12-11, as tech debt). sites-dev has no builder and no model key (checked 2026-12-11), so nothing in the Editor or Quick Edit can be tried there: only locally, or in production after a release. It takes a second builder app on `dev` with its own volume and token, the dev portal's `BUILDER_URL`, `BUILDER_TOKEN`, and `ANTHROPIC_API_KEY`, and a test site of Canopy's own linked there. Open: the dev builder would hold the GitHub App's key, which can write to every site repo the App is installed on
 - An owner inviting their own people, member roles such as who may publish, and asking another person for control of the site (PRD D63, D64)
 - Creating a site's repo, DNS, Umami website, or hostname link from the portal (the operator links a live site, E38)
+- Left out of E38 (Michael, 2026-12-09), each to come back when its need does:
+  - A status column on the operator's Sites list (not sent, link sent, claimed, signed in recently). Each site's page shows the same on its people card
+  - The Editor tab hidden for a site with no live address, and Stats for one with no Umami id, as Forms is for an account with no form (PRD D49). The nav's shape is being planned (Epic 56, section 7, item 4)
+  - Linking a site from Claude Code without the browser: the operator form's `linkSite`, bundled as a script and run in the portal's container
 - Stripe or FreshBooks sync
 - SEO/report tier tooling
 - SMS intake

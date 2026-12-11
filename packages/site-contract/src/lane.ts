@@ -14,7 +14,14 @@ import { collections, isCollectionName, type RawContent } from "./collections.js
  * - **Fixed lists** (a site's own, plus `FIXED_EVERYWHERE`): an owner can't
  *   add, remove, or reorder their entries; the fields inside stay editable
  *   unless locked or Canopy's.
+ * - **Image places** (`IMAGE_PLACES`): whether a hero, a section, or a card
+ *   shows an image is the template's, so an owner changes the image a place
+ *   has and can't give one to a place without, or take one away. A card an
+ *   owner adds or removes brings or takes its own.
  */
+
+/** Where a page can hold an image (schemas.ts, `ImageSchema`). */
+export const IMAGE_PLACES: readonly string[] = ["pages/*/hero/image", "pages/*/sections/*/image", "pages/*/sections/*/cards/*/image"];
 
 /** Lists fixed on every site: pages and their sections are Canopy's to add, remove, or reorder. */
 export const FIXED_EVERYWHERE: readonly string[] = ["pages", "pages/*/sections"];
@@ -26,7 +33,7 @@ export interface LaneRules {
   fixed?: readonly string[];
 }
 
-export type LaneReason = "canopy" | "locked" | "fixed";
+export type LaneReason = "canopy" | "locked" | "fixed" | "place";
 
 export interface LaneViolation {
   address: string;
@@ -140,7 +147,9 @@ export function laneViolations(before: RawContent, after: RawContent, rules: Lan
         ? `${label} is Canopy's to change`
         : reason === "locked"
           ? `${label} is locked: Canopy changes it`
-          : `${label}: only Canopy adds, removes, or reorders these`;
+          : reason === "place"
+            ? "Only Canopy adds an image where the page has none, or takes one away. An image that is there can be replaced"
+            : `${label}: only Canopy adds, removes, or reorders these`;
     out.push({ address, label, reason, message });
   };
 
@@ -170,6 +179,14 @@ export function laneViolations(before: RawContent, after: RawContent, rules: Lan
       const was = a.lists.get(address) ?? "[]";
       const now = b.lists.get(address) ?? "[]";
       if (was !== now) add(address, "fixed");
+    }
+  }
+
+  for (const pattern of IMAGE_PLACES) {
+    for (const address of allNodes) {
+      if (!addressMatches(pattern, address) || a.nodes.has(address) === b.nodes.has(address)) continue;
+      // It came or went with the entry that holds it.
+      if (!entryRemoved(address, a, b) && !entryRemoved(address, b, a)) add(address, "place");
     }
   }
 

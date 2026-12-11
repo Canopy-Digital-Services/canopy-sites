@@ -19,6 +19,7 @@ import { formatIssues, readContent, validateSite, writeContent } from "@canopy/s
 import { fetchBranch, git, gitEnv, resetTree, resolveRepo, showFile, syncClone, type Clone, type RepoRef } from "./git.ts";
 import { buildEnv, failureFields, Log, run, StepError } from "./run.ts";
 import { claimOutput, handOver, insideBuilds, keepPrivate, pagesDir, sealBuild, siteUser, stopAll, type SiteUser } from "./sandbox.ts";
+import { missingMedia, placeMedia, pruneMedia, removeUnused, storeMedia, type MediaRef } from "./media.ts";
 
 export const SITES_ROOT = process.env.SITES_ROOT ?? "/srv/sites";
 const RETAIN = Number(process.env.BUILDS_RETAINED ?? 5);
@@ -61,6 +62,8 @@ const dirs = (slug: string) => {
     preview: path.join(root, "preview"),
     current: path.join(root, "current"),
     lockHash: path.join(root, "lockhash"),
+    /** Photos the portal sent for drafts, each named by its sha256 (media.ts). */
+    media: path.join(root, "media"),
   };
 };
 
@@ -195,12 +198,30 @@ async function installedContractVersion(repoDir: string, env: Record<string, str
   }
 }
 
+/** A photo the portal sent for a draft, kept until a preview or a publish places it. */
+export async function keepMedia(slug: string, sha256: string, bytes: Buffer): Promise<void> {
+  const d = dirs(slug);
+  await mkdir(d.root, { recursive: true });
+  await keepPrivate(d.media);
+  await storeMedia(d.media, sha256, bytes);
+}
+
+/** The photos of a preview or a publish that the portal has yet to send. */
+export function mediaToSend(slug: string, media: MediaRef[]): Promise<string[]> {
+  return missingMedia(dirs(slug).media, media);
+}
+
 /**
- * Applies ops to the working tree's content and checks the result. Only the
- * collections the ops touch are rewritten.
+ * Applies a draft to the working tree: its ops to the content, checked, then
+ * its photos, and the removal of any photo the content no longer names.
+ * Returns the collections rewritten and the repo's paths of the photos added
+ * or removed.
  */
-async function applyOps(repoDir: string, ops: ChangeOp[]): Promise<CollectionName[]> {
-  if (ops.length === 0) return [];
+async function applyDraft(slug: string, repoDir: string, ops: ChangeOp[], media: MediaRef[]): Promise<{ touched: CollectionName[]; assets: string[] }> {
+  if (ops.length === 0) {
+    if (media.length) throw new StepError("Photos came with no change that names them");
+    return { touched: [], assets: [] };
+  }
   const { content, issues } = await readContent(repoDir);
   if (issues.length) throw new ContentError(issues);
   let after: RawContent;
@@ -214,7 +235,9 @@ async function applyOps(repoDir: string, ops: ChangeOp[]): Promise<CollectionNam
   if (!result.ok) throw new ContentError(result.issues);
   const touched = [...new Set(ops.map(opCollection))].filter(isCollectionName);
   await writeContent(repoDir, after, touched);
-  return touched;
+  const added = await placeMedia(repoDir, dirs(slug).media, media, after);
+  const removed = await removeUnused(repoDir, content, after);
+  return { touched, assets: [...added, ...removed] };
 }
 
 export class ContentError extends StepError {
@@ -311,7 +334,7 @@ export async function getBuild(slug: string, id: string): Promise<BuildRecord | 
  */
 const latestPreview = new Map<string, string>();
 
-export function startPreview(site: SiteRef, id: string, ops: ChangeOp[], baseCommit?: string): BuildRecord {
+export function startPreview(site: SiteRef, id: string, ops: ChangeOp[], baseCommit?: string, media: MediaRef[] = []): BuildRecord {
   const rec: BuildRecord = { id, slug: site.slug, status: "queued", baseCommit, log: "" };
   records.set(id, rec);
   latestPreview.set(site.slug, id);
@@ -337,8 +360,9 @@ export function startPreview(site: SiteRef, id: string, ops: ChangeOp[], baseCom
       }
       rec.baseCommit = head;
       try {
-        const touched = await applyOps(d.repo, ops);
+        const { touched, assets } = await applyDraft(site.slug, d.repo, ops, media);
         log.add(touched.length ? `Applied changes to ${touched.join(", ")}` : "No content changes");
+        if (assets.length) log.add(`Photos added or removed: ${assets.join(", ")}`);
         const check = await validateSite(d.repo);
         if (!check.ok) throw new ContentError(check.issues);
         await buildAs(site, id, log);
@@ -379,6 +403,7 @@ export function publish(
   baseCommit: string,
   message: string,
   author: { name: string; email: string },
+  media: MediaRef[] = [],
 ): Promise<{ commit: string | null; log: string }> {
   return enqueue(site.slug, async () => {
     const log = new Log();
@@ -392,9 +417,10 @@ export function publish(
     if (head !== baseCommit) throw new StepError("The site changed since this preview. Preview the change again.");
     let commit: string | null = null;
     try {
-      const touched = await applyOps(d.repo, ops);
+      const { touched, assets } = await applyDraft(site.slug, d.repo, ops, media);
       if (touched.length) {
-        await git(d.repo, env, ["add", "--", ...touched.map((c) => `src/content/${c}.json`)], log);
+        // -A, so a photo the change removed is staged as well as one it added.
+        await git(d.repo, env, ["add", "-A", "--", ...touched.map((c) => `src/content/${c}.json`), ...assets], log);
         const staged = await git(d.repo, env, ["diff", "--cached", "--name-only"]);
         if (staged.trim()) {
           await git(
@@ -459,6 +485,7 @@ async function prune(slug: string) {
   for (const { e } of dated.slice(RETAIN)) {
     if (!keep.has(e)) await rm(path.join(d.builds, e), { recursive: true, force: true });
   }
+  await pruneMedia(d.media);
 }
 
 // ---------------------------------------------------------------------------

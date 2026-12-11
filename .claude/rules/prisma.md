@@ -61,7 +61,7 @@ Migration failures and `P2022` in production: the migration did not run. Confirm
 
 ## Prisma 7
 
-**Installed version:** `prisma`, `@prisma/client`, and `@prisma/adapter-pg` in `apps/portal/package.json`, resolved in the root `package-lock.json` (7.10.1 as of 2026-12-05, the last release of 7). Upgrade guide: https://www.prisma.io/docs/orm/more/upgrade-guides/upgrading-versions/upgrading-to-prisma-7
+**Installed version:** `prisma`, `@prisma/client`, and `@prisma/adapter-pg` in `apps/portal/package.json`, resolved in the root `package-lock.json` (7.10.1 as of 2026-12-05, the last release of 7). `npm audit --omit=dev` reports one package under it, `effect` (high: a ReDoS in `Schema.TemplateLiteral`), which `@prisma/config` pins and no release of 7 moves (read 2026-12-07). It stays until Prisma 8: the config loader runs it on this repo's own `prisma.config.ts` at container start, on nothing a visitor or owner sends. Never `npm audit fix --force` for it, which installs Prisma 6. Upgrade guide: https://www.prisma.io/docs/orm/more/upgrade-guides/upgrading-versions/upgrading-to-prisma-7
 
 What Prisma 7 changed that older habits get wrong, and how this repo uses it.
 

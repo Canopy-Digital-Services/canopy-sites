@@ -35,7 +35,7 @@ Identify which layer a change touches before starting.
 
 ### Products and chrome
 
-- **The account's products decide the signed-in UI, never the hostname.** `productFor(entitlements)` (`src/lib/product.ts`, from `sitesEnabled`) picks the chrome in `src/app/(admin)/layout.tsx` and the browser title and favicon (`productMetadata`) there and in the operator layout: Sites accounts get the Sites wordmark, `SitesNav` (Quick Edit · Editor · Forms · Stats), and the Sites title and favicon on every page, `/forms` and `/docs` included; every other account gets the Forms chrome, title, and favicon. Copy that names the product (docs page titles, the submission email footer) uses `productNameFor`. `sitesEnabled` is the plan's column, true only on `SITES`.
+- **The account's products decide the signed-in UI, never the hostname.** `productFor(entitlements)` (`src/lib/product.ts`, from `sitesEnabled`) picks the chrome in `src/app/(admin)/layout.tsx` and the browser title and favicon (`productMetadata`) there and in the operator layout: Sites accounts get the Sites wordmark, `SitesNav` (Quick Edit · Editor · Forms · Stats; Forms only once the account has a form or while an operator acts as the client, `sitesTabsFor` in `src/lib/sites-tabs.ts`), and the Sites title and favicon on every page, `/forms` and `/docs` included; every other account gets the Forms chrome, title, and favicon. Copy that names the product (docs page titles, the submission email footer) uses `productNameFor`. `sitesEnabled` is the plan's column, true only on `SITES`.
 - Sites-only routes (`/quick-edit`, `/editor`, `/stats`) live in `src/app/(admin)/(sites)/`, whose layout 404s for accounts without Sites.
 - Apart from routing an account to its home host, the hostname only brands logged-out pages (login, signup, password reset): `getHostProduct()` in `src/lib/product.ts` maps `sites.*` and `sites-*.*` to Sites, and the auth layout passes it to `AuthBrandMark` through `HostProductProvider` and to `productMetadata` for the title. It is branding, not access control.
 
@@ -70,7 +70,7 @@ This repo is developed in **WSL2 on Windows** with Docker Desktop. Plain `docker
 
 ## Git and deployment
 
-`dev` is the integration branch: commit directly to it for routine work, and push to `origin/dev` when the user asks. `main` is production, updated only by PR merge from `dev`, never pushed to directly. Use a feature branch only for large or experimental work.
+`dev` is the integration branch: commit directly to it for routine work, and push to `origin/dev` when the user asks. `main` is production, updated only by PR merge from `dev`, never pushed to directly. GitHub holds it to that: `main`'s branch protection takes only a pull request whose `portal` and `builder` checks passed, from administrators too, with no approval (set 2026-12-07; `gh api repos/{owner}/{repo}/branches/main/protection` reads it). Use a feature branch only for large or experimental work.
 
 ### Commits
 
@@ -92,7 +92,7 @@ Confirm `git status` is clean (committing anything outstanding as proper atomic 
 4. Title summarizes the release, e.g. `v4.5.0: Field validation overhaul + embed theme fixes`.
 5. Body groups key changes by category (features, fixes, docs), written as a summary rather than a dump of commit messages.
 6. Once dev has deployed the pushed commits (`scripts/deploy-landed.sh dev` exits 0), run the release smoke (`docs/VERIFICATION_CHECKLIST.md` section 9) and report it in the PR.
-7. When the user asks to release or deploy prod, merge the PR (`gh pr merge --merge`) once its two checks, `portal` and `builder`, are green (`gh pr checks <number>`). The user does not merge release PRs. Merging `main` triggers the prod deploy; `scripts/deploy-landed.sh prod` says whether it landed, and only its exit 0 is reported as done.
+7. When the user asks to release or deploy prod, merge the PR (`gh pr merge --merge`) once its two checks, `portal` and `builder`, are green (`gh pr checks <number>`); GitHub refuses the merge until they are, and a red check is fixed on `dev`, never worked around. While GitHub Actions is down (githubstatus.com) the checks can't run and a release waits; taking the protection off is Michael's call. The user does not merge release PRs. Merging `main` triggers the prod deploy; `scripts/deploy-landed.sh prod` says whether it landed, and only its exit 0 is reported as done.
 
 ### After a merge to main
 

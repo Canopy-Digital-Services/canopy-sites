@@ -9,7 +9,7 @@
 
 export const docsNav = [
   { group: "Get started", slugs: ["index", "forms"] },
-  { group: "Your website", slugs: ["editing-together"], sites: true },
+  { group: "Your website", slugs: ["photos", "editing-together"], sites: true },
   { group: "Design & publish", slugs: ["appearance", "publishing", "hosted-forms"] },
   { group: "Operate", slugs: ["submissions", "account"] },
   { group: "Help", slugs: ["troubleshooting"] },

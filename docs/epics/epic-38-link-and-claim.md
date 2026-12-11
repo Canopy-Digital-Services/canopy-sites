@@ -1,6 +1,6 @@
 # Epic 38: Link and claim
 
-**Status:** Approved (Michael, 2026-11-05), with the welcome video moved to its own epic (E39). In progress: 4.1 to 4.5 released (5.11.0 and 5.12.0, 2026-11-05); 4.7 (the Sites list's status column), 4.8, and 4.9 left.
+**Status:** Approved (Michael, 2026-11-05), with the welcome video moved to its own epic (E39). Built: 4.1 to 4.5 released (5.11.0 and 5.12.0, 2026-11-05), 4.8 on `dev` and not released (2026-12-09). Open for section 5's boxes.
 **Phase:** 3, Editor (`docs/canopy-sites/ROADMAP.md`), ahead of Phase 5 (Client 1)
 **Predecessor:** Epic 37 (canopyds.com on Sites), whose run produced the Sites Onboarding Runbook this epic rewrites
 **Successor:** E40, Client 1, the first client to be linked and to claim
@@ -25,10 +25,9 @@ No step needs the client's password, a personal access token, a builder env var,
 - **Claim (4.4)**: the claim link, its email, the claim page, and Forgot password before claiming.
 - **Act as client (4.5)**: the operator inside a client's account, with a banner, recorded as the actor.
 - **Room for the welcome video (4.6)**: what E39 builds on, and nothing of the video itself.
-- **Operator status (4.7)**: where each client stands, on the site page and the Sites list.
-- **The Sites tabs (4.8)**: each tab shows when the account has what it works on, Forms first.
-- **Link from Claude Code (4.9)**: the same link function, run in the portal container. Lowest priority; cut it before anything else.
-- **Docs (4.10)**: every page section 10 lists, each with its change.
+- **Operator status (4.7)**: where each client stands, on the site page.
+- **The Forms tab (4.8)**: shown once the account has a form.
+- **Docs (4.9)**: every page section 10 lists, each with its change.
 
 ### Out
 
@@ -42,16 +41,16 @@ No step needs the client's password, a personal access token, a builder env var,
 | Passkeys | ROADMAP E62, after the MVP (PRD D69). A code emailed for every sign-in was rejected there |
 | The welcome video | Its own epic, E39 (Michael, 2026-11-05); 4.6 says what this epic leaves ready for it |
 | Per-site switches for Sites features | Tabs follow what the account and the site's build have (4.8); a feature sold as an add-on would be a plan entitlement (PRD D18, D20), not a per-site switch |
+| A status column on the Sites list, the Editor's and Stats' own tab rules, and linking a site from Claude Code | Left out by Michael, 2026-12-09 (section 6); ROADMAP, Not scheduled |
 
 ## 3. Order
 
 - 4.1 lands first, one migration per logical change (`.claude/rules/prisma.md`).
 - 4.2 can run in parallel with everything in the portal. It deploys before 4.3, which reads the repo list from it; until then 4.3's repo field takes a URL.
 - 4.3, then 4.4 and 4.5 (independent of each other), then 4.7, which reads what 4.4 and 4.5 write. 4.6 is a check on the others, not work of its own. 4.8 any time.
-- 4.9 last.
 - The demo and canopyds.com move to the App (4.2) before Client 1 is linked, so Client 1 never gets a PAT.
 
-About four sessions: 4.1 with 4.3; 4.2; 4.4 with 4.5; 4.7 to 4.9.
+About four sessions: 4.1 with 4.3; 4.2; 4.4 with 4.5; 4.7 and 4.8.
 
 ## 4. Requirements
 
@@ -154,7 +153,7 @@ The welcome video is its own epic (E39, Michael 2026-11-05). This one adds nothi
 - **The claim's session is the owner's first** (4.4): it lands on home with no state of its own to clear, and E39 keys "shown once" off each person's membership and the tab (a video for each tab since 2026-11-15).
 - **Access to an account's content goes through `memberships.ts`**, act-as included (4.5), which E39's files route uses as `/canvas` and `/preview` do.
 - **The owner card is a list of rows** (4.7; the people card since Epic 53, a row per person), so E39 adds each person's watched figure without reworking it.
-- **The client's tabs come from one function** (4.8) that the operator page reads too, so the videos Michael records walk the nav the client sees. E39 was built before 4.8: the tabs are one list, `src/lib/sites-tabs.ts`, which `SitesNav` and the welcome videos both read, and the operator's Welcome videos card shows a row for every tab until 4.8 gives it the account's.
+- **The tabs are one list**, `src/lib/sites-tabs.ts`, which `SitesNav` and the welcome videos both read. The operator's Welcome videos card shows a row for every tab, Forms included on a site whose owner has no Forms tab (4.8).
 
 ### 4.7 Operator status
 
@@ -163,33 +162,18 @@ The site page's owner card shows, for the owner:
 - **Link sent**: when, how (emailed or copied), by whom; or "Not sent".
 - **Claimed**: when; or "Not yet", with the send buttons (4.4).
 - **Last sign-in**: `User.lastLoginAt`, which acting never sets (4.5).
-- **The client's tabs** (4.8), the nav the client will see.
 
-The Sites list gets one status column: Not sent, Link sent, Claimed, Signed in recently.
+### 4.8 The Forms tab
 
-### 4.8 The Sites tabs
+Client 1's site has no form, and an owner should see the tabs their site has, no more.
 
-`SitesNav` (`src/components/sites/sites-nav.tsx`) lists Quick Edit, Editor, Forms, and Stats for every Sites account. Client 1's site has no form, and an owner should see the tabs their site has, no more.
+**The Forms tab shows once the account has a form**, and always to the operator acting as the client, who builds a site's first form there (4.5). It is read from the account, never from a switch the operator sets: a switch would be a second record of what the account already says, free to disagree with it (PRD D49). The other three tabs show for every Sites account.
 
-**A tab shows when the account has what it works on**, read from the account and the site, never from a switch the operator sets. A switch would be a second record of what the build already says, free to disagree with it: a Gallery tab switched on for a site whose templates render no gallery edits nothing the owner can see. The build decides which tools a site has (PRD D39), and a site's repo holds a collection only when its templates render it, so the collection's presence in the published content is the signal. A feature sold as an add-on would be a plan entitlement (D18, D20), not a per-site switch.
+- `sitesTabsFor` (`src/lib/sites-tabs.ts`) gives the account's tabs. The admin layout works them out once per request (`accountHasForm` in `src/lib/data-access/forms.ts`, `isActing`) and hands them to `SitesNav`.
+- A tab the nav leaves out keeps its pages, so a submission email's link or a help page never 404s.
+- A later tool tab (Services, Gallery; PRD D39) adds its own rule to `sitesTabsFor`.
 
-- **Quick Edit**: always.
-- **Editor**: when the site has a live address for the canvas to load from (`src/lib/site-live.ts`: `/demo` for the demo, the first production hostname for a client site). Today the tab shows an empty state without one.
-- **Forms**: when the account has at least one form, or while acting (so Michael can build a client's first form, 4.5).
-- **Stats**: when the site has an Umami website id, or is the demo, which shows sample stats (PRD D23). Today the tab shows "No stats yet" otherwise.
-- **Later tool tabs** (Gallery, Calendar, newsletter; PRD D39): when the site's published content has the tool's collection. Each tool's epic adds its row here.
-
-The layout computes the list once per request (one form count; the site row it already reads) and passes it in. A hidden tab's route stays reachable, so a submission email's link or a help page never 404s.
-
-### 4.9 Link from Claude Code
-
-At the end of a build in Claude Code, the link step runs without the browser.
-
-- A server action can't serve: it needs a browser session, and its action id changes with every build (project memory, "server actions over curl"). A new HTTP route with an operator key would be a second way to authenticate a request (`.claude/rules/auth.md`).
-- So the CLI calls the same `linkSite` (4.3): `scripts/link-site.ts`, bundled into the production image at build time (the image carries compiled output only, so a `.ts` script and its `@/` imports can't run there as they are), run as `ssh webber docker exec <portal container> node …/link-site.mjs` with the form's fields as JSON and `--actor <email>`, which must be a Global Admin. The trust boundary is a shell on webber, which already reaches everything. The container is found by its Coolify label, not its name, which changes every deploy.
-- The Sites Onboarding Runbook names it as the alternative to the form.
-
-### 4.10 Docs with the behavior
+### 4.9 Docs with the behavior
 
 Each change in section 10 lands in the commit that causes it (`.claude/rules/docs.md`, rule 15). PRD D49, the PRD's out-of-v1 row on creating a site's repo and services, and the ROADMAP's E38 and E39 entries (with Phase 5 needing E38, and the Quick Edit brief's "edit as client" moved here) landed with the approval, 2026-11-05.
 
@@ -203,8 +187,7 @@ With Client 1 as the first client, once its repo builds on the contract (E40):
 - [ ] Copy claim link gives a link on `sites.canopyds.com`; texted to the owner, its preview leaves it working; on the owner's phone the claim page shows the business name and the email; the password manager offers to save the new password; Set password lands on Quick Edit
 - [ ] The operator page shows link sent, claimed, and last sign-in, each as it happened
 - [ ] Before claiming: sign-in fails as a wrong password does; Forgot password sends the claim email, not a reset. After: Forgot password sends a reset. A second use of a claim link, an expired one, and one replaced by a newer send each refuse
-- [ ] Signed in as the owner, the nav is Quick Edit · Editor · Stats with no Forms, and the operator page lists the same tabs; on the demo, all four show
-- [ ] From Claude Code, the CLI links a throwaway repo on the local stack exactly as the form does
+- [ ] Signed in as the owner, the nav is Quick Edit · Editor · Stats with no Forms; on an account with a form, all four show
 - [ ] `npm run build`, `lint`, `test` pass; every guard's test fails with the guard removed
 
 ## 6. Decisions
@@ -216,7 +199,7 @@ With Client 1 as the first client, once its repo builds on the contract (E40):
 - **Claim.** A claim link to text, or the portal emails it; single use, about a week, re-sendable. The page shows the site name and the fixed email, and the client sets a password. Before claiming, Forgot password sends the claim email.
 - **The operator site page shows status**: link sent, claimed, last sign-in (and the welcome video's, with E39).
 - **Act-as-client stays, smaller**: acceptance, support, and building a client a form, with a banner and the operator recorded as the actor.
-- Leaning yes, checked here: a GitHub App for repo access (4.2), Forms shown only with a form (4.8), and the link step callable from Claude Code (4.9, lowest priority).
+- Leaning yes, checked here: a GitHub App for repo access (4.2), Forms shown only with a form (4.8), and the link step callable from Claude Code (lowest priority; left out on 2026-12-09, below).
 
 ### Michael (2026-11-05, on the first draft)
 
@@ -228,6 +211,11 @@ With Client 1 as the first client, once its repo builds on the contract (E40):
 
 - **Approved**, with the welcome video moved to its own epic (E39): this one is designed to support it and builds none of it (4.6).
 - **Sites tabs follow what the account and the build have** (4.8), not operator switches.
+
+### Michael (2026-12-09)
+
+- **Of 4.8, only the Forms rule is built.** It is the one a first owner meets: Client 1's site has no form.
+- **Left out of this epic** (ROADMAP, Not scheduled): the Sites list's status column, since each site's page shows the same on its people card; the Editor's and Stats' own tab rules, which cover a site with no live address or no Umami id, states a linked client site isn't in; and linking a site from Claude Code, while the operator's form links the few there are.
 
 ### Agent calls inside scope
 
@@ -265,6 +253,7 @@ Not started.
   - Tests: 11 claim and 8 act-as database tests, plus the preview checks for an acting operator; the claim-purpose and Forgot password guards fail with their guards removed. Checked in headless Chromium against the worktree's own database: copy a claim link, act as the client (banner, account page without password or deletion, Stop back to the site page), then claim on a 390 px signed-out browser, landing on Quick Edit, and the Owner card shows the claim. Lint, 39 test files, and the build pass on the tree rebased onto `c51427f`.
 - 2026-11-05 (later): Released in 5.11.0 (PR #43, merge `70a675e`), with the other sessions' Forms changes. `SMTP_FROM_SITES` set to `Canopy Sites <sites@canopyds.com>` on the production portal app only (dev logs in as `forms-dev@`, which can't send as `sites@`). Verified on production: the portal and builder deployed; the six new migrations applied, `users.password` nullable, the two existing reset tokens `RESET`, no `act_as` rows; the variable inside the container; `/claim` and `/login` 200 on sites.canopyds.com, `/operator/sites` sends a signed-out request to sign-in. Not verified: an email actually sent as `sites@` (none yet), and the flow signed in on production. Nextcloud: the Sites Onboarding Runbook's sections 1, 4, 5, and 6 rewritten for link, act-as, and claim (through the Canopy MCP connector; the `nextcloud` server was down), and the Migadu page's `sites@` line.
 - 2026-11-05 (later): 4.2 released in 5.12.0 (PR #45, merge `a2150be`). The builder reaches repos as the Canopy Sites App (`src/github-app.ts`; its first unit tests), `GET /v1/repos` lists them, and Link a site picks from them; an unreadable key or a repo the App can't reach falls back to `GIT_TOKEN_<SLUG>`. The App was made through GitHub's manifest flow in Michael's Chrome after he approved GitHub's passkey prompt: "Canopy Sites", ID 5634894, owned by the org, Contents read and write and Metadata read, no webhook; installed (179082939) on `canopy-demo-site`, `canopy-website`, and Client 1's repo only. Its ID, installation ID, and key (base64) went straight from the API exchange into `canopy-builder`'s Coolify env. Verified on production: `/v1/repos` lists exactly those three; fresh content reads of the demo and canopyds.com with no fallback in the builder's log; and `git push --dry-run` to both repos with the App's token and no PAT in reach. Removing `GIT_TOKEN_DEMO` and `GIT_TOKEN_CANOPYDS` from the builder was refused by the session's safety check (writing a secret store), so those two variables stay as unused fallbacks until Michael removes them and revokes the two PATs. Nextcloud: the runbook's section 4 (the repo on the App, in place of a PAT and a builder variable), GitHub, and the Expirables Register.
+- 2026-12-09: 4.8's Forms rule on `dev`, not pushed. `sitesTabsFor`, `accountHasForm`, and the layout handing `SitesNav` its tabs. Unit tests for the rule and database tests for the form check, which fail with the account filter taken out. Lint, the 67 test files, and the production build pass in the dev container. Checked in headless Chromium on the local portal with a throwaway operator on a Sites account: no Forms tab with no form, `/forms` still opening by its address, Forms showing while acting as the demo and gone after Stop, and Forms appearing straight after the account's first form is made, at desktop width and in the phone menu. The status column, the other tabs' rules, and the link from Claude Code left the epic the same day (section 6). The editor demo on canopyds.com already shows only the tabs its shop uses, so it needed no change.
 
 ## 10. Docs this makes stale
 
@@ -272,11 +261,12 @@ Each lands with the change that causes it, never in a later pass.
 
 **This repo**
 
-- `docs/canopy-sites/PRD.md`: section 5's data model: the owner's nullable password, claim tokens, act-as. Section 6: the nav line and its table follow 4.8, and the Operator row's "edit as client" becomes act as client. D28 and D2's list of tabs: each tab shows when the account has what it works on (D49). D24: `Site.contractVersion` written on every content read (4.3).
-- `.claude/rules/auth.md`, Rules (an owner with no password, claim tokens, act-as resolved in `getCurrentAccountId` and nowhere else, and that membership checks live only in `memberships.ts`); Products and chrome (`SitesNav`'s tabs and when each shows); section 3 (`/claim`, the act-as banner's rule); section 7 (`SMTP_FROM_SITES`); the appendix's data model.
+- `docs/canopy-sites/PRD.md`: section 5's data model: the owner's nullable password, claim tokens, act-as. Section 6: the nav line follows 4.8, and the Operator row's "edit as client" becomes act as client. D28: Forms shows once the account has a form (D49). D24: `Site.contractVersion` written on every content read (4.3).
+- `.claude/rules/auth.md`, Rules (an owner with no password, claim tokens, act-as resolved in `getCurrentAccountId` and nowhere else, and that membership checks live only in `memberships.ts`); section 3 (`/claim`, the act-as banner's rule); section 7 (`SMTP_FROM_SITES`); the appendix's data model.
+- `CLAUDE.md`, Products and chrome: `SitesNav`'s tabs and when Forms shows.
 - `.env.example`: `SMTP_FROM_SITES`.
 - `.claude/rules/auth.md`: Account Creation (the operator's link beside signup), a Claim section, Password Reset (the claim path for an unclaimed owner), Operator Account Management (act-as, its limits and its record), the model diagram.
-- `docs/UX_PATTERNS.md`: the act-as banner (section 2's Notices), the claim page with the auth pages (section 8), the Sites tabs' rule (section 10, Page shell).
+- `docs/UX_PATTERNS.md`: the act-as banner (section 2's Notices), the claim page with the auth pages (section 8), when `SitesNav` shows Forms (section 10, Page shell).
 - `apps/portal/prisma/schema.prisma`: `Site.slug`'s comment.
 - `apps/portal/src/actions/admin/members.ts`: its header comment (random password, Forgot password).
 - `apps/portal/content/docs/account.md`: signing in for the first time from a claim link, and Forgot password before claiming. Sites owners have no help pages of their own yet (as of 2026-11-05).

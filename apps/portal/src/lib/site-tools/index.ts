@@ -52,13 +52,16 @@ import { z } from "zod";
 import { Prisma, type Build, type ChangeSetSource, type Site } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { isRateLimited } from "@/lib/rate-limit";
-import { BuilderError, builderConfigured, fetchBuild, fetchContent, requestPreview, requestPublish, type BuilderSite } from "@/lib/builder-client";
+import { BuilderError, builderConfigured, fetchBuild, fetchContent, requestPreview, requestPublish, sendMedia, type BuilderSite } from "@/lib/builder-client";
+import { MediaError } from "@/lib/site-media/preflight";
 import { sessionCanUseAccount } from "@/lib/data-access/memberships";
 import { personName } from "@/lib/person";
 import { builderFailure } from "./builder-failure";
 import { changedFields, type FieldChange } from "./changes";
 import { draftNotice, editingNotice } from "@/lib/site-hold-policy";
 import { currentHold, extendHold, releaseHold, takeHold } from "./hold";
+import { draftMedia, forgetMedia, isUploadRef, LowResolution, mediaBytes, placeUploads, stagePhoto, type DraftPhoto, type StagedPhoto } from "./media";
+
 
 export type { FieldChange } from "./changes";
 
@@ -77,12 +80,15 @@ export class ToolError extends Error {
   heldBy?: string;
   /** Set when the site's draft is someone else's to publish or discard first (PRD D64): whose. */
   draftBy?: string;
-  constructor(message: string, issues?: ToolIssue[], options: { outOfLane?: boolean; heldBy?: string; draftBy?: string } = {}) {
+  /** Set when a photo is under its slot's recommended size (PRD D33): the owner's to allow, never the model's. */
+  lowResolution: boolean;
+  constructor(message: string, issues?: ToolIssue[], options: { outOfLane?: boolean; heldBy?: string; draftBy?: string; lowResolution?: boolean } = {}) {
     super(message);
     this.issues = issues;
     this.outOfLane = options.outOfLane ?? false;
     this.heldBy = options.heldBy;
     this.draftBy = options.draftBy;
+    this.lowResolution = options.lowResolution ?? false;
   }
 }
 
@@ -98,6 +104,7 @@ const PENDING = ["DRAFT", "PREVIEWED"] as const;
 export const PROPOSALS_PER_HOUR = 40;
 /** Canvas saves come a field at a time, so they get far more room than a model's proposals. */
 export const SAVES_PER_HOUR = 600;
+export const UPLOADS_PER_HOUR = 40;
 const MAX_DRAFT_OPS = 200;
 const HOUR = 60 * 60 * 1000;
 
@@ -451,6 +458,28 @@ async function supersedeBuilds(tx: Prisma.TransactionClient, changeSetId: string
   });
 }
 
+const builderMedia = (media: DraftPhoto[]) => media.map(({ path, sha256 }) => ({ path, sha256 }));
+
+/**
+ * A request to the builder that lists a draft's photos. The builder keeps
+ * each photo it is sent, and answers 409 naming the ones it doesn't hold (a
+ * new upload, or its volume lost them): they are sent, and the request is
+ * made once more.
+ */
+async function withMedia<T>(site: ToolSite, request: () => Promise<T>): Promise<T> {
+  try {
+    return await request();
+  } catch (err) {
+    if (!(err instanceof BuilderError) || err.status !== 409 || !err.missing?.length) throw err;
+    for (const sha256 of err.missing) {
+      const bytes = await mediaBytes(site.id, String(sha256));
+      if (!bytes) throw new BuilderError("A photo of this change is no longer kept.");
+      await sendMedia(site.slug, String(sha256), bytes);
+    }
+    return request();
+  }
+}
+
 /**
  * Asks the builder for a preview. A failure is not thrown: the builder's
  * message goes on the build, for the operator's builds card, and the owner's
@@ -458,7 +487,8 @@ async function supersedeBuilds(tx: Prisma.TransactionClient, changeSetId: string
  */
 async function startBuild(site: ToolSite, buildId: string, ops: ChangeOp[], baseCommit: string): Promise<string | null> {
   try {
-    await requestPreview(builderSite(site), buildId, builderOps(ops), baseCommit);
+    const media = await draftMedia(site.id, ops);
+    await withMedia(site, () => requestPreview(builderSite(site), buildId, builderOps(ops), baseCommit, builderMedia(media)));
     return null;
   } catch (err) {
     const message = err instanceof BuilderError ? err.message : "The preview couldn't be started.";
@@ -573,7 +603,7 @@ function describeDraft(published: RawContent, after: RawContent, ops: DraftOp[])
 
 interface DraftWrite {
   /** The ops to add, or a function that makes them from the draft's content as it stands. */
-  ops: AddressOp[] | ((draftContent: RawContent) => AddressOp[]);
+  ops: AddressOp[] | ((draftContent: RawContent) => AddressOp[] | Promise<AddressOp[]>);
   summary?: string;
   conversationId?: string;
   /** A save that changes nothing is fine from the canvas, an error from a proposal. */
@@ -631,9 +661,10 @@ async function writeDraftOnce(site: ToolSite, ctx: ToolContext, read: SiteRead, 
   }
   let incoming: AddressOp[];
   try {
-    incoming = typeof w.ops === "function" ? w.ops(draftContent) : w.ops;
+    incoming = typeof w.ops === "function" ? await w.ops(draftContent) : w.ops;
   } catch (err) {
     if (err instanceof PatchError) throw new ToolError(err.message);
+    if (err instanceof MediaError) throw new ToolError(err.message, undefined, { lowResolution: err instanceof LowResolution });
     throw err;
   }
 
@@ -822,9 +853,12 @@ export async function publishedGuideIssues(siteId: string): Promise<PublishedGui
  * Proposes a change (quick edit, later MCP). The model writes JSON Pointer ops
  * against the draft as it read it; they are rewritten as address ops and
  * added to the site's draft, checked against the published content, and a
- * preview build starts.
+ * preview build starts. A photo the owner uploaded (`uploadMedia`) is named
+ * in an op as "upload:<id>" where its path would go, and gets its path here
+ * (media.ts); `allowLowResolution` is the owner's yes to one under its
+ * slot's recommended size.
  */
-export async function proposeChange(ctx: ToolContext, input: { summary: string; ops: unknown; conversationId?: string }) {
+export async function proposeChange(ctx: ToolContext, input: { summary: string; ops: unknown; conversationId?: string; allowLowResolution?: boolean }) {
   const site = await siteFor(ctx.accountId);
   await requireEdit(site.id, ctx);
   if (isRateLimited(`site-tools:propose:${ctx.accountId}`, PROPOSALS_PER_HOUR, HOUR)) {
@@ -837,7 +871,8 @@ export async function proposeChange(ctx: ToolContext, input: { summary: string; 
 
   const read = await readSite(site);
   const result = await writeDraft(site, ctx, read, {
-    ops: (draftContent) => toAddressOps(draftContent as Record<string, unknown>, parsed.data as ChangeOp[]),
+    ops: (draftContent) =>
+      placeUploads(site.id, draftContent, toAddressOps(draftContent as Record<string, unknown>, parsed.data as ChangeOp[]), input.allowLowResolution === true),
     summary,
     conversationId: input.conversationId,
   });
@@ -853,11 +888,31 @@ export async function proposeChange(ctx: ToolContext, input: { summary: string; 
 }
 
 /**
+ * Takes a photo for the account's site (ROADMAP E50): preflight, then kept
+ * until the change that uses it is published. It is the first step of an
+ * edit, so it is refused, like any write, while someone else has the site or
+ * the draft. Nothing on the site changes until a change names the photo.
+ */
+export async function uploadMedia(ctx: ToolContext, input: { bytes: Buffer; name: string }): Promise<StagedPhoto> {
+  const site = await siteFor(ctx.accountId);
+  await requireEdit(site.id, ctx);
+  if (isRateLimited(`site-tools:upload:${ctx.accountId}`, UPLOADS_PER_HOUR, HOUR)) {
+    throw new ToolError("That's a lot of photos for one hour. Try again a little later.");
+  }
+  try {
+    return await stagePhoto(site.id, ctx.userId, input);
+  } catch (err) {
+    if (err instanceof MediaError) throw new ToolError(err.message);
+    throw err;
+  }
+}
+
+/**
  * Saves canvas edits to the site's draft (PRD D38). The last write to a
  * field wins. Saving a field back to its published value drops that edit;
  * undoing every edit drops the draft.
  */
-export async function saveDraft(ctx: ToolContext, siteId: string, input: { ops: unknown }): Promise<DraftWriteResult> {
+export async function saveDraft(ctx: ToolContext, siteId: string, input: { ops: unknown; allowLowResolution?: boolean }): Promise<DraftWriteResult> {
   const site = await ownedSite(ctx.accountId, siteId);
   await requireEdit(site.id, ctx);
   if (isRateLimited(`site-tools:save:${ctx.accountId}`, SAVES_PER_HOUR, HOUR)) {
@@ -866,7 +921,13 @@ export async function saveDraft(ctx: ToolContext, siteId: string, input: { ops: 
   const parsed = SaveOpsSchema.safeParse(input.ops);
   if (!parsed.success) throw shapeError(parsed.error);
   const read = await readSite(site);
-  return writeDraft(site, ctx, read, { ops: parsed.data as AddressOp[], allowNoop: true });
+  const ops = parsed.data as AddressOp[];
+  // The canvas swapping a photo (media.ts). Only in a photo field: the same words typed into a text field are text.
+  const swaps = ops.some((op) => isUploadRef(op.value) && fieldInfo(op.address)?.kind === "image");
+  return writeDraft(site, ctx, read, {
+    ops: swaps ? (draftContent) => placeUploads(site.id, draftContent, ops, input.allowLowResolution === true) : ops,
+    allowNoop: true,
+  });
 }
 
 /** A change the account owns, or a ToolError that reveals nothing else. */
@@ -995,16 +1056,21 @@ export async function publishChange(ctx: ToolContext, changeSetId: string, build
       throw err;
     }
   }
+  // The draft's own photos go into the commit with its content.
+  const media = await draftMedia(changeSet.siteId, sent);
   let commit: string | null;
   try {
-    ({ commit } = await requestPublish(builderSite(changeSet.site), {
-      buildId: build.id,
-      ops: builderOps(sent),
-      baseCommit: changeSet.baseCommit,
-      message: `${changeSet.summary}\n\nPublished from Canopy Sites by ${author.email}`,
-      authorName: author.name,
-      authorEmail: author.email,
-    }));
+    ({ commit } = await withMedia(changeSet.site, () =>
+      requestPublish(builderSite(changeSet.site), {
+        buildId: build.id,
+        ops: builderOps(sent),
+        baseCommit: changeSet.baseCommit,
+        message: `${changeSet.summary}\n\nPublished from Canopy Sites by ${author.email}`,
+        authorName: author.name,
+        authorEmail: author.email,
+        media: builderMedia(media),
+      }),
+    ));
   } catch (err) {
     if (err instanceof BuilderError && /changed since/.test(err.message)) {
       // The site moved because this same change went live from another tab:
@@ -1026,6 +1092,8 @@ export async function publishChange(ctx: ToolContext, changeSetId: string, build
     throw new ToolError(builderFailure("publish", err, { slug: changeSet.site.slug, changeSetId: changeSet.id }));
   }
   await recordPublish(changeSet, sent, commit, ctx.userId);
+  // The repo holds them now.
+  await forgetMedia(changeSet.siteId, media);
   await doneEditing(changeSet.siteId, ctx);
   return { commit };
 }
@@ -1183,6 +1251,18 @@ export async function draftBuildIds(siteId: string): Promise<string[] | null> {
     select: { builds: { orderBy: { createdAt: "desc" }, select: { id: true } } },
   });
   return pending ? pending.builds.map((b) => b.id) : null;
+}
+
+/**
+ * A site's slug and its draft's builds, for the public route that serves a
+ * draft's images to the canvas (`/draft-assets`); null without a draft.
+ * Nothing here says whose the site is, and the route gives out nothing else.
+ */
+export async function draftBuildsOf(siteId: string): Promise<{ slug: string; builds: string[] } | null> {
+  const site = await prisma.site.findUnique({ where: { id: String(siteId) }, select: { id: true, slug: true, isDemo: true } });
+  if (!site || site.isDemo) return null;
+  const builds = await draftBuildIds(site.id);
+  return builds ? { slug: site.slug, builds } : null;
 }
 
 /**

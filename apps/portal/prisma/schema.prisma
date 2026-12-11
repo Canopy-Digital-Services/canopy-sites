@@ -106,6 +106,7 @@ model User {
   changeSetsPublished   ChangeSet[]      @relation("ChangeSetPublisher")
   conversations         Conversation[]
   siteHolds             SiteHold[]
+  siteMedia             SiteMedia[]
   helpRequestsSent      HelpRequest[]    @relation("HelpRequestSender")
   helpRequestsClosed    HelpRequest[]    @relation("HelpRequestCloser")
 
@@ -174,6 +175,7 @@ model Site {
   helpRequests  HelpRequest[]
   hold          SiteHold?
   welcomeVideos WelcomeVideo[]
+  media         SiteMedia[]
 
   @@map("sites")
 }
@@ -216,6 +218,34 @@ model WelcomeView {
   @@id([videoId, membershipId])
   @@index([membershipId])
   @@map("welcome_views")
+}
+
+/// A photo someone on the account uploaded for the site (ROADMAP E50), as
+/// preflight left it (src/lib/site-media/preflight.ts): the master the site's
+/// repo will hold. It is kept here only until the change that uses it is
+/// published, when the builder commits it and the row goes. `path`, under the
+/// repo's src/assets, is set when a draft first uses the photo; a row no
+/// draft uses is swept after a week. Only src/lib/site-tools/media.ts reads
+/// or writes it.
+model SiteMedia {
+  id               String   @id @default(cuid())
+  siteId           String
+  uploadedByUserId String?
+  sha256           String
+  bytes            Bytes
+  format           String // "jpeg" or "webp"
+  width            Int
+  height           Int
+  name             String // The uploaded file's name, shown back to its owner and to the model
+  path             String?
+  createdAt        DateTime @default(now())
+
+  site       Site  @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  uploadedBy User? @relation(fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([siteId, path])
+  @@index([siteId, createdAt])
+  @@map("site_media")
 }
 
 /// Who is editing a site now (PRD D64): one row per site, taken and kept by

@@ -240,12 +240,34 @@ export const SiteSchema = z
 // pages: one entry per page; each section renders once, in one place
 
 /** One of a section's cards: a step, a reason, a value; a grouping that means nothing outside its section (PRD D48). */
+/** Path under the site's src/assets, e.g. images/gallery/gallery-1.jpg. */
+export const AssetPath = z
+  .string()
+  .max(200)
+  .regex(/^[a-z0-9][a-z0-9_\-/]*\.(?:jpe?g|png|webp|avif)$/i, "An image path under src/assets, like images/gallery/photo.jpg")
+  .refine((v) => !v.split("/").includes(".."), "Must stay under src/assets");
+
+/**
+ * An image in a place on a page: a hero's, a section's, a card's. The place
+ * decides its size and shape; the content names the file and says what it shows.
+ * Only a picture in a frame belongs here (PRD D41): an image with text over
+ * it, or one the design is otherwise built on, stays in the site's template.
+ */
+export const ImageSchema = z
+  .object({
+    src: field(AssetPath, { kind: "image", label: "Image" }),
+    alt: text(200, "Alt text", "Describes what is in the image for someone who can't see it; it does not sell."),
+    caption: text(200, "Caption").optional(),
+  })
+  .strict();
+
 export const CardSchema = z
   .object({
     id: Id,
     eyebrow: canopy(text(60, "Card eyebrow")).optional(),
     title: text(120, "Card title").optional(),
     body: paragraph(800, "Card text").optional(),
+    image: ImageSchema.optional(),
     cta: Cta.optional(),
   })
   .strict();
@@ -257,6 +279,7 @@ export const SectionSchema = z
     heading: text(120, "Heading").optional(),
     body: field(z.array(paragraph(1200, "Paragraph")).max(12), { kind: "paragraph", label: "Paragraphs" }).optional(),
     quote: paragraph(400, "Quote").optional(),
+    image: ImageSchema.optional(),
     cta: Cta.optional(),
     /** The section's cards, in page order. */
     cards: uniqueIds(CardSchema, 24).optional(),
@@ -277,7 +300,7 @@ export const PageSchema = z
     title: canopy(text(70, "Page title")),
     description: canopy(paragraph(200, "Search description")),
     hero: z
-      .object({ headline: text(120, "Headline").optional(), subheadline: text(300, "Subheadline").optional(), cta: Cta.optional() })
+      .object({ headline: text(120, "Headline").optional(), subheadline: text(300, "Subheadline").optional(), image: ImageSchema.optional(), cta: Cta.optional() })
       .strict()
       .optional(),
     sections: z.array(SectionSchema).max(20),
@@ -350,13 +373,6 @@ export const ReviewSchema = z
     source: text(60, "Source").optional(),
   })
   .strict();
-
-/** Path under the site's src/assets, e.g. images/gallery/gallery-1.jpg. */
-export const AssetPath = z
-  .string()
-  .max(200)
-  .regex(/^[a-z0-9][a-z0-9_\-/]*\.(?:jpe?g|png|webp|avif)$/i, "An image path under src/assets, like images/gallery/photo.jpg")
-  .refine((v) => !v.split("/").includes(".."), "Must stay under src/assets");
 
 export const GalleryItemSchema = z
   .object({
