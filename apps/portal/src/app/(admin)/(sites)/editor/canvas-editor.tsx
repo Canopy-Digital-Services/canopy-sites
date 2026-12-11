@@ -517,6 +517,16 @@ export function CanvasEditor({
     return true;
   }, [announcementOf, close, dates, post, save]);
 
+  /**
+   * The text the open field holds, as its page reports it. The ref takes it now, not at the next render: Enter, Done or
+   * a click on another field can come before that render, and would save the text from keystrokes ago.
+   */
+  const typed = useCallback((address: string, value: string, rect?: Rect) => {
+    const next = (s: Selected | null) => (s && s.address === address ? { ...s, value, rect: rect ?? s.rect } : s);
+    selectedRef.current = next(selectedRef.current);
+    setSelected(next);
+  }, []);
+
   const doneRef = useRef(done);
   doneRef.current = done;
 
@@ -668,12 +678,14 @@ export function CanvasEditor({
           scrollYRef.current = Number(m.y) || 0;
           break;
         case "input":
-          setSelected((s) => (s && s.address === m.address ? { ...s, value: String(m.value ?? ""), rect: m.rect as Rect } : s));
+          typed(String(m.address), String(m.value ?? ""), m.rect as Rect);
           break;
         case "rect":
           setSelected((s) => (s ? { ...s, rect: m.rect as Rect } : s));
           break;
         case "commit":
+          // Enter in the field, or the answer to Done's ask: it carries what the field holds (no text when the page has no field open).
+          if (typeof m.value === "string") typed(String(m.address), m.value);
           if (selectedRef.current?.mode === "edit" && !doneRef.current()) refuse();
           break;
         case "cancel":
@@ -690,7 +702,7 @@ export function CanvasEditor({
     }
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [close, navigate, post, refreshInPlace, refuse, select]);
+  }, [close, navigate, post, refreshInPlace, refuse, select, typed]);
 
   useEffect(() => {
     const refresh = () => refreshInPlace();
@@ -849,7 +861,9 @@ export function CanvasEditor({
             selected={selected}
             dates={dates}
             onDates={setDates}
-            onDone={() => done()}
+            // A field open on the page is asked for its text, and answers with a commit: a click here can arrive before the
+            // page's last keystroke does.
+            onDone={() => (selected.mode === "edit" ? post({ type: "commit" }) : done())}
             onPick={pick}
             onCancel={() => close(true)}
             onAsk={() => {

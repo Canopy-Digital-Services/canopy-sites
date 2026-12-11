@@ -19,7 +19,8 @@
  * `data-canopy-field`, reports a click on one, selects the field the Editor
  * names, and edits its text in place when the Editor asks, copying each
  * keystroke to the field's other appearances on the page and marking any
- * text past the limit the Editor sends. A click inside the field being edited
+ * text past the limit the Editor sends. Enter, or Done in the Editor, commits
+ * the field with the text it holds. A click inside the field being edited
  * is the caret's alone, never the site's: a link round the field is neither
  * followed nor dragged while the field is open. A
  * click on another field while one is being edited is reported too: the
@@ -203,13 +204,19 @@ export function canvasBridge(mode: "edit" | "view"): string {
     CSS.highlights.set("canopy-over", new Highlight(range));
   }
 
+  // Enter in the field, or Done in the Editor, which asks. The commit carries the text the field holds: the Editor's
+  // copy comes from the input messages below and can be keystrokes behind when Done is clicked.
+  function commit() {
+    post(editing ? { type: "commit", address: editing.address, value: editing.el.textContent } : { type: "commit" });
+  }
+
   // In-place editing: plain text, one line. Typing past a limit is allowed, so
   // text can be written first and trimmed after; the overflow shows marked.
   document.addEventListener("beforeinput", function (e) {
     if (!editing || e.target !== editing.el) return;
     if (e.inputType === "insertParagraph" || e.inputType === "insertLineBreak") {
       e.preventDefault();
-      post({ type: "commit" });
+      commit();
     }
   }, true);
   document.addEventListener("input", function (e) {
@@ -260,6 +267,8 @@ export function canvasBridge(mode: "edit" | "view"): string {
     } else if (m.type === "select" && !VIEW && typeof m.address === "string") {
       var those = fieldsAt(m.address);
       select(those[m.index || 0] || those[0] || null);
+    } else if (m.type === "commit") {
+      commit();
     } else if (m.type === "finish") {
       finish(m.value);
     } else if (m.type === "image" && !VIEW && typeof m.address === "string") {
