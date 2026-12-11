@@ -67,6 +67,8 @@ export async function sendQuickEdit(input: {
   message: string;
   /** Set when quick edit opens from a field on the Editor's canvas. */
   scope?: QuickEditScope | null;
+  /** Photos the owner attached, by the ids the upload route gave (`/site-photos`). */
+  photoIds?: string[];
 }): Promise<Result<{ conversationId: string; reply: string; changeSetId: string | null; helpRequest: HelpRequestView | null }>> {
   try {
     const ctx = await context();
@@ -74,7 +76,8 @@ export async function sendQuickEdit(input: {
       ? { address: String(input.scope.address ?? ""), label: String(input.scope.label ?? ""), value: String(input.scope.value ?? "") }
       : null;
     const conversationId = input.conversationId ? String(input.conversationId) : null;
-    const result = await runQuickEdit(ctx, { conversationId, message: String(input.message ?? ""), scope });
+    const photoIds = Array.isArray(input.photoIds) ? input.photoIds.slice(0, 20).map(String) : [];
+    const result = await runQuickEdit(ctx, { conversationId, message: String(input.message ?? ""), scope, photoIds });
     if (result.changeSetId) revalidatePath("/quick-edit");
     return { success: true, ...result };
   } catch (err) {

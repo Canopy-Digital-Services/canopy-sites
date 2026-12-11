@@ -7,7 +7,7 @@ paths:
 
 # Quick Edit Guidance
 
-Where a rule for Quick Edit (and later MCP clients) belongs, and the numbers planned for what isn't built yet. The wording the model runs on is `BASE_RUNBOOK` in `apps/portal/src/lib/quick-edit/runbook.ts`; change it there, then run the Quick Edit Eval Runbook (Nextcloud, Canopy Sites). A field's description, label, and kind are its `.meta()` in `packages/site-contract/src/schemas.ts`. The site guide's front matter syntax is in `packages/site-contract/README.md`; what every guide must cover is the Site Build Checklist (Nextcloud).
+Where a rule for Quick Edit (and later MCP clients) belongs, the rules for photos, and the warnings planned and not built yet. The wording the model runs on is `BASE_RUNBOOK` in `apps/portal/src/lib/quick-edit/runbook.ts`; change it there, then run the Quick Edit Eval Runbook (Nextcloud, Canopy Sites). A field's description, label, and kind are its `.meta()` in `packages/site-contract/src/schemas.ts`. The site guide's front matter syntax is in `packages/site-contract/README.md`; what every guide must cover is the Site Build Checklist (Nextcloud).
 
 ## Where a rule lives
 
@@ -24,6 +24,17 @@ Across all six: **content only** (PRD D29). No rule lets an edit reach design, l
 
 Canopy's own copy mechanics (no em dashes, sentence case) are not checks: they govern copy Canopy writes, and owner text is verbatim (PRD D32).
 
+## Photos
+
+An owner attaches a photo in Quick Edit (PRD D41; what is left, the Gallery tab included, is ROADMAP E50). The preflight is `src/lib/site-media/preflight.ts`, and the only code that touches the staged photos is `src/lib/site-tools/media.ts`.
+
+- Accepted: JPEG, PNG, WebP, AVIF, up to 25 MB. Refused with a reason: HEIC (the image's `sharp` can't read it; the file picker's `accept` leaves it out so a phone hands over a JPEG), GIF, SVG, PDF, anything that won't decode.
+- Every upload: EXIF orientation applied, then EXIF stripped (phone photos carry GPS); long edge at most 2400 px; re-encoded to 1 MB or less, JPEG, or WebP when the image has transparency. The repo keeps that one master, and the site's template makes the sizes it serves.
+- A photo is staged in `site_media` when it is uploaded and named in a change as `"upload:<id>"`, the value of a photo field. `placeUploads` turns that into the file's path under `src/assets`, in the folder of the photo it replaces, with the start of its hash in the name, so a path never changes what it shows. The model never writes a path. The builder is sent the bytes with the preview and puts the file in the commit at publish, where it also removes a photo the content no longer names.
+- Size per slot, on the long edge (`SLOTS` in the preflight): refused under the floor, used under the recommended size only if the owner says so. Headshot 400 px; gallery photo, and any other photo field, 800 / 1200 px. A new kind of photo field gets its line there.
+- The low-resolution question is `LOW_RESOLUTION`, which the tool result has the model ask as written; it proposes the photo again with `allow_low_resolution` only on the owner's yes.
+- The model gets a 1024 px copy for alt text, placement, and moderation (PRD D33). It writes alt text of 125 characters or fewer (the contract caps it at 200) and says in its reply what it wrote; it is the one thing the model writes. A photo that fails moderation isn't used: the model drafts a request marked refused.
+
 ## Planned, not built
 
 **Warnings in the tool result.** Only "what the copy avoids" (the guide's `avoid`) is built. Planned:
@@ -33,11 +44,3 @@ Canopy's own copy mechanics (no em dashes, sentence case) are not checks: they g
 - **Duplicates**: a service name that already exists; an announcement already covering that date.
 - **Links**: an external link that doesn't answer with a success or a redirect.
 - **Housekeeping**: adding an announcement removes expired ones in the same change, before the cap of 5 applies.
-
-**Image preflight** (ROADMAP E50):
-
-- Accepted: JPEG, PNG, WebP, AVIF, HEIC/HEIF, up to 25 MB. Rejected with a reason: GIF, SVG, PDF, anything that won't decode.
-- Every upload: EXIF orientation applied, then EXIF stripped (phone photos carry GPS); long edge at most 2400 px; re-encoded to 1 MB or less, JPEG, or WebP when the image has transparency. Astro builds the responsive sizes; the repo keeps one master.
-- Size per slot, on the long edge: refused under the floor, accepted with a warning under the recommended size. Hero 1200 / 1800 px, gallery 800 / 1200 px, headshot 400 px.
-- The low-resolution warning the model relays: *"This picture is low resolution and will look blurry on the page. Do you have a better version, or do you want to see what it looks like on the preview anyway?"* It uses the photo only if the owner says to.
-- The model gets a downscaled copy for alt text, placement, and moderation (PRD D33). It suggests alt text of 125 characters or fewer (the contract caps it at 200), which the owner accepts or edits; it is the one thing the model writes. A photo that fails moderation isn't used, the reply says it can't go on the site, and the operator is notified.

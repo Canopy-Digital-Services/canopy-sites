@@ -27,7 +27,7 @@ describe("the system prompt", () => {
     expect(OUT_OF_LANE).toContain("request_help");
   });
 
-  it("has the owner text a photo to Michael, since a request card can't carry one (until ROADMAP E50)", () => {
+  it("has the owner text Michael a photo that is Canopy's to place, since a request card can't carry one", () => {
     expect(BASE_RUNBOOK).toContain("tell them to text the photo to Michael once they've sent the card");
   });
 

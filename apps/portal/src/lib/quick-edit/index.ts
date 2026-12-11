@@ -14,6 +14,8 @@ import { isRateLimited } from "@/lib/rate-limit";
 import { getContentView, holdSite, proposeChange, ToolError, type FieldChange, type ToolContext } from "@/lib/site-tools";
 import { BUILDER_FAILED } from "@/lib/site-tools/builder-failure";
 import { draftHelpRequest, type HelpRequestView } from "@/lib/site-tools/help-requests";
+import { photosForModel, uploadRef } from "@/lib/site-tools/media";
+import { PHOTOS_PER_MESSAGE } from "@/lib/site-media/upload";
 import { BASE_RUNBOOK } from "./runbook";
 
 export const QUICK_EDIT_MODEL = process.env.QUICK_EDIT_MODEL || "claude-opus-5-5";
@@ -63,7 +65,7 @@ function tools(names: CollectionName[]): Anthropic.Tool[] {
     {
       name: "propose_change",
       description:
-        "Propose a change to the site's content. It is checked against the site's rules and, if it passes, builds a preview the owner can publish. Returns an error to fix if it doesn't pass.",
+        'Propose a change to the site\'s content. It is checked against the site\'s rules and, if it passes, builds a preview the owner can publish. Returns an error to fix if it doesn\'t pass. A photo the owner attached goes on the site by giving a photo field the value "upload:<id>", with the id from the note that came with the photo.',
       input_schema: {
         type: "object",
         properties: {
@@ -82,6 +84,10 @@ function tools(names: CollectionName[]): Anthropic.Tool[] {
               required: ["collection", "op", "path"],
             },
           },
+          allow_low_resolution: {
+            type: "boolean",
+            description: "True only after this tool said a photo is low resolution and the owner, asked, said to use it anyway.",
+          },
         },
         required: ["summary", "ops"],
         additionalProperties: false,
@@ -90,7 +96,7 @@ function tools(names: CollectionName[]): Anthropic.Tool[] {
     {
       name: "request_help",
       description:
-        "Draft a request to Michael at Canopy for something you can't do: anything a tool refused as Canopy's, design or layout, a new page or kind of content, new photos, or whenever the owner asks for Michael. The owner sees it as a card with Send to Michael and Not now, and sends it themselves or doesn't; nothing reaches Michael until they do. The card carries text only: when the request needs a photo the owner has, tell them to text it to Michael after they send the card. Draft one per request.",
+        "Draft a request to Michael at Canopy for something you can't do: anything a tool refused as Canopy's, design or layout, a new page or kind of content, a photo for a place the site has no photo field for, or whenever the owner asks for Michael. The owner sees it as a card with Send to Michael and Not now, and sends it themselves or doesn't; nothing reaches Michael until they do. The card carries text only: when the request needs a photo the owner has, tell them to text it to Michael after they send the card. Draft one per request.",
       input_schema: {
         type: "object",
         properties: {
@@ -111,6 +117,41 @@ function tools(names: CollectionName[]): Anthropic.Tool[] {
       },
     },
   ];
+}
+
+/** What the model hears when a photo is under its slot's recommended size (PRD D33): the owner decides, in their own words. */
+export const LOW_RESOLUTION_NEXT =
+  "Ask the owner exactly that, and nothing else. Only if they then say to use it anyway, call propose_change again with the same ops and allow_low_resolution set to true.";
+
+/** The note that goes to the model with a photo: what it is, and how a change names it. */
+export function photoNote(photo: { id: string; name: string; width: number; height: number }): string {
+  return `[The owner attached the photo above: "${photo.name}", ${photo.width} by ${photo.height} pixels. To put it on the site, give propose_change the value "${uploadRef(photo.id)}" where a photo's path goes.]`;
+}
+
+/**
+ * A photo in a stored conversation: its id in place of its bytes, which stay
+ * in `site_media` until the photo is published. `hydrate` puts the model's
+ * copy back for the next turn, or says the photo is no longer kept.
+ */
+type StoredPhoto = { type: "image"; source: { type: "site_media"; id: string } };
+const isStoredPhoto = (block: unknown): block is StoredPhoto =>
+  (block as StoredPhoto)?.type === "image" && (block as StoredPhoto).source?.type === "site_media" && typeof (block as StoredPhoto).source.id === "string";
+
+const imageBlock = (view: Buffer): Anthropic.ImageBlockParam => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: view.toString("base64") } });
+
+async function hydrate(siteId: string, history: Anthropic.MessageParam[]): Promise<Anthropic.MessageParam[]> {
+  const ids = history.flatMap((m) => (Array.isArray(m.content) ? (m.content as unknown[]).filter(isStoredPhoto).map((b) => b.source.id) : []));
+  if (ids.length === 0) return history;
+  const kept = await photosForModel(siteId, [...new Set(ids)]);
+  return history.map((m) => {
+    if (!Array.isArray(m.content)) return m;
+    const content = (m.content as unknown[]).map((block) => {
+      if (!isStoredPhoto(block)) return block;
+      const photo = kept.find((p) => p.id === block.source.id);
+      return photo ? imageBlock(photo.view) : { type: "text", text: "[A photo the owner attached was here. It is no longer kept: it was published, or never used.]" };
+    });
+    return { ...m, content } as Anthropic.MessageParam;
+  });
 }
 
 /** What the model hears after a refusal that's Canopy's call (PRD D34): offer Michael, don't look for another way. */
@@ -158,10 +199,12 @@ export interface QuickEditScope {
 
 export async function runQuickEdit(
   ctx: ToolContext & { userId: string },
-  input: { conversationId?: string | null; message: string; scope?: QuickEditScope | null },
+  input: { conversationId?: string | null; message: string; scope?: QuickEditScope | null; photoIds?: string[] },
 ): Promise<QuickEditReply> {
   const message = input.message.trim();
-  if (!message) throw new QuickEditError("Type what you'd like to change.");
+  const photoIds = [...new Set((input.photoIds ?? []).map(String))];
+  if (photoIds.length > PHOTOS_PER_MESSAGE) throw new QuickEditError(`Send ${PHOTOS_PER_MESSAGE} photos at a time, at most.`);
+  if (!message && photoIds.length === 0) throw new QuickEditError("Type what you'd like to change.");
   if (message.length > 2000) throw new QuickEditError("That's a long message. Try something shorter.");
   // Someone else editing the site is refused here (PRD D64), before the message counts or costs anything.
   await holdSite(ctx);
@@ -179,14 +222,24 @@ export async function runQuickEdit(
   const existing = input.conversationId
     ? await prisma.conversation.findFirst({ where: { id: String(input.conversationId), siteId: site.id } })
     : null;
-  const history = (existing?.messages as unknown as Anthropic.MessageParam[] | undefined) ?? [];
+  const stored = (existing?.messages as unknown as Anthropic.MessageParam[] | undefined) ?? [];
+  const history = await hydrate(site.id, stored);
+  const photos = await photosForModel(site.id, photoIds);
+  if (photos.length !== photoIds.length) throw new QuickEditError("That photo isn't here any more. Attach it again.");
   // A conversation opened from a field starts with which field it was; it goes in the
   // conversation, not the system prompt, so the cached prefix stays shared (PRD D37).
   const scope = input.scope && history.length === 0 ? input.scope : null;
+  const said = message || "(The owner sent the photo with no message.)";
   const opening = scope
-    ? `[The owner clicked "${scope.label.slice(0, 80)}" on their site in the Editor (field ${scope.address.slice(0, 300)}), which currently reads: "${scope.value.slice(0, 1200)}". Their request is about that field unless they say otherwise.]\n\n${message}`
-    : message;
-  const messages: Anthropic.MessageParam[] = [...history, { role: "user", content: opening }];
+    ? `[The owner clicked "${scope.label.slice(0, 80)}" on their site in the Editor (field ${scope.address.slice(0, 300)}), which currently reads: "${scope.value.slice(0, 1200)}". Their request is about that field unless they say otherwise.]\n\n${said}`
+    : said;
+  // A photo goes ahead of the words about it, each with the note that names it. The stored
+  // conversation holds the photo's id, never its bytes.
+  const withPhotos = (block: (p: (typeof photos)[number]) => unknown) =>
+    [...photos.flatMap((p) => [block(p), { type: "text", text: photoNote(p) }]), { type: "text", text: opening }] as Anthropic.ContentBlockParam[];
+  const turn: Anthropic.MessageParam = { role: "user", content: photos.length ? withPhotos((p) => imageBlock(p.view)) : opening };
+  const storedTurn: Anthropic.MessageParam = photos.length ? { role: "user", content: withPhotos((p) => ({ type: "image", source: { type: "site_media", id: p.id } })) } : turn;
+  const messages: Anthropic.MessageParam[] = [...history, turn];
 
   const names = view.collections;
   const today = new Date().toLocaleDateString("en-CA", { timeZone: view.site.timeZone });
@@ -259,7 +312,8 @@ export async function runQuickEdit(
 
   const cost = estimateCostUsd(QUICK_EDIT_MODEL, usage);
   const data = {
-    messages: messages as unknown as Prisma.InputJsonValue,
+    // As stored before, then this turn with its photos by id, then what the model and the tools said.
+    messages: [...stored, storedTurn, ...messages.slice(history.length + 1)] as unknown as Prisma.InputJsonValue,
     inputTokens: { increment: usage.input },
     outputTokens: { increment: usage.output },
     cacheReadTokens: { increment: usage.cacheRead },
@@ -346,6 +400,7 @@ async function runTool(
         summary: String(input.summary ?? ""),
         ops: input.ops,
         conversationId: conversationId ?? undefined,
+        allowLowResolution: input.allow_low_resolution === true,
       });
       onProposed(proposed.changeSetId);
       return result(proposalResult(proposed));
@@ -372,7 +427,10 @@ async function runTool(
     }
     return result(`Unknown tool ${use.name}`, true);
   } catch (err) {
-    if (err instanceof ToolError) return result(err.outOfLane ? `${err.message} ${OUT_OF_LANE}` : err.message, true);
+    if (err instanceof ToolError) {
+      const next = err.outOfLane ? ` ${OUT_OF_LANE}` : err.lowResolution ? ` ${LOW_RESOLUTION_NEXT}` : "";
+      return result(err.message + next, true);
+    }
     throw err;
   }
 }
