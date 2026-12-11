@@ -338,3 +338,32 @@ Prose.
     ]);
   });
 });
+
+
+describe("image places", () => {
+  const image = { src: "images/shop.jpg", alt: "The shop from the street" };
+  const page = (hero: object, cards: object[] = []) => ({
+    pages: [{ id: "home", path: "/", title: "Home", description: "A shop.", hero, sections: [{ id: "intro", heading: "Hello", cards }] }],
+  });
+  const reasons = (before: object, after: object) => laneViolations(before as never, after as never).map((v) => `${v.address}: ${v.reason}`);
+
+  it("lets an owner replace the image a place has, with its alt text and caption", () => {
+    const after = page({ headline: "Hi", image: { src: "images/shop-2.jpg", alt: "The new sign", caption: "Since 2019" } });
+    expect(reasons(page({ headline: "Hi", image }), after)).toEqual([]);
+  });
+
+  it("keeps an owner from giving a place an image, or taking its image away", () => {
+    expect(reasons(page({ headline: "Hi" }), page({ headline: "Hi", image }))).toEqual(["pages/home/hero/image: place"]);
+    expect(reasons(page({ headline: "Hi", image }), page({ headline: "Hi" }))).toEqual(["pages/home/hero/image: place"]);
+    const violation = laneViolations(page({ headline: "Hi" }) as never, page({ headline: "Hi", image }) as never)[0];
+    expect(violation.message).toContain("Only Canopy adds an image where the page has none");
+  });
+
+  it("lets a card an owner adds or removes bring or take its own image", () => {
+    const one = page({}, [{ id: "a", title: "One" }]);
+    const two = page({}, [{ id: "a", title: "One" }, { id: "b", title: "Two", image }]);
+    expect(reasons(one, two)).toEqual([]);
+    expect(reasons(two, one)).toEqual([]);
+    expect(reasons(one, page({}, [{ id: "a", title: "One", image }]))).toEqual(["pages/home/sections/intro/cards/a/image: place"]);
+  });
+});

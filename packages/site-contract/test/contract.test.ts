@@ -7,6 +7,7 @@ import {
   activeAnnouncements,
   applyChanges,
   CONTRACT_VERSION,
+  fieldInfo,
   jsonSchemaFor,
   lockedFieldViolations,
   PatchError,
@@ -87,6 +88,34 @@ describe("validateSite", () => {
     });
     const result = await validateSite(dir);
     expect(formatIssues(result.issues)).toContain("No image at src/assets/images/gallery/missing.jpg");
+  });
+
+  it("takes an image on a hero, a section, and a card, and reports one whose file is missing", async () => {
+    const dir = await copyFixture();
+    const image = (name: string) => ({ src: `images/gallery/${name}`, alt: "The shop from the street" });
+    let there = "";
+    await edit(dir, "gallery.json", (d) => {
+      there = d[0].src.split("/").pop();
+    });
+    await edit(dir, "pages.json", (d) => {
+      d[0].hero = { ...d[0].hero, image: { ...image(there), caption: "Open since 2019" } };
+      d[0].sections[0].image = image(there);
+      d[0].sections[0].cards = [{ id: "first", title: "A card", image: image(there) }];
+    });
+    expect((await validateSite(dir)).ok).toBe(true);
+    await edit(dir, "pages.json", (d) => {
+      d[0].sections[0].image = image("missing.jpg");
+    });
+    const result = await validateSite(dir);
+    expect(formatIssues(result.issues)).toContain("No image at src/assets/images/gallery/missing.jpg");
+    expect(result.issues[0]).toMatchObject({ collection: "pages", path: "/0/sections/0/image/src" });
+  });
+
+  it("knows each image for one, by address", () => {
+    for (const address of ["pages/home/hero/image/src", "pages/home/sections/intro/image/src", "pages/home/sections/intro/cards/first/image/src", "gallery/a/src", "team/sam/photo"]) {
+      expect(fieldInfo(address)?.kind).toBe("image");
+    }
+    expect(fieldInfo("pages/home/hero/image/alt")?.kind).toBe("text");
   });
 
   it("reports malformed JSON instead of throwing", async () => {
