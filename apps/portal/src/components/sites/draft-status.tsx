@@ -3,13 +3,15 @@
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ExternalLink, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { discardPendingChange, getDraftState } from "@/actions/site-editor";
 import { discardQuestion, theirChanges } from "@/lib/site-hold-policy";
+import { previewBuilding, previewFailed } from "@/lib/draft-build";
+import { PreviewButton } from "./preview-button";
 
 type Pending = { id: string; summary: string; status: string; buildStatus: string | null; error: string | null; by: string | null };
 
@@ -34,13 +36,11 @@ export function announceDraft(kind: "changed" | "published") {
   }
 }
 
-const building = (p: Pending) => p.status === "DRAFT" && (p.buildStatus === "QUEUED" || p.buildStatus === "RUNNING");
-
 /**
  * Unpublished changes, Preview, and Discard, in the Sites chrome whichever tab
  * made the changes (PRD D38). Preview opens the preview page in a new tab,
- * the only place to publish (D47). While someone else is making edits (D64)
- * the draft is theirs to discard, so Discard is left out; the tool layer
+ * the only place to publish (D47), once the preview has built. While someone
+ * else is making edits (D64) the draft is theirs to discard, so Discard is left out; the tool layer
  * refuses it either way. Renders nothing when the site has no draft.
  */
 export function DraftStatus() {
@@ -91,14 +91,15 @@ export function DraftStatus() {
 
   // While the preview builds, check every two seconds until it's ready.
   useEffect(() => {
-    if (!pending || !building(pending)) return;
+    if (!pending || !previewBuilding(pending)) return;
     const timer = setTimeout(load, 2000);
     return () => clearTimeout(timer);
   }, [pending, load]);
 
   if (!pending) return null;
 
-  const failed = pending.status === "DRAFT" && pending.buildStatus === "FAILED";
+  const failed = previewFailed(pending);
+  const building = previewBuilding(pending);
   const ready = pending.status === "PREVIEWED";
   // A draft someone else last changed is named as theirs (PRD D64): it may hold work they haven't finished.
   const label = ready ? (pending.by ? theirChanges(pending.by) : "Unpublished changes") : failed ? "Preview failed" : "Preparing preview";
@@ -124,7 +125,7 @@ export function DraftStatus() {
       <Tooltip>
         <TooltipTrigger asChild>
           <span className="hidden items-center gap-2 text-sm text-muted-foreground sm:flex">
-            {building(pending) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <span className={`h-2 w-2 rounded-full ${dot}`} />}
+            {building ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <span className={`h-2 w-2 rounded-full ${dot}`} />}
             {label}
           </span>
         </TooltipTrigger>
@@ -142,14 +143,7 @@ export function DraftStatus() {
           }
         />
       )}
-      {siteId ? (
-        <Button size="sm" asChild>
-          <a href={`/preview/${siteId}`} target="_blank" rel="opener">
-            Preview
-            <ExternalLink className="h-4 w-4" />
-          </a>
-        </Button>
-      ) : null}
+      {siteId ? <PreviewButton href={`/preview/${siteId}`} building={building} size="sm" /> : null}
     </div>
   );
 }
