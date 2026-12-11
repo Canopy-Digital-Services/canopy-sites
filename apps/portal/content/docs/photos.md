@@ -11,7 +11,7 @@ There are two ways to change a picture on your site: click it in the **Editor**,
 1. On the **Editor**, go to the page and click the picture. Pictures you can change have a dotted outline.
 2. Click **Replace** and pick the new picture. It shows on the page right away.
 3. Click **Done** to keep it, or **Cancel** to put the old one back.
-4. Click **Preview** to look it over. Nothing is live until you click **Publish**.
+4. Click **Preview** to look it over. It waits, with a spinner, while the preview is being built, which takes a few seconds. Nothing is live until you click **Publish**.
 
 ## Sending a photo in Quick Edit
 
@@ -20,7 +20,7 @@ Attach the picture and say where it goes, the same way you'd ask for a change to
 1. On **Quick Edit**, click the photo button beside the message box and pick a picture. On a phone you can take one with the camera. You can also paste a picture into the message box.
 2. The picture shows above the message box while it uploads. Click the **x** on it to take it off.
 3. Say where it goes, and click **Send**.
-4. Click **Preview** to see the photo on your site. Nothing is live until you click **Publish**.
+4. Click **Preview** to see the photo on your site once the preview is built. Nothing is live until you click **Publish**.
 
 You can send up to four photos in one message. If you don't say where a photo goes, Quick Edit asks.
 
