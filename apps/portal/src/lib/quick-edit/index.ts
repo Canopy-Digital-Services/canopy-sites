@@ -96,7 +96,7 @@ function tools(names: CollectionName[]): Anthropic.Tool[] {
     {
       name: "request_help",
       description:
-        "Draft a request to Michael at Canopy for something you can't do: anything a tool refused as Canopy's, design or layout, a new page or kind of content, a photo for a place the site has no photo field for, or whenever the owner asks for Michael. The owner sees it as a card with Send to Michael and Not now, and sends it themselves or doesn't; nothing reaches Michael until they do. The card carries text only: when the request needs a photo the owner has, tell them to text it to Michael after they send the card. Draft one per request.",
+        "Draft a request to Michael at Canopy for something you can't do: anything a tool refused as Canopy's, design or layout, a new page or kind of content, a photo for a place the site has no photo field for, or whenever the owner asks for Michael. The owner sees it as a card with Send to Michael and Not now, and sends it themselves or doesn't; nothing reaches Michael until they do. The card carries text only: when the request needs a photo the owner has, tell them to send it to Michael after they send the card (by text or email, if they ask how). Draft one per request.",
       input_schema: {
         type: "object",
         properties: {

@@ -27,8 +27,8 @@ describe("the system prompt", () => {
     expect(OUT_OF_LANE).toContain("request_help");
   });
 
-  it("has the owner text Michael a photo that is Canopy's to place, since a request card can't carry one", () => {
-    expect(BASE_RUNBOOK).toContain("tell them to text the photo to Michael once they've sent the card");
+  it("has the owner send Michael a photo that is Canopy's to place, since a request card can't carry one", () => {
+    expect(BASE_RUNBOOK).toContain("tell them to send the photo to Michael once they've sent the card");
   });
 
   it("shows corrections back for approval and asks about what doesn't make sense (Michael, 2026-11-06)", () => {
