@@ -9,3 +9,4 @@ Each epic's Status line says what has been released and what is left. Each clien
 - [Epic 38: Link and claim](epic-38-link-and-claim.md)
 - [Epic 49: Alerting and records](epic-49-alerting-and-records.md)
 - [Epic 56: Services](epic-56-services.md)
+- [Epic 64: The photo tool](epic-64-photo-tool.md)

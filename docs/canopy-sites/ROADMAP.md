@@ -195,7 +195,7 @@ Built 2026-12-11, ahead of the MVP's end: the media pipeline, with Quick Edit an
 What remains:
 
 - Each site's own images in its content (Michael, 2026-12-11). A site's template imports most of its images or keeps them in a file of its own, where neither surface reaches them. Per site, in its own repo: install contract 0.8.0, move each image that is a picture in a frame (PRD D41) into `pages.json` under the page, section, or card it belongs to, render it from there, and mark it with the site's `field(...)` helper. Logos, favicons, social cards, and video posters stay the template's. A site can only do this after the portal and builder carrying 0.8.0 are in production, since an older builder refuses the new field. Which sites are done is on the Nextcloud page "Client Sites"
-- Shape and crop (Michael, 2026-12-11): a place has a shape, and an image picked for it is cropped to it by the owner, who moves and zooms the image inside a fixed frame, as a profile picture is set. Quick Edit follows an instruction that names its result (a quarter turn, keep the top of the image) and offers the same tool for anything judged by eye (a slight tilt). The tool is designed for a phone first. Open: where a place's shape is declared. Until then the site's CSS crops
+- Shape and crop: E64, below
 - The original of a cropped image is kept, after the MVP (Michael, 2026-12-11). A crop saves only its result, so a published image can be cropped tighter or turned but never widened again, and the owner picks the file again to start over. Keeping the original means storing it past the publish (today `site_media` is emptied then, since the repo holds the image) with the crop that was applied, so the crop tool opens on the whole image
 - A place with no image yet (a person without a photo) has nothing on the canvas to click: Quick Edit adds it
 - A tab for images, put off (Michael, 2026-12-11) until its model is simple enough to need no explaining. What is settled: a gallery is a list the owner adds to and takes from, and that needs a tab. Open: whether the tab also lists every single image on the site (a hero, a person's photo, later a product's), which the canvas already reaches, and what it is called ("Images" over "Gallery", since not every image is a photograph). A site needs a template that renders `gallery` before a gallery means anything on it
@@ -204,6 +204,10 @@ What remains:
 - A request card that carries a photo. Until then, a photo for a place with no photo field (a page's main picture, a logo) is a request card and the owner sends the photo to Michael themselves, by text or email: that sentence in `BASE_RUNBOOK` and the one in `request_help`'s description (`src/lib/quick-edit/`) go with this
 - The demo site: a draft's photo there doesn't show on the canvas (`/draft-assets` serves client sites only)
 - Instagram as a source, for Client 1: fetched at build and never committed, so after E36, when the token lives with the one production build. Open: Meta's review of the app
+
+### E64 · The photo tool
+
+An owner fixes how a photo sits in its spot, on a phone: a new headshot keeps the top of the photo, a tool moves, zooms, and turns a photo inside a frame the shape of its spot, and Quick Edit does a plain instruction itself and offers the tool for the rest. Michael asked for it to be built now (2026-12-11); whether it is in the MVP, and where a spot's shape is declared, are his to decide. Doc: [`docs/epics/epic-64-photo-tool.md`](../epics/epic-64-photo-tool.md).
 
 ### E51 · Events
 
