@@ -20,7 +20,7 @@ Phase 5  Client 1                     [its repo]           E40                  
 Phase 6  Site kit                     [site-kit, starter]  E41                        (before the next client site)
 Phase 7  New client builds            [webber, this repo]  E43 → E44, E45             (before the next site built from scratch)
 Phase 8  Launch readiness             [this repo, webber]  E49                        (the MVP's own work)
-Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E52   (Services now, then button and menu text; after the MVP: Gallery, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
+Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E52   (Services now, then button and menu text; after the MVP: the Gallery tab, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
 Phase 10 Keeping a site true          [this repo]          E58, E59, E60, E61         (order to decide)
 Phase 11 Passkeys                     [this repo]          E62                        (after the MVP)
 ```
@@ -53,7 +53,7 @@ Nothing has launched (PRD D51). The MVP is the owners of today's client sites (t
 
 Restore is E58 and holds up no claim: Client 1, the first, is a free customer and a portfolio piece.
 
-**After the MVP:** E36 first, because the nightly rebuild, a draft's photo on the canvas, and a feed fetched at build all need the builder to be the one production build; then E50, E51, E41, and E43 to E45. E56 is built now, ahead of E55's later steps, whose place is to decide. E52 waits for a client who needs it (PRD D55). E62 is after the MVP too, its place among these to decide.
+**After the MVP:** E36 first, because the nightly rebuild and a feed fetched at build both need the builder to be the one production build; then E50, E51, E41, and E43 to E45. E56 is built now, ahead of E55's later steps, whose place is to decide. E52 waits for a client who needs it (PRD D55). E62 is after the MVP too, its place among these to decide.
 
 **Fallback** (PRD D6): if the builder and nginx model is abandoned, Coolify keeps building each site from GitHub on push, the builder serves preview only, publish stays a commit to `main`, and only E36 is dropped. Record the choice in the PRD if taken.
 
@@ -187,11 +187,18 @@ After the MVP (PRD D52, D54, D55), except E55's first step.
 
 ### E50 · Media pipeline and the Gallery tab
 
-Goal: an owner adds, reorders, and removes photos in a tab, and Quick Edit does the same through the tab's own form (PRD D41, D54).
+Goal: an owner attaches a photo in Quick Edit and says where it goes, and adds, reorders, and removes photos in a tab (PRD D41, D54).
 
-- The media pipeline: `uploadMedia` with the preflight `.claude/rules/quick-edit.md` plans (formats, normalization, size per slot with its refuse and warn levels), staged until publish. The model gets a downscaled copy for alt text, placement, and moderation (PRD D33), and the owner accepts or edits the alt text
-- A draft's photo shows on the canvas from the builder: the canvas loads a client site's assets from its live address, where an unpublished photo doesn't exist
-- The Gallery tab, then Quick Edit and the canvas popover attaching through its form. Quick Edit answers an add with the tab's form filled in with what it heard, instead of asking for each part in turn. Until then a new photo is a request card, which can't carry one, so Quick Edit has the owner text it to Michael (2026-12-09): that sentence in `BASE_RUNBOOK` and the one in `request_help`'s description (`src/lib/quick-edit/`) go with this
+Built 2026-12-11, ahead of the MVP's end: the media pipeline, and Quick Edit on it. An owner attaches a photo to a Quick Edit message; it goes through the preflight (`.claude/rules/quick-edit.md`), is staged in the database until its change is published, and lands in a photo field the contract already has (a person's photo, a gallery photo). The model sees a downscaled copy and writes the alt text. A draft's photo shows on the preview page and the canvas from the draft's build (`/draft-assets`), so this did not wait for E36. Checked on a local copy of Client 3's site through the tool layer and the Quick Edit page; not yet run through the model (the local API key is refused), so the Quick Edit Eval Runbook's photo cases are still to run on dev.
+
+What remains:
+
+- The Gallery tab on the same pipeline: a grid of the site's `gallery`, add (the same upload), alt text, reorder, remove. A site needs a template that renders `gallery` before the tab means anything on it
+- The Editor's canvas: a photo field's popover attaches a photo
+- HEIC: the image's `sharp` reads no HEIC, so one is refused with a reason, and the file picker leaves it out so a phone hands over a JPEG. Not checked on a real phone
+- A photo the model refuses notifies the operator (PRD D33). Today it drafts a request marked Refused, which reaches Canopy only if the owner sends it
+- A request card that carries a photo. Until then, a photo for a place with no photo field (a page's main picture, a logo) is a request card and the owner texts the photo to Michael: that sentence in `BASE_RUNBOOK` and the one in `request_help`'s description (`src/lib/quick-edit/`) go with this
+- The demo site: a draft's photo there doesn't show on the canvas (`/draft-assets` serves client sites only)
 - Instagram as a source, for Client 1: fetched at build and never committed, so after E36, when the token lives with the one production build. Open: Meta's review of the app
 
 ### E51 · Events
