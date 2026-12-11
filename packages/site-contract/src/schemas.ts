@@ -250,6 +250,8 @@ export const AssetPath = z
 /**
  * An image in a place on a page: a hero's, a section's, a card's. The place
  * decides its size and shape; the content names the file and says what it shows.
+ * Only a picture in a frame belongs here (PRD D41): an image with text over
+ * it, or one the design is otherwise built on, stays in the site's template.
  */
 export const ImageSchema = z
   .object({
