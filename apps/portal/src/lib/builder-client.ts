@@ -29,11 +29,20 @@ export class BuilderError extends Error {
   issues?: ContentIssue[];
   /** The HTTP status the builder answered with; unset when it didn't answer. A 404 for a build is one it lost in a restart. */
   status?: number;
-  constructor(message: string, issues?: ContentIssue[], status?: number) {
+  /** On a 409: the photos of the change (by sha256) the builder doesn't hold yet. */
+  missing?: string[];
+  constructor(message: string, issues?: ContentIssue[], status?: number, missing?: string[]) {
     super(message);
     this.issues = issues;
     this.status = status;
+    this.missing = missing;
   }
+}
+
+/** A photo of a draft, for the builder: where it goes under the repo's src/assets, and the hash that names its bytes. */
+export interface BuilderMedia {
+  path: string;
+  sha256: string;
 }
 
 export function builderConfigured(): boolean {
@@ -73,8 +82,8 @@ async function call<T>(path: string, init: RequestInit & { timeoutMs?: number } 
   } catch (err) {
     throw new BuilderError(`The site builder didn't respond (${(err as Error).name}).`);
   }
-  const body = (await res.json().catch(() => ({}))) as T & { error?: string; issues?: ContentIssue[] };
-  if (!res.ok) throw new BuilderError(body.error ?? `The site builder returned ${res.status}.`, body.issues, res.status);
+  const body = (await res.json().catch(() => ({}))) as T & { error?: string; issues?: ContentIssue[]; missing?: string[] };
+  if (!res.ok) throw new BuilderError(body.error ?? `The site builder returned ${res.status}.`, body.issues, res.status, Array.isArray(body.missing) ? body.missing : undefined);
   return body;
 }
 
@@ -92,10 +101,20 @@ export function fetchContent(site: BuilderSite, opts: { refresh?: boolean } = {}
   });
 }
 
-export function requestPreview(site: BuilderSite, buildId: string, ops: ChangeOp[], baseCommit: string) {
+/** `media` are the draft's own photos; the builder answers 409 with the ones it has yet to be sent (`sendMedia`). */
+export function requestPreview(site: BuilderSite, buildId: string, ops: ChangeOp[], baseCommit: string, media: BuilderMedia[] = []) {
   return call<{ id: string; status: string }>(`/v1/sites/${site.slug}/previews`, {
     method: "POST",
-    body: JSON.stringify({ ...siteBody(site), buildId, ops, baseCommit }),
+    body: JSON.stringify({ ...siteBody(site), buildId, ops, baseCommit, media }),
+  });
+}
+
+/** Sends the builder one photo of a draft, named by the hash of its bytes. */
+export function sendMedia(slug: string, sha256: string, bytes: Buffer) {
+  return call<{ ok: true }>(`/v1/sites/${slug}/media/${sha256}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: new Uint8Array(bytes),
   });
 }
 
@@ -105,7 +124,7 @@ export function fetchBuild(slug: string, buildId: string) {
 
 export function requestPublish(
   site: BuilderSite,
-  args: { buildId: string; ops: ChangeOp[]; baseCommit: string; message: string; authorName: string; authorEmail: string },
+  args: { buildId: string; ops: ChangeOp[]; baseCommit: string; message: string; authorName: string; authorEmail: string; media?: BuilderMedia[] },
 ) {
   return call<{ commit: string | null; log: string }>(`/v1/sites/${site.slug}/publish`, {
     method: "POST",
