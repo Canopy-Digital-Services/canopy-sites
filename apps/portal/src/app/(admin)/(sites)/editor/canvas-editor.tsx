@@ -2,9 +2,9 @@
 
 // UI: see docs/UX_PATTERNS.md for layout and component conventions.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ImagePlus, Lightbulb, Loader2, Monitor, Send, Smartphone, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Crop as CropIcon, ImagePlus, Lightbulb, Loader2, Monitor, Send, Smartphone, X } from "lucide-react";
 import { toast } from "sonner";
-import { fieldInfo, fieldLimit, type FieldInfo } from "@canopy/site-contract";
+import { fieldInfo, fieldLimit, shapeFor, type FieldInfo, type SpotShape } from "@canopy/site-contract";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,12 +12,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { refreshPendingChange, saveCanvasEdits, sendQuickEdit } from "@/actions/site-editor";
+import { framePhoto, refreshPendingChange, saveCanvasEdits, sendQuickEdit } from "@/actions/site-editor";
 import { browserEditStorage, clearUnsavedEdits, keepUnsavedEdits, outdatedEdits, unsavedEdits } from "@/lib/unsaved-edits";
 import { HelpRequestCard, type DraftedRequest } from "@/components/sites/help-request-card";
 import { announceDraft, DRAFT_PUBLISHED } from "@/components/sites/draft-status";
 import { SiteFrame } from "@/components/sites/site-frame";
 import { uploadPhoto } from "@/components/sites/photo-attach";
+import { PhotoTool, type PhotoToolResult } from "@/components/sites/photo-tool";
+import type { Framing } from "@/lib/site-media/framing";
+import { slotFor } from "@/lib/site-media/slots";
 import { PHOTO_ACCEPT } from "@/lib/site-media/upload";
 import { SITE_MOVED, useSiteHold } from "@/components/sites/site-hold";
 import { sitePath, type LiveSite } from "@/lib/site-live";
@@ -44,8 +47,14 @@ interface Selected {
   info: FieldInfo | null;
   limit?: number;
   mode: "edit" | "ask" | "image";
-  /** The image the owner picked for this field, shown in its place; `id` once the portal has it (`/site-photos`). */
-  picked?: { src: string | null; id?: string };
+  /**
+   * The image the owner picked for this field, shown in its place; `id` once the portal has it (`/site-photos`), and
+   * the photo a save names. Framed in the photo tool, `id` is the framed photo and `whole` the photo as picked, which
+   * the tool always opens on (ROADMAP E64).
+   */
+  picked?: { src: string | null; id?: string; whole?: { id: string; width: number; height: number; url: string }; framing?: Framing };
+  /** The shape the site's guide declares for this photo's spot: the photo tool frames to it. None: no tool. */
+  shape?: SpotShape;
   /** The picked image is under its place's recommended size: it is saved on the owner's yes. */
   low?: boolean;
 }
@@ -100,12 +109,15 @@ export function CanvasEditor({
   live,
   pages,
   limits,
+  shapes,
   announcements,
 }: {
   siteId: string;
   live: LiveSite;
   pages: CanvasPage[];
   limits: Record<string, number>;
+  /** The photo spots' shapes the site's guide declares (ROADMAP E64). */
+  shapes: Record<string, SpotShape>;
   announcements: AnnouncementDates[];
 }) {
   const { refused, begin, marker, wrote } = useSiteHold();
@@ -238,6 +250,7 @@ export function CanvasEditor({
       if (restore) post({ type: "finish" });
       const s = selectedRef.current;
       if (restore && s?.picked) post({ type: "image", address: s.address, src: null });
+      if (s?.picked?.whole) URL.revokeObjectURL(s.picked.whole.url);
       post({ type: "deselect" });
       // The ref follows the state only at the next render: cleared now, so the refresh below doesn't find the field still open and wait again.
       selectedRef.current = null;
@@ -542,6 +555,8 @@ export function CanvasEditor({
         selectedRef.current = next;
         setSelected(next);
       };
+      const before = s.picked?.whole;
+      if (before) URL.revokeObjectURL(before.url);
       set({ src: null });
       const sending = uploadPhoto(file);
       const src = await previewOf(file);
@@ -552,13 +567,50 @@ export function CanvasEditor({
       const sent = await sending;
       if (!still()) return;
       if ("id" in sent) {
-        set({ src, id: sent.id });
+        set({ src, id: sent.id, whole: { id: sent.id, width: sent.width, height: sent.height, url: URL.createObjectURL(file) } });
         return;
       }
       post({ type: "image", address: s.address, src: null });
       set(undefined);
       toast.error(sent.refusal.error ?? "That image didn't upload. Try again.");
       refused(sent.refusal);
+    },
+    [post, refused],
+  );
+
+  // The photo tool (ROADMAP E64), over the canvas, for the picked photo of a spot with a declared shape.
+  const [adjusting, setAdjusting] = useState(false);
+  const framings = useRef(0);
+  /** The owner framed the picked photo: it shows framed at once, and the portal cuts it from the whole photo. */
+  const frame = useCallback(
+    async (result: PhotoToolResult) => {
+      setAdjusting(false);
+      const s = selectedRef.current;
+      const was = s?.picked;
+      const whole = was?.whole;
+      if (!s || s.mode !== "image" || !was || !whole) return;
+      const seq = ++framings.current;
+      // Only the newest framing of the same photo in the same open field may land.
+      const still = () => seq === framings.current && selectedRef.current?.address === s.address && selectedRef.current.picked?.whole?.id === whole.id;
+      const update = (picked: Partial<NonNullable<Selected["picked"]>>) => {
+        if (!still()) return;
+        const cur = selectedRef.current as Selected;
+        const next: Selected = { ...cur, picked: { ...(cur.picked as NonNullable<Selected["picked"]>), ...picked }, low: false };
+        selectedRef.current = next;
+        setSelected(next);
+      };
+      update({ id: undefined, framing: result.framing, src: result.preview ?? was.src });
+      if (result.preview) post({ type: "image", address: s.address, src: result.preview });
+      const r = await framePhoto({ id: whole.id, crop: result.crop });
+      if (!still()) return;
+      if ("error" in r) {
+        update({ id: was.id, framing: was.framing, src: was.src });
+        post({ type: "image", address: s.address, src: was.src });
+        toast.error(r.error);
+        refused(r);
+        return;
+      }
+      update({ id: r.photo.id });
     },
     [post, refused],
   );
@@ -623,7 +675,9 @@ export function CanvasEditor({
       const info = fieldInfo(address);
       const inPlace = Boolean(info && IN_PLACE.has(info.kind));
       const limit = fieldLimit(address, limits);
-      const next: Selected = { address, index, original: value, value, rect, info, limit, mode: inPlace ? "edit" : info?.kind === "image" ? "image" : "ask" };
+      const mode = inPlace ? "edit" : info?.kind === "image" ? "image" : "ask";
+      const shape = mode === "image" ? shapeFor(shapes, address) : undefined;
+      const next: Selected = { address, index, original: value, value, rect, info, limit, mode, ...(shape ? { shape } : {}) };
       // Set now, not at the next render: a newer build about to swap in must see this field open ("restored" below).
       selectedRef.current = next;
       setSelected(next);
@@ -632,7 +686,7 @@ export function CanvasEditor({
       post({ type: "select", address, index });
       if (inPlace) post({ type: "edit", address, limit });
     },
-    [announcementOf, begin, limits, post],
+    [announcementOf, begin, limits, post, shapes],
   );
 
   useEffect(() => {
@@ -865,12 +919,25 @@ export function CanvasEditor({
             // page's last keystroke does.
             onDone={() => (selected.mode === "edit" ? post({ type: "commit" }) : done())}
             onPick={pick}
+            onAdjust={() => setAdjusting(true)}
             onCancel={() => close(true)}
             onAsk={() => {
               post({ type: "finish" });
               setSelected({ ...selected, value: selected.original, mode: "ask" });
             }}
             onChanged={reloadWhenBuilt}
+          />
+        ) : null}
+        {selected?.shape && selected.picked?.whole ? (
+          <PhotoTool
+            open={adjusting}
+            src={selected.picked.whole.url}
+            shape={selected.shape}
+            size={selected.picked.whole}
+            floor={slotFor(selected.address).floor}
+            initial={selected.picked.framing}
+            onCancel={() => setAdjusting(false)}
+            onDone={frame}
           />
         ) : null}
       </div>
@@ -886,6 +953,7 @@ function FieldPanel({
   onDates,
   onDone,
   onPick,
+  onAdjust,
   onCancel,
   onAsk,
   onChanged,
@@ -897,6 +965,7 @@ function FieldPanel({
   onDates: (d: { startsOn: string; endsOn: string }) => void;
   onDone: () => void;
   onPick: (file: File) => void;
+  onAdjust: () => void;
   onCancel: () => void;
   onAsk: () => void;
   onChanged: (changeSetId: string) => void;
@@ -973,8 +1042,22 @@ function FieldPanel({
             }}
           />
           {selected.low ? <p className="text-xs text-amber-700">This image is low resolution and will look blurry here.</p> : null}
+          {selected.picked && selected.shape ? (
+            <div className="-ml-2 flex gap-1">
+              <Button variant="ghost" size="sm" disabled={!selected.picked.whole} onClick={() => fileInput.current?.click()}>
+                <ImagePlus className="h-4 w-4" />
+                Choose another
+              </Button>
+              <Button variant="ghost" size="sm" disabled={!selected.picked.whole} onClick={onAdjust}>
+                <CropIcon className="h-4 w-4" />
+                Adjust
+              </Button>
+            </div>
+          ) : null}
           <div className="flex items-center justify-between gap-2">
-            {selected.picked ? (
+            {selected.picked && selected.shape ? (
+              <span />
+            ) : selected.picked ? (
               <Button variant="ghost" size="sm" className="-ml-2" disabled={!selected.picked.id} onClick={() => fileInput.current?.click()}>
                 <ImagePlus className="h-4 w-4" />
                 Choose another
