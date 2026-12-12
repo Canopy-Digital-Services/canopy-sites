@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
+import type { Crop } from "./framing";
 import { MAX_PHOTO_BYTES } from "./upload";
 
 /**
@@ -78,7 +79,7 @@ export async function preflight(input: Buffer): Promise<Master> {
  * Encodes upright pixels as a master: JPEG, or WebP when they show transparency, at the best quality that fits
  * MASTER_BYTES. Decoded once, to raw pixels, so each quality tried only encodes.
  */
-async function encodeMaster(image: sharp.Sharp, hasAlpha: boolean): Promise<Master> {
+async function encodeMaster(image: Sharp, hasAlpha: boolean): Promise<Master> {
   const upright = await image.raw().toBuffer({ resolveWithObject: true });
   const pixels = () => sharp(upright.data, { raw: { width: upright.info.width, height: upright.info.height, channels: upright.info.channels } });
   const transparent = hasAlpha && !(await pixels().stats()).isOpaque;
@@ -99,34 +100,7 @@ async function encodeMaster(image: sharp.Sharp, hasAlpha: boolean): Promise<Mast
   };
 }
 
-/**
- * The part of a photo to keep (ROADMAP E64): quarter turns clockwise, then a rectangle of the turned photo as
- * fractions of its width and height. The photo tool and Quick Edit send these numbers, never pixels.
- */
-export interface Crop {
-  turns: 0 | 1 | 2 | 3;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-/** A crop's numbers as the server takes them: anything else is refused, never clamped into something nobody asked for. */
-export function parseCrop(input: unknown): Crop | null {
-  if (input === null || typeof input !== "object") return null;
-  const c = input as Record<string, unknown>;
-  const turns = c.turns;
-  if (turns !== 0 && turns !== 1 && turns !== 2 && turns !== 3) return null;
-  const n = [c.x, c.y, c.width, c.height];
-  if (!n.every((v) => typeof v === "number" && Number.isFinite(v))) return null;
-  const [x, y, width, height] = n as number[];
-  // A little slack for a browser's floating point at the photo's far edge.
-  const EPS = 1e-6;
-  if (x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > 1 + EPS || y + height > 1 + EPS) return null;
-  return { turns, x, y, width, height };
-}
-
-/** Cuts a crop from a master: a new master, so the size check and everything after it treat it like any photo. */
+/** Cuts a crop (`framing.ts`) from a master: a new master, so the size check and everything after it treat it like any photo. */
 export async function cropMaster(master: Buffer, crop: Crop): Promise<Master> {
   const meta = await sharp(master).metadata();
   if (!meta.width || !meta.height) throw new MediaError(UNREADABLE);
@@ -149,38 +123,5 @@ export async function modelView(master: Buffer): Promise<Buffer> {
     .toBuffer();
 }
 
-// ---------------------------------------------------------------------------
-// Size per slot
-
-/** The long edge, in pixels: refused under `floor`, used under `recommended` only when the owner says so. */
-export interface Slot {
-  name: string;
-  floor: number;
-  recommended?: number;
-}
-
-const SLOTS: Array<{ pattern: RegExp; slot: Slot }> = [
-  { pattern: /^team\/[^/]+\/photo$/, slot: { name: "headshot", floor: 400 } },
-  { pattern: /^pages\/[^/]+\/hero\/image\/src$/, slot: { name: "picture at the top of a page", floor: 1200, recommended: 1800 } },
-  { pattern: /^gallery\/[^/]+\/src$/, slot: { name: "gallery photo", floor: 800, recommended: 1200 } },
-];
-
-/** The slot a photo field is, by its address; a photo field with none listed gets the gallery's sizes. */
-export function slotFor(address: string): Slot {
-  return SLOTS.find((s) => s.pattern.test(address))?.slot ?? { name: "photo", floor: 800, recommended: 1200 };
-}
-
-export type SizeVerdict = { ok: true } | { ok: false; low: boolean; message: string };
-
-/** The low-resolution question the model relays (`.claude/rules/quick-edit.md`). */
-export const LOW_RESOLUTION =
-  "This picture is low resolution and will look blurry on the page. Do you have a better version, or do you want to see what it looks like on the preview anyway?";
-
-export function sizeVerdict(slot: Slot, width: number, height: number, allowLow: boolean): SizeVerdict {
-  const edge = Math.max(width, height);
-  if (edge < slot.floor) {
-    return { ok: false, low: false, message: `That picture is too small for a ${slot.name}: it is ${edge} pixels on its long side, and the page needs at least ${slot.floor}.` };
-  }
-  if (slot.recommended && edge < slot.recommended && !allowLow) return { ok: false, low: true, message: LOW_RESOLUTION };
-  return { ok: true };
-}
+// Size per slot: in slots.ts, which a browser can load too (the photo tool keeps its zoom above the floor).
+export { LOW_RESOLUTION, sizeVerdict, slotFor, type SizeVerdict, type Slot } from "./slots";

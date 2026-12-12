@@ -10,7 +10,8 @@ import {
   type RawContent,
 } from "@canopy/site-contract";
 import { prisma } from "@/lib/db";
-import { cropMaster, MediaError, modelView, preflight, sizeVerdict, slotFor, type Crop, type Master } from "@/lib/site-media/preflight";
+import type { Crop } from "@/lib/site-media/framing";
+import { cropMaster, MediaError, modelView, preflight, sizeVerdict, slotFor, type Master } from "@/lib/site-media/preflight";
 
 /**
  * A site's staged photos (PRD D5, D41; ROADMAP E50): the only code that

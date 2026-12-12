@@ -53,7 +53,8 @@ import { Prisma, type Build, type ChangeSetSource, type Site } from "@prisma/cli
 import { prisma } from "@/lib/db";
 import { isRateLimited } from "@/lib/rate-limit";
 import { BuilderError, builderConfigured, fetchBuild, fetchContent, requestPreview, requestPublish, sendMedia, type BuilderSite } from "@/lib/builder-client";
-import { MediaError, parseCrop } from "@/lib/site-media/preflight";
+import { parseCrop } from "@/lib/site-media/framing";
+import { MediaError } from "@/lib/site-media/preflight";
 import { sessionCanUseAccount } from "@/lib/data-access/memberships";
 import { personName } from "@/lib/person";
 import { builderFailure } from "./builder-failure";

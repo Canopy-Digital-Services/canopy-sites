@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
-import { cropMaster, LOW_RESOLUTION, MediaError, modelView, parseCrop, preflight, sizeVerdict, slotFor } from "./preflight";
+import { cropMaster, LOW_RESOLUTION, MediaError, modelView, preflight, sizeVerdict, slotFor } from "./preflight";
 
 /** A picture with enough detail that its size on disk follows its quality. */
 async function noise(width: number, height: number, channels: 3 | 4 = 3) {
@@ -154,15 +154,5 @@ describe("cropping (E64)", () => {
     expect(await colorOf(top.bytes)).toBe("red");
     const half = await cropMaster(await halves(), { turns: 2, x: 0, y: 0, width: 0.5, height: 1 });
     expect(await colorOf(half.bytes)).toBe("blue");
-  });
-
-  it("takes only numbers that describe a part of the photo", () => {
-    expect(parseCrop({ turns: 1, x: 0.1, y: 0, width: 0.5, height: 1 })).toEqual({ turns: 1, x: 0.1, y: 0, width: 0.5, height: 1 });
-    expect(parseCrop({ turns: 4, x: 0, y: 0, width: 1, height: 1 })).toBeNull();
-    expect(parseCrop({ turns: 0, x: 0.6, y: 0, width: 0.5, height: 1 })).toBeNull();
-    expect(parseCrop({ turns: 0, x: -0.1, y: 0, width: 0.5, height: 1 })).toBeNull();
-    expect(parseCrop({ turns: 0, x: 0, y: 0, width: 0, height: 1 })).toBeNull();
-    expect(parseCrop({ turns: 0, x: "0", y: 0, width: 1, height: 1 })).toBeNull();
-    expect(parseCrop(null)).toBeNull();
   });
 });
