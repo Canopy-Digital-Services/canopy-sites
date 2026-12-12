@@ -26,7 +26,7 @@ Three jobs, in build order:
 - Quick Edit takes simple instructions about cropping and turning, and offers the tool for what words don't settle.
 - The tool is in the MVP.
 - The start is a best-effort automatic framing by a small model through the API, not a fixed rule. A rule such as "a headshot keeps the top" is too broad and would confuse owners when it guesses wrong, and hard-coded rules have consequences nobody intended.
-- A spot's shape is declared by the site, in its guide. Open with him: what a spot that has one shape on a desktop and another on a phone declares (section 6).
+- A spot's shape is declared by the site, in its guide, as part of the Invisible CMS: what a page's elements are is defined with the site, starting from the page (PRD D48 and section 4.4; the Nextcloud page "Invisible CMS", which gets the rule for shapes when this ships). Open with him: what a spot that has one shape on a desktop and another on a phone declares (section 6).
 - Quick Edit runs on the least costly model that passes its eval. Its default has been `claude-opus-5-5` since it was first built, which is too much for the job (section 6).
 - Keeping the original of a published photo is after the MVP. Until then a published photo can be cropped tighter or turned, never widened: the owner picks the file again to start over.
 - An owner must not be able to make their site ugly by themselves (his words, on heroes). The tool has no way to leave a gap in the frame or to zoom a photo until it is blurry.
