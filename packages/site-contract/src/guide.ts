@@ -23,6 +23,10 @@ import { collections, isCollectionName, type CollectionName, type RawContent } f
  *   - free trial
  *   - discount*
  *   - "% off"
+ * shapes:
+ *   team/*\/photo: round
+ *   gallery/*\/src: 4:3
+ *   pages/*\/hero/image/src: 21:8 phone 3:2
  * ---
  * ```
  *
@@ -34,18 +38,35 @@ import { collections, isCollectionName, type CollectionName, type RawContent } f
  *   phrases. A match in changed text is a warning: the copy is the owner's
  *   (D32), so they decide.
  * - `refuse`: phrases the site never carries. A match is a refusal.
+ * - `shapes`: the shape a photo spot shows its photo in, by the address of
+ *   its photo field (ROADMAP E64): `W:H`, or `round` (a circle, so 1:1). A
+ *   spot keeps one shape on every screen where the design allows; one that
+ *   can't adds the shape a phone shows, `W:H phone W:H`, which must fit inside
+ *   the first. The photo tool frames a photo to the shape, and a spot with
+ *   none declared gets no tool: the site's CSS crops it.
  *
  * A phrase matches whole words, ignoring case; a trailing `*` matches any
  * ending (`discount*` matches "discounts"). The front matter is a strict
  * subset of YAML: these keys, one level deep, nothing else, so a typo is an
  * error rather than a silently ignored rule.
  */
+/** A photo spot's shape (`shapes`): width over height, and where a phone shows another, the phone's. */
+export interface SpotShape {
+  /** Width over height of the frame, as the guide writes it. */
+  w: number;
+  h: number;
+  round: boolean;
+  /** The shape a phone shows, inside the frame and centered in it; only where the design can't keep one shape. */
+  phone?: { w: number; h: number };
+}
+
 export interface SiteGuide {
   limits: Record<string, number>;
   counts: Record<string, number>;
   formats: Partial<Record<(typeof FORMAT_KEYS)[number], string>>;
   avoid: { checks: AvoidCheck[]; phrases: string[] };
   refuse: string[];
+  shapes: Record<string, SpotShape>;
   prose: string;
 }
 
@@ -53,7 +74,7 @@ export const FORMAT_KEYS = ["phone", "price", "time"] as const;
 export const AVOID_CHECKS = ["em-dash", "emoji", "all-caps", "exclamations"] as const;
 export type AvoidCheck = (typeof AVOID_CHECKS)[number];
 
-const MAP_KEYS = ["limits", "counts", "formats"] as const;
+const MAP_KEYS = ["limits", "counts", "formats", "shapes"] as const;
 const LIST_KEYS = ["avoid", "refuse"] as const;
 type Section = (typeof MAP_KEYS)[number] | (typeof LIST_KEYS)[number];
 
@@ -70,9 +91,35 @@ function checkPattern(key: string, where: string) {
   }
 }
 
+const RATIO = /^([1-9]\d{0,2}):([1-9]\d{0,2})$/;
+
+function parseShape(value: string, where: string): SpotShape {
+  const parts = value.trim().split(/\s+/);
+  const ratio = (text: string): { w: number; h: number } => {
+    const m = RATIO.exec(text);
+    if (!m) throw new SiteGuideError(`${where} must be W:H (such as 3:2), round, or W:H phone W:H`);
+    return { w: Number(m[1]), h: Number(m[2]) };
+  };
+  if (parts.length === 1 && parts[0] === "round") return { w: 1, h: 1, round: true };
+  if (parts.length === 1) return { ...ratio(parts[0]), round: false };
+  if (parts.length === 3 && parts[1] === "phone") {
+    const main = ratio(parts[0]);
+    const phone = ratio(parts[2]);
+    if (phone.w / phone.h >= main.w / main.h) throw new SiteGuideError(`${where}: the phone's shape must be narrower than the first`);
+    return { ...main, round: false, phone };
+  }
+  throw new SiteGuideError(`${where} must be W:H (such as 3:2), round, or W:H phone W:H`);
+}
+
+/** The shape a site guide declares for a photo field, by its address: the first pattern that matches. None when it declares none. */
+export function shapeFor(shapes: Record<string, SpotShape>, address: string): SpotShape | undefined {
+  for (const [pattern, shape] of Object.entries(shapes)) if (addressMatches(pattern, address)) return shape;
+  return undefined;
+}
+
 /** Parses a site guide. A missing guide has no rules. */
 export function parseSiteGuide(markdown: string | null | undefined): SiteGuide {
-  const guide: SiteGuide = { limits: {}, counts: {}, formats: {}, avoid: { checks: [], phrases: [] }, refuse: [], prose: "" };
+  const guide: SiteGuide = { limits: {}, counts: {}, formats: {}, avoid: { checks: [], phrases: [] }, refuse: [], shapes: {}, prose: "" };
   if (!markdown) return guide;
   const text = markdown.replace(/\r\n/g, "\n");
   const open = /^---\n/.exec(text);
@@ -116,6 +163,10 @@ export function parseSiteGuide(markdown: string | null | undefined): SiteGuide {
       const max = section === "limits" ? /^[1-9]\d{0,4}$/ : /^[1-9]\d{0,2}$/;
       if (!max.test(value)) throw new SiteGuideError(`${where}: the ${section === "limits" ? "limit" : "count"} for "${key}" must be a whole number`);
       guide[section][key] = Number(value);
+    } else if (section === "shapes") {
+      checkPattern(key, where);
+      if (fieldInfo(key.replace(/\*/g, "x"))?.kind !== "image") throw new SiteGuideError(`${where}: "${key}" is not a photo field`);
+      guide.shapes[key] = parseShape(value, `${where}: the shape for "${key}"`);
     } else {
       if (!(FORMAT_KEYS as readonly string[]).includes(key)) throw new SiteGuideError(`${where}: unknown format "${key}" (${FORMAT_KEYS.join(", ")})`);
       guide.formats[key as (typeof FORMAT_KEYS)[number]] = value;

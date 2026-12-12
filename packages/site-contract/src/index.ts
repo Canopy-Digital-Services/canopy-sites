@@ -37,16 +37,18 @@ export {
   parseSiteGuide,
   phrasePattern,
   refusalIssues,
+  shapeFor,
   SiteGuideError,
   type AvoidCheck,
   type AvoidWarning,
   type SiteGuide,
+  type SpotShape,
 } from "./guide.js";
 export { migrateContent } from "./migrate.js";
 export { FIXED_EVERYWHERE, LaneRuleError, laneViolations, type LaneReason, type LaneRules, type LaneViolation } from "./lane.js";
 
 /** Keep in step with package.json; a test checks it. */
-export const CONTRACT_VERSION = "0.8.0";
+export const CONTRACT_VERSION = "0.9.0";
 
 export interface SiteContent {
   site?: Site;
