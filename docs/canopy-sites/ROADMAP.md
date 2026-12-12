@@ -36,6 +36,7 @@ Nothing has launched (PRD D51). The MVP is the owners of today's client sites (t
 3. **The Editor and Quick Edit for a first owner**:
    - Text that art is drawn against is Canopy's (PRD D56). On each site: lock the field's address on the `Site` row, take its mark out of the template, and keep the guide's list of them so Quick Edit offers the request to Michael. canopyds.com's hero headline is the known one, and its `Marked.astro` on marked text goes; Client 1's and the test site's guides list theirs.
    - Quick Edit on a phone (Michael, 2026-12-11: a phone is where most owners will use Quick Edit). An owner on a phone signs in, asks for a change with or without a photo, previews it, and publishes, checked on a real iPhone and a real Android phone. At 390 px wide the Quick Edit and preview pages fit with no sideways scroll (a headless browser on the local stack, 2026-12-11). Unchecked: the on-screen keyboard over the message box, a photo from the camera or the library, a whole conversation, the preview and publish, and the tap targets (the photo button is 28 px, Send, Preview, and Discard 32 px). The rest of the portal on a phone is E60.
+   - The photo tool (E64; in the MVP by Michael's decision, 2026-12-11): an owner frames a photo in its spot themselves.
 4. **Epics 33, 37, and 38 closed**: their unticked acceptance boxes, mostly Michael's own checks.
 5. **Client 1's claim** (Epic 40, 4.7): the first client owner.
 6. **Client 2's claim** (Epic 46).
@@ -48,6 +49,7 @@ Nothing has launched (PRD D51). The MVP is the owners of today's client sites (t
 - The Editor on phones. If it isn't offered below a width, Quick Edit is the whole product on a phone. The Editor at a phone's width is unchecked.
 - Quick Edit's conversation surviving a reload or a tab switch. `quick-edit-workspace.tsx` keeps it in component state, so a reload empties the chat, and an unsent request card stays `DRAFT` with nothing listing it. It weighs more if phones get Quick Edit only.
 - Dated notices on client sites (E63, banners): whether it is in the MVP. Only the demo has `announcements`, so "we're closed Friday" is a request to Michael, and nothing rebuilds a client site at midnight before E36; a nightly redeploy of the site's app would cover it until then.
+- Quick Edit's model. The default has been `claude-opus-5-5` since Quick Edit was first built; Michael wants the least costly model that passes the eval (2026-12-11), tried as E64's section 6 says.
 - Quick Edit spend the operator can see. Cost is recorded per conversation and shown nowhere; the only bound is 60 messages an hour per account. An owner turn cost 1 to 7 cents (2026-11-09).
 - Quick Edit changing a look-alike when the owner names text that lives in a template (on one client site, a menu's descriptions), since it reads the content files, never the rendered page. Parked by Michael (2026-11-13): the fix needs nuance, and mustn't refuse an ordinary request that mentions the menu.
 - Pages other than the Editor failing quietly when the server can't be reached: the Sites chrome's status poll, Publish on the preview page, Quick Edit's send, and Discard. One wrapper that says to reload the page, or leave it.
@@ -207,7 +209,7 @@ What remains:
 
 ### E64 · The photo tool
 
-An owner fixes how a photo sits in its spot, on a phone: a new headshot keeps the top of the photo, a tool moves, zooms, and turns a photo inside a frame the shape of its spot, and Quick Edit does a plain instruction itself and offers the tool for the rest. Michael asked for it to be built now (2026-12-11); whether it is in the MVP, and where a spot's shape is declared, are his to decide. Doc: [`docs/epics/epic-64-photo-tool.md`](../epics/epic-64-photo-tool.md).
+An owner fixes how a photo sits in its spot, on a phone: a tool moves, zooms, and turns a photo inside a frame the shape of its spot, and Quick Edit does a plain instruction itself and offers the tool for the rest. a new photo is framed round its subject by a small model, as a best effort, and a spot's shape is declared in the site's guide. In the MVP (Michael, 2026-12-11). Doc: [`docs/epics/epic-64-photo-tool.md`](../epics/epic-64-photo-tool.md).
 
 ### E51 · Events
 
