@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
-import { LOW_RESOLUTION, MediaError, modelView, preflight, sizeVerdict, slotFor } from "./preflight";
+import { cropMaster, LOW_RESOLUTION, MediaError, modelView, parseCrop, preflight, sizeVerdict, slotFor } from "./preflight";
 
 /** A picture with enough detail that its size on disk follows its quality. */
 async function noise(width: number, height: number, channels: 3 | 4 = 3) {
@@ -125,5 +125,44 @@ describe("size per slot", () => {
 
   it("goes by the long edge", () => {
     expect(sizeVerdict(slotFor("team/ana-ruiz/photo"), 300, 640, false)).toEqual({ ok: true });
+  });
+});
+
+describe("cropping (E64)", () => {
+  /** 400 by 200: red on the left half, blue on the right. */
+  const halves = async () =>
+    sharp({ create: { width: 400, height: 200, channels: 3, background: "#f00" } })
+      .composite([{ input: await flat(200, 200, "#00f").png().toBuffer(), left: 200, top: 0 }])
+      .jpeg({ quality: 95 })
+      .toBuffer();
+  const colorOf = async (bytes: Buffer) => {
+    const { channels } = await sharp(bytes).stats();
+    return channels[0].mean > channels[2].mean ? "red" : "blue";
+  };
+
+  it("keeps the part asked for, as fractions of the photo", async () => {
+    const out = await cropMaster(await halves(), { turns: 0, x: 0.5, y: 0, width: 0.5, height: 1 });
+    expect([out.width, out.height]).toEqual([200, 200]);
+    expect(out.format).toBe("jpeg");
+    expect(await colorOf(out.bytes)).toBe("blue");
+  });
+
+  it("turns first, clockwise, and measures the part on the turned photo", async () => {
+    // A quarter turn clockwise puts the left half on top.
+    const top = await cropMaster(await halves(), { turns: 1, x: 0, y: 0, width: 1, height: 0.5 });
+    expect([top.width, top.height]).toEqual([200, 200]);
+    expect(await colorOf(top.bytes)).toBe("red");
+    const half = await cropMaster(await halves(), { turns: 2, x: 0, y: 0, width: 0.5, height: 1 });
+    expect(await colorOf(half.bytes)).toBe("blue");
+  });
+
+  it("takes only numbers that describe a part of the photo", () => {
+    expect(parseCrop({ turns: 1, x: 0.1, y: 0, width: 0.5, height: 1 })).toEqual({ turns: 1, x: 0.1, y: 0, width: 0.5, height: 1 });
+    expect(parseCrop({ turns: 4, x: 0, y: 0, width: 1, height: 1 })).toBeNull();
+    expect(parseCrop({ turns: 0, x: 0.6, y: 0, width: 0.5, height: 1 })).toBeNull();
+    expect(parseCrop({ turns: 0, x: -0.1, y: 0, width: 0.5, height: 1 })).toBeNull();
+    expect(parseCrop({ turns: 0, x: 0, y: 0, width: 0, height: 1 })).toBeNull();
+    expect(parseCrop({ turns: 0, x: "0", y: 0, width: 1, height: 1 })).toBeNull();
+    expect(parseCrop(null)).toBeNull();
   });
 });

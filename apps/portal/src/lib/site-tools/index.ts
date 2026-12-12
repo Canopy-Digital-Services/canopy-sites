@@ -53,14 +53,14 @@ import { Prisma, type Build, type ChangeSetSource, type Site } from "@prisma/cli
 import { prisma } from "@/lib/db";
 import { isRateLimited } from "@/lib/rate-limit";
 import { BuilderError, builderConfigured, fetchBuild, fetchContent, requestPreview, requestPublish, sendMedia, type BuilderSite } from "@/lib/builder-client";
-import { MediaError } from "@/lib/site-media/preflight";
+import { MediaError, parseCrop } from "@/lib/site-media/preflight";
 import { sessionCanUseAccount } from "@/lib/data-access/memberships";
 import { personName } from "@/lib/person";
 import { builderFailure } from "./builder-failure";
 import { changedFields, type FieldChange } from "./changes";
 import { draftNotice, editingNotice } from "@/lib/site-hold-policy";
 import { currentHold, extendHold, releaseHold, takeHold } from "./hold";
-import { draftMedia, forgetMedia, isUploadRef, LowResolution, mediaBytes, placeUploads, stagePhoto, type DraftPhoto, type StagedPhoto } from "./media";
+import { draftMedia, forgetMedia, isUploadRef, LowResolution, mediaBytes, placeUploads, cropStaged, stagePhoto, type DraftPhoto, type StagedPhoto } from "./media";
 
 
 export type { FieldChange } from "./changes";
@@ -105,6 +105,8 @@ export const PROPOSALS_PER_HOUR = 40;
 /** Canvas saves come a field at a time, so they get far more room than a model's proposals. */
 export const SAVES_PER_HOUR = 600;
 export const UPLOADS_PER_HOUR = 40;
+/** Framings from the photo tool: each Done in it is one. */
+export const CROPS_PER_HOUR = 120;
 const MAX_DRAFT_OPS = 200;
 const HOUR = 60 * 60 * 1000;
 
@@ -901,6 +903,27 @@ export async function uploadMedia(ctx: ToolContext, input: { bytes: Buffer; name
   }
   try {
     return await stagePhoto(site.id, ctx.userId, input);
+  } catch (err) {
+    if (err instanceof MediaError) throw new ToolError(err.message);
+    throw err;
+  }
+}
+
+/**
+ * Frames a staged photo (ROADMAP E64): cuts a new staged photo from it, by the photo tool's numbers (`Crop`), and
+ * answers with it to name in a change as "upload:<id>". A write like an upload: refused while someone else has
+ * the site or the draft. Nothing on the site changes until a change names the new photo.
+ */
+export async function cropMedia(ctx: ToolContext, input: { id: string; crop: unknown }): Promise<StagedPhoto> {
+  const site = await siteFor(ctx.accountId);
+  await requireEdit(site.id, ctx);
+  if (isRateLimited(`site-tools:crop:${ctx.accountId}`, CROPS_PER_HOUR, HOUR)) {
+    throw new ToolError("That's a lot of framing for one hour. Try again a little later.");
+  }
+  const crop = parseCrop(input.crop);
+  if (!crop) throw new ToolError("That framing isn't a part of the photo.");
+  try {
+    return await cropStaged(site.id, ctx.userId, String(input.id), crop);
   } catch (err) {
     if (err instanceof MediaError) throw new ToolError(err.message);
     throw err;

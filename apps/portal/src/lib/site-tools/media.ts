@@ -10,7 +10,7 @@ import {
   type RawContent,
 } from "@canopy/site-contract";
 import { prisma } from "@/lib/db";
-import { MediaError, modelView, preflight, sizeVerdict, slotFor } from "@/lib/site-media/preflight";
+import { cropMaster, MediaError, modelView, preflight, sizeVerdict, slotFor, type Crop, type Master } from "@/lib/site-media/preflight";
 
 /**
  * A site's staged photos (PRD D5, D41; ROADMAP E50): the only code that
@@ -53,7 +53,20 @@ const cleanName = (name: string) =>
 
 /** Runs a photo through preflight and keeps it for the site. The same photo sent twice is kept once. */
 export async function stagePhoto(siteId: string, userId: string | null, input: { bytes: Buffer; name: string }): Promise<StagedPhoto> {
-  const master = await preflight(input.bytes);
+  return keep(siteId, userId, await preflight(input.bytes), cleanName(input.name));
+}
+
+/**
+ * Cuts a new staged photo from one the site has (ROADMAP E64): the photo tool's framing, or Quick Edit's. The one
+ * it was cut from stays until it is swept like any other, so the tool can open on the whole photo again.
+ */
+export async function cropStaged(siteId: string, userId: string | null, sourceId: string, crop: Crop): Promise<StagedPhoto> {
+  const source = await prisma.siteMedia.findFirst({ where: { siteId, id: sourceId }, select: { bytes: true, name: true } });
+  if (!source) throw new MediaError("That photo isn't here any more. Pick it again.");
+  return keep(siteId, userId, await cropMaster(Buffer.from(source.bytes), crop), source.name);
+}
+
+async function keep(siteId: string, userId: string | null, master: Master, name: string): Promise<StagedPhoto> {
   await sweepStaged(siteId);
   const select = { id: true, name: true, width: true, height: true } as const;
   const have = await prisma.siteMedia.findFirst({ where: { siteId, sha256: master.sha256 }, select });
@@ -70,7 +83,7 @@ export async function stagePhoto(siteId: string, userId: string | null, input: {
       format: master.format,
       width: master.width,
       height: master.height,
-      name: cleanName(input.name),
+      name,
     },
     select,
   });

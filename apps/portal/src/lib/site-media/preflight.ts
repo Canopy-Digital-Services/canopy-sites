@@ -64,33 +64,80 @@ export async function preflight(input: Buffer): Promise<Master> {
 
   try {
     // rotate() with no angle applies the EXIF orientation; with no keepMetadata, the output carries none.
-    // Decoded and resized once, to raw pixels, so each quality tried below only encodes.
-    const upright = await sharp(input, { failOn: "error", limitInputPixels: 100_000_000, pages: 1 })
+    const upright = sharp(input, { failOn: "error", limitInputPixels: 100_000_000, pages: 1 })
       .rotate()
-      .resize({ width: MASTER_EDGE, height: MASTER_EDGE, fit: "inside", withoutEnlargement: true })
-      .raw()
-      .toBuffer({ resolveWithObject: true });
-    const pixels = () => sharp(upright.data, { raw: { width: upright.info.width, height: upright.info.height, channels: upright.info.channels } });
-    const transparent = hasAlpha && !(await pixels().stats()).isOpaque;
-    let out: { data: Buffer; info: { width: number; height: number } } | null = null;
-    for (const quality of [84, 76, 68, 60, 50]) {
-      out = await (transparent ? pixels().webp({ quality }) : pixels().flatten({ background: "#ffffff" }).jpeg({ quality, mozjpeg: true })).toBuffer({
-        resolveWithObject: true,
-      });
-      if (out.data.length <= MASTER_BYTES) break;
-    }
-    if (!out || out.data.length > MASTER_BYTES) throw new MediaError("That photo is too detailed to bring under the site's size. Send a smaller one.");
-    return {
-      bytes: out.data,
-      format: transparent ? "webp" : "jpeg",
-      width: out.info.width,
-      height: out.info.height,
-      sha256: createHash("sha256").update(out.data).digest("hex"),
-    };
+      .resize({ width: MASTER_EDGE, height: MASTER_EDGE, fit: "inside", withoutEnlargement: true });
+    return await encodeMaster(upright, hasAlpha);
   } catch (err) {
     if (err instanceof MediaError) throw err;
     throw new MediaError(UNREADABLE);
   }
+}
+
+/**
+ * Encodes upright pixels as a master: JPEG, or WebP when they show transparency, at the best quality that fits
+ * MASTER_BYTES. Decoded once, to raw pixels, so each quality tried only encodes.
+ */
+async function encodeMaster(image: sharp.Sharp, hasAlpha: boolean): Promise<Master> {
+  const upright = await image.raw().toBuffer({ resolveWithObject: true });
+  const pixels = () => sharp(upright.data, { raw: { width: upright.info.width, height: upright.info.height, channels: upright.info.channels } });
+  const transparent = hasAlpha && !(await pixels().stats()).isOpaque;
+  let out: { data: Buffer; info: { width: number; height: number } } | null = null;
+  for (const quality of [84, 76, 68, 60, 50]) {
+    out = await (transparent ? pixels().webp({ quality }) : pixels().flatten({ background: "#ffffff" }).jpeg({ quality, mozjpeg: true })).toBuffer({
+      resolveWithObject: true,
+    });
+    if (out.data.length <= MASTER_BYTES) break;
+  }
+  if (!out || out.data.length > MASTER_BYTES) throw new MediaError("That photo is too detailed to bring under the site's size. Send a smaller one.");
+  return {
+    bytes: out.data,
+    format: transparent ? "webp" : "jpeg",
+    width: out.info.width,
+    height: out.info.height,
+    sha256: createHash("sha256").update(out.data).digest("hex"),
+  };
+}
+
+/**
+ * The part of a photo to keep (ROADMAP E64): quarter turns clockwise, then a rectangle of the turned photo as
+ * fractions of its width and height. The photo tool and Quick Edit send these numbers, never pixels.
+ */
+export interface Crop {
+  turns: 0 | 1 | 2 | 3;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** A crop's numbers as the server takes them: anything else is refused, never clamped into something nobody asked for. */
+export function parseCrop(input: unknown): Crop | null {
+  if (input === null || typeof input !== "object") return null;
+  const c = input as Record<string, unknown>;
+  const turns = c.turns;
+  if (turns !== 0 && turns !== 1 && turns !== 2 && turns !== 3) return null;
+  const n = [c.x, c.y, c.width, c.height];
+  if (!n.every((v) => typeof v === "number" && Number.isFinite(v))) return null;
+  const [x, y, width, height] = n as number[];
+  // A little slack for a browser's floating point at the photo's far edge.
+  const EPS = 1e-6;
+  if (x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > 1 + EPS || y + height > 1 + EPS) return null;
+  return { turns, x, y, width, height };
+}
+
+/** Cuts a crop from a master: a new master, so the size check and everything after it treat it like any photo. */
+export async function cropMaster(master: Buffer, crop: Crop): Promise<Master> {
+  const meta = await sharp(master).metadata();
+  if (!meta.width || !meta.height) throw new MediaError(UNREADABLE);
+  const [w, h] = crop.turns % 2 ? [meta.height, meta.width] : [meta.width, meta.height];
+  const left = Math.min(w - 1, Math.max(0, Math.round(crop.x * w)));
+  const top = Math.min(h - 1, Math.max(0, Math.round(crop.y * h)));
+  const width = Math.max(1, Math.min(w - left, Math.round(crop.width * w)));
+  const height = Math.max(1, Math.min(h - top, Math.round(crop.height * h)));
+  // Turned in a pass of its own, so the rectangle is measured on the turned photo whatever order sharp would pick.
+  const turned = await sharp(master).rotate(crop.turns * 90).toBuffer();
+  return encodeMaster(sharp(turned).extract({ left, top, width, height }), Boolean(meta.hasAlpha));
 }
 
 /** A master as the model sees it: a small JPEG. */

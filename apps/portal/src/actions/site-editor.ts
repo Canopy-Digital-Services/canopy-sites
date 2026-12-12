@@ -17,6 +17,7 @@ import {
   publishChange,
   refreshChange,
   saveDraft,
+  cropMedia,
   ToolError,
   type FieldChange,
   type ToolContext,
@@ -222,6 +223,20 @@ export async function saveCanvasEdits(input: {
       warnings: result.warnings,
       marker: await getSiteMarker(ctx.accountId),
     };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+/**
+ * Frames a photo the owner picked (ROADMAP E64): the photo tool's numbers cut a new staged photo from it, which the
+ * canvas then saves like any picked photo. `id` is the photo as it was picked, so the tool always works from all of it.
+ */
+export async function framePhoto(input: { id: string; crop: unknown }): Promise<Result<{ photo: { id: string; width: number; height: number } }>> {
+  try {
+    const ctx = await context("EDITOR");
+    const photo = await cropMedia(ctx, { id: String(input?.id), crop: input?.crop });
+    return { success: true, photo: { id: photo.id, width: photo.width, height: photo.height } };
   } catch (err) {
     return failure(err);
   }
