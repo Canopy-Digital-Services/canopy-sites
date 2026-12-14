@@ -1,6 +1,6 @@
 # Canopy Sites: Roadmap and Epic Briefs
 
-**Status:** 2026-12-09. Companion to `docs/canopy-sites/PRD.md`, which owns *what and why*. This doc owns *order*, the brief for each epic not yet written up, and the known gaps that belong to no epic yet.
+**Status:** 2026-12-14. Companion to `docs/canopy-sites/PRD.md`, which owns *what and why*. This doc owns *order*, the brief for each epic not yet written up, and the known gaps that belong to no epic yet.
 
 **For the agent reading this:** each brief below is a starting point, not a full epic doc. When you pick one up, write the full epic in `docs/epics/epic-N-*.md` (Goal / Scope / Requirements / Acceptance), list it in `docs/epics/README.md`, and work from that; its brief here shrinks to a pointer. When the epic ships, its doc moves to the Nextcloud archive (`docs/epics/README.md` says where) and its brief goes. `CLAUDE.md` loads by itself, and so does each rule in `.claude/rules/` with the files it covers. One epic per Claude Code session is the intended grain.
 
@@ -19,7 +19,7 @@ Phase 4  Production on nginx          [webber]             E36                  
 Phase 5  Client 1                     [its repo]           E40                        (its claim is in the MVP)
 Phase 6  Site kit                     [site-kit, starter]  E41                        (before the next client site)
 Phase 7  New client builds            [webber, this repo]  E43 → E44, E45             (before the next site built from scratch)
-Phase 8  Launch readiness             [this repo, webber]  E49                        (the MVP's own work)
+Phase 8  Launch readiness             [this repo, webber]  E49, E65                   (alert mail in the MVP; the outside check and records after it)
 Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E52   (Services now, then button and menu text; after the MVP: the tab for images, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
 Phase 10 Keeping a site true          [this repo]          E58, E59, E60, E61         (order to decide)
 Phase 11 Passkeys                     [this repo]          E62                        (after the MVP)
@@ -31,7 +31,7 @@ Every site on Sites deploys through its own Coolify app until E36: publish is a 
 
 Nothing has launched (PRD D51). The MVP is the owners of today's client sites (the test site and Clients 1 to 3; the key is the Nextcloud page "Client Sites") claiming their portal, editing, previewing, and publishing safely. Its work, in order; an item leaves this list when it ships:
 
-1. **E49, alerting and records**: the outside check and the alerts first.
+1. **E49, alert mail**: a failed publish, build, or nightly rebuild mails the mailbox the reader watches.
 2. **Mail that can carry a launch**: before the first claim link goes to a client, Michael moves the mail account up a plan (his decision, 2026-12-09; the private page has the plans and their ceilings). The portal sends through the account that carries Canopy's own mailboxes and a client's, under one daily ceiling. Past it the provider refuses the mail, and the portal's mail stops almost silently: the operator sees "Copy the link instead" for a claim link, a request to Michael waits in the operator console with no email, and a submission notification fails in the container's output only. Not done as of 2026-12-09; this item goes when the plan has changed. A sender of the portal's own comes with Forms opening to the public (Not scheduled).
 3. **The Editor and Quick Edit for a first owner**:
    - Text that art is drawn against is Canopy's (PRD D56). On each site: lock the field's address on the `Site` row, take its mark out of the template, and keep the guide's list of them so Quick Edit offers the request to Michael. canopyds.com's hero headline is the known one, and its `Marked.astro` on marked text goes; Client 1's and the test site's guides list theirs.
@@ -90,7 +90,7 @@ After v1 (PRD D59), and not scheduled: a Streamable HTTP endpoint at `/mcp` with
 
 ### E36 · Production on nginx, publish by swap
 
-Preconditions: E33 stable on preview for at least a week of real use, and alerting in place (E49). Which site goes first is decided when E36 starts (canopyds.com is the lower-stakes candidate); each site on Sites then follows the same steps.
+Preconditions: E33 stable on preview for at least a week of real use, and the outside check in place (E65). Which site goes first is decided when E36 starts (canopyds.com is the lower-stakes candidate); each site on Sites then follows the same steps.
 
 Client sites keep both boxes throughout (PRD D57): Webber and Fox both serve every client site today, with Cloudflare routing between them, and no step here takes a site off either box before that box serves the builder's output for it. Nothing in this epic risks a site that is live.
 
@@ -178,9 +178,13 @@ Goal: a site's form is part of the site (PRD D68): written with its pages, in it
 
 The MVP's own work (PRD D51).
 
-### E49 · Alerting and records
+### E49 · Alert mail
 
-`docs/epics/epic-49-alerting-and-records.md`. Drafted 2026-12-09, nothing built; its section 7 is what waits on Michael.
+`docs/epics/epic-49-alert-mail.md`. Drafted, nothing built (2026-12-14).
+
+### E65 · The outside check and records
+
+`docs/epics/epic-65-outside-check-and-records.md`. After the MVP (Michael, 2026-12-14): a check from outside with a push to Michael's phone, the audit table, and request logs at the proxy. Drafted, nothing built; its section 7 is what waits on Michael.
 
 ---
 
