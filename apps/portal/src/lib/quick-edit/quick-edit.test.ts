@@ -38,8 +38,9 @@ describe("the system prompt", () => {
     expect(BASE_RUNBOOK).toContain("don't push back on tone, style, or wording choices");
   });
 
-  it("looks on the page before saying it can't find something, and offers Canopy what it can't edit (Michael, 2026-12-16)", () => {
-    expect(BASE_RUNBOOK).toContain("look for it with read_page before saying it isn't there");
+  it("answers from the site the owner sees, and offers Canopy what it can't edit (Michael, 2026-12-16)", () => {
+    expect(BASE_RUNBOOK).toContain("Answer from the site the owner sees, not just from what you can edit.");
+    expect(BASE_RUNBOOK).toContain("What you can edit limits what you change, never what you look at.");
     expect(BASE_RUNBOOK).toContain("offer to draft a request to Canopy to change it, or to make it something they can edit");
   });
 
