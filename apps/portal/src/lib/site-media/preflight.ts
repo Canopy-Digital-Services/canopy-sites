@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
+import type { Crop } from "./framing";
 import { MAX_PHOTO_BYTES } from "./upload";
 
 /**
@@ -64,33 +65,53 @@ export async function preflight(input: Buffer): Promise<Master> {
 
   try {
     // rotate() with no angle applies the EXIF orientation; with no keepMetadata, the output carries none.
-    // Decoded and resized once, to raw pixels, so each quality tried below only encodes.
-    const upright = await sharp(input, { failOn: "error", limitInputPixels: 100_000_000, pages: 1 })
+    const upright = sharp(input, { failOn: "error", limitInputPixels: 100_000_000, pages: 1 })
       .rotate()
-      .resize({ width: MASTER_EDGE, height: MASTER_EDGE, fit: "inside", withoutEnlargement: true })
-      .raw()
-      .toBuffer({ resolveWithObject: true });
-    const pixels = () => sharp(upright.data, { raw: { width: upright.info.width, height: upright.info.height, channels: upright.info.channels } });
-    const transparent = hasAlpha && !(await pixels().stats()).isOpaque;
-    let out: { data: Buffer; info: { width: number; height: number } } | null = null;
-    for (const quality of [84, 76, 68, 60, 50]) {
-      out = await (transparent ? pixels().webp({ quality }) : pixels().flatten({ background: "#ffffff" }).jpeg({ quality, mozjpeg: true })).toBuffer({
-        resolveWithObject: true,
-      });
-      if (out.data.length <= MASTER_BYTES) break;
-    }
-    if (!out || out.data.length > MASTER_BYTES) throw new MediaError("That photo is too detailed to bring under the site's size. Send a smaller one.");
-    return {
-      bytes: out.data,
-      format: transparent ? "webp" : "jpeg",
-      width: out.info.width,
-      height: out.info.height,
-      sha256: createHash("sha256").update(out.data).digest("hex"),
-    };
+      .resize({ width: MASTER_EDGE, height: MASTER_EDGE, fit: "inside", withoutEnlargement: true });
+    return await encodeMaster(upright, hasAlpha);
   } catch (err) {
     if (err instanceof MediaError) throw err;
     throw new MediaError(UNREADABLE);
   }
+}
+
+/**
+ * Encodes upright pixels as a master: JPEG, or WebP when they show transparency, at the best quality that fits
+ * MASTER_BYTES. Decoded once, to raw pixels, so each quality tried only encodes.
+ */
+async function encodeMaster(image: Sharp, hasAlpha: boolean): Promise<Master> {
+  const upright = await image.raw().toBuffer({ resolveWithObject: true });
+  const pixels = () => sharp(upright.data, { raw: { width: upright.info.width, height: upright.info.height, channels: upright.info.channels } });
+  const transparent = hasAlpha && !(await pixels().stats()).isOpaque;
+  let out: { data: Buffer; info: { width: number; height: number } } | null = null;
+  for (const quality of [84, 76, 68, 60, 50]) {
+    out = await (transparent ? pixels().webp({ quality }) : pixels().flatten({ background: "#ffffff" }).jpeg({ quality, mozjpeg: true })).toBuffer({
+      resolveWithObject: true,
+    });
+    if (out.data.length <= MASTER_BYTES) break;
+  }
+  if (!out || out.data.length > MASTER_BYTES) throw new MediaError("That photo is too detailed to bring under the site's size. Send a smaller one.");
+  return {
+    bytes: out.data,
+    format: transparent ? "webp" : "jpeg",
+    width: out.info.width,
+    height: out.info.height,
+    sha256: createHash("sha256").update(out.data).digest("hex"),
+  };
+}
+
+/** Cuts a crop (`framing.ts`) from a master: a new master, so the size check and everything after it treat it like any photo. */
+export async function cropMaster(master: Buffer, crop: Crop): Promise<Master> {
+  const meta = await sharp(master).metadata();
+  if (!meta.width || !meta.height) throw new MediaError(UNREADABLE);
+  const [w, h] = crop.turns % 2 ? [meta.height, meta.width] : [meta.width, meta.height];
+  const left = Math.min(w - 1, Math.max(0, Math.round(crop.x * w)));
+  const top = Math.min(h - 1, Math.max(0, Math.round(crop.y * h)));
+  const width = Math.max(1, Math.min(w - left, Math.round(crop.width * w)));
+  const height = Math.max(1, Math.min(h - top, Math.round(crop.height * h)));
+  // Turned in a pass of its own, so the rectangle is measured on the turned photo whatever order sharp would pick.
+  const turned = await sharp(master).rotate(crop.turns * 90).toBuffer();
+  return encodeMaster(sharp(turned).extract({ left, top, width, height }), Boolean(meta.hasAlpha));
 }
 
 /** A master as the model sees it: a small JPEG. */
@@ -102,38 +123,5 @@ export async function modelView(master: Buffer): Promise<Buffer> {
     .toBuffer();
 }
 
-// ---------------------------------------------------------------------------
-// Size per slot
-
-/** The long edge, in pixels: refused under `floor`, used under `recommended` only when the owner says so. */
-export interface Slot {
-  name: string;
-  floor: number;
-  recommended?: number;
-}
-
-const SLOTS: Array<{ pattern: RegExp; slot: Slot }> = [
-  { pattern: /^team\/[^/]+\/photo$/, slot: { name: "headshot", floor: 400 } },
-  { pattern: /^pages\/[^/]+\/hero\/image\/src$/, slot: { name: "picture at the top of a page", floor: 1200, recommended: 1800 } },
-  { pattern: /^gallery\/[^/]+\/src$/, slot: { name: "gallery photo", floor: 800, recommended: 1200 } },
-];
-
-/** The slot a photo field is, by its address; a photo field with none listed gets the gallery's sizes. */
-export function slotFor(address: string): Slot {
-  return SLOTS.find((s) => s.pattern.test(address))?.slot ?? { name: "photo", floor: 800, recommended: 1200 };
-}
-
-export type SizeVerdict = { ok: true } | { ok: false; low: boolean; message: string };
-
-/** The low-resolution question the model relays (`.claude/rules/quick-edit.md`). */
-export const LOW_RESOLUTION =
-  "This picture is low resolution and will look blurry on the page. Do you have a better version, or do you want to see what it looks like on the preview anyway?";
-
-export function sizeVerdict(slot: Slot, width: number, height: number, allowLow: boolean): SizeVerdict {
-  const edge = Math.max(width, height);
-  if (edge < slot.floor) {
-    return { ok: false, low: false, message: `That picture is too small for a ${slot.name}: it is ${edge} pixels on its long side, and the page needs at least ${slot.floor}.` };
-  }
-  if (slot.recommended && edge < slot.recommended && !allowLow) return { ok: false, low: true, message: LOW_RESOLUTION };
-  return { ok: true };
-}
+// Size per slot: in slots.ts, which a browser can load too (the photo tool keeps its zoom above the floor).
+export { LOW_RESOLUTION, sizeVerdict, slotFor, type SizeVerdict, type Slot } from "./slots";

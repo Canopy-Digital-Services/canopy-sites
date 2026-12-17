@@ -52,15 +52,18 @@ import { z } from "zod";
 import { Prisma, type Build, type ChangeSetSource, type Site } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { isRateLimited } from "@/lib/rate-limit";
-import { BuilderError, builderConfigured, fetchBuild, fetchContent, requestPreview, requestPublish, sendMedia, type BuilderSite } from "@/lib/builder-client";
+import { BuilderError, builderConfigured, fetchBuild, fetchContent, fetchSiteFile, requestPreview, requestPublish, sendMedia, type BuilderSite } from "@/lib/builder-client";
+import { liveSite, liveUrl, sitePath } from "@/lib/site-live";
+import { parseCrop } from "@/lib/site-media/framing";
 import { MediaError } from "@/lib/site-media/preflight";
 import { sessionCanUseAccount } from "@/lib/data-access/memberships";
 import { personName } from "@/lib/person";
 import { builderFailure } from "./builder-failure";
+import { pageText, type PageText } from "./page-text";
 import { changedFields, type FieldChange } from "./changes";
 import { draftNotice, editingNotice } from "@/lib/site-hold-policy";
 import { currentHold, extendHold, releaseHold, takeHold } from "./hold";
-import { draftMedia, forgetMedia, isUploadRef, LowResolution, mediaBytes, placeUploads, stagePhoto, type DraftPhoto, type StagedPhoto } from "./media";
+import { draftMedia, forgetMedia, isUploadRef, LowResolution, mediaBytes, placeUploads, cropStaged, stagePhoto, type DraftPhoto, type StagedPhoto } from "./media";
 
 
 export type { FieldChange } from "./changes";
@@ -105,6 +108,8 @@ export const PROPOSALS_PER_HOUR = 40;
 /** Canvas saves come a field at a time, so they get far more room than a model's proposals. */
 export const SAVES_PER_HOUR = 600;
 export const UPLOADS_PER_HOUR = 40;
+/** Framings from the photo tool: each Done in it is one. */
+export const CROPS_PER_HOUR = 120;
 const MAX_DRAFT_OPS = 200;
 const HOUR = 60 * 60 * 1000;
 
@@ -818,6 +823,57 @@ export async function getContentView(accountId: string) {
   return draftView(await siteFor(accountId));
 }
 
+/** A site path a model may ask for: segments of plain characters, no query, no `.` or `..`. */
+const PAGE_PATH = /^\/(?:[A-Za-z0-9_~-][A-Za-z0-9._~-]*\/?)*$/;
+
+/**
+ * A page of the site as it is published, for quick edit's `read_page`
+ * (page-text.ts): its text with each editable value's address, and the site
+ * pages it links to. Read from where the site is live, as the canvas reads
+ * a page with no draft: the demo's published build, a client site's
+ * production hostname. A read, open to everyone on the account.
+ */
+export async function readPage(accountId: string, path: string): Promise<PageText & { path: string }> {
+  const site = await siteFor(accountId);
+  const live = liveSite(site);
+  if (!live) throw new ToolError("This site isn't live yet, so it has no pages to read.");
+  const page = (String(path ?? "/").split(/[?#]/)[0] || "/").replace(/^(?!\/)/, "/");
+  if (!PAGE_PATH.test(page)) throw new ToolError(`"${page.slice(0, 100)}" isn't a page path. Use one like / or /about.`);
+
+  const address = liveUrl(live, page);
+  const base = new URL(live.origin ? address : `http://site.invalid${address}`);
+  let res: Response | null;
+  if (site.isDemo) {
+    res = builderConfigured() ? await fetchSiteFile(site.slug, "current", page.split("/").filter(Boolean)).catch(() => null) : null;
+  } else {
+    res = await fetch(address, { cache: "no-store", signal: AbortSignal.timeout(20_000) }).catch(() => null);
+    // A redirect off the site's own origin is not a page of the site.
+    if (res && new URL(res.url || address).origin !== base.origin) res = null;
+  }
+  if (res?.status === 404) throw new ToolError(`The site has no page at ${page}.`);
+  if (!res?.ok || !res.headers.get("content-type")?.startsWith("text/html")) {
+    throw new ToolError("That page couldn't be loaded just now. Try again in a moment.");
+  }
+
+  const here = sitePath(live, base.pathname);
+  const toSitePath = (href: string): string | null => {
+    let url: URL;
+    try {
+      url = new URL(href, base);
+    } catch {
+      return null;
+    }
+    if (url.origin !== base.origin) return null;
+    if (live.prefix && url.pathname !== live.prefix && !url.pathname.startsWith(`${live.prefix}/`)) return null;
+    // A file (a PDF, an image) isn't a page, nor is Cloudflare's address hiding.
+    if (/\.[a-z0-9]+$/i.test(url.pathname) && !url.pathname.endsWith(".html")) return null;
+    if (url.pathname.startsWith("/cdn-cgi/")) return null;
+    const linked = sitePath(live, url.pathname);
+    return linked === here ? null : linked;
+  };
+  return { path: here, ...pageText(await res.text(), toSitePath) };
+}
+
 /** The same view, for a site named by id (PRD D44). */
 export async function getDraftView(accountId: string, siteId: string) {
   return draftView(await ownedSite(accountId, siteId));
@@ -901,6 +957,27 @@ export async function uploadMedia(ctx: ToolContext, input: { bytes: Buffer; name
   }
   try {
     return await stagePhoto(site.id, ctx.userId, input);
+  } catch (err) {
+    if (err instanceof MediaError) throw new ToolError(err.message);
+    throw err;
+  }
+}
+
+/**
+ * Frames a staged photo (ROADMAP E64): cuts a new staged photo from it, by the photo tool's numbers (`Crop`), and
+ * answers with it to name in a change as "upload:<id>". A write like an upload: refused while someone else has
+ * the site or the draft. Nothing on the site changes until a change names the new photo.
+ */
+export async function cropMedia(ctx: ToolContext, input: { id: string; crop: unknown }): Promise<StagedPhoto> {
+  const site = await siteFor(ctx.accountId);
+  await requireEdit(site.id, ctx);
+  if (isRateLimited(`site-tools:crop:${ctx.accountId}`, CROPS_PER_HOUR, HOUR)) {
+    throw new ToolError("That's a lot of framing for one hour. Try again a little later.");
+  }
+  const crop = parseCrop(input.crop);
+  if (!crop) throw new ToolError("That framing isn't a part of the photo.");
+  try {
+    return await cropStaged(site.id, ctx.userId, String(input.id), crop);
   } catch (err) {
     if (err instanceof MediaError) throw new ToolError(err.message);
     throw err;

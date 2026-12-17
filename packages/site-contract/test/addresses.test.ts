@@ -2,6 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  shapeFor,
   AddressError,
   addressAt,
   applyChanges,
@@ -262,8 +263,27 @@ Never advertise discounts.
     expect(g.limits).toEqual({ "pages/*/hero/subheadline": 20, "services/*/services/*/name": 12 });
     expect(g.formats).toEqual({ phone: "(530) 555-1234", time: "5:00 pm" });
     expect(g.prose).toBe("# Fixture Salon\n\nNever advertise discounts.");
-    expect(parseSiteGuide(null)).toEqual({ limits: {}, counts: {}, formats: {}, avoid: { checks: [], phrases: [] }, refuse: [], prose: "" });
+    expect(parseSiteGuide(null)).toEqual({ limits: {}, counts: {}, formats: {}, avoid: { checks: [], phrases: [] }, refuse: [], shapes: {}, prose: "" });
     expect(parseSiteGuide("Just prose.").prose).toBe("Just prose.");
+  });
+
+  it("reads photo spots' shapes, and finds a field's by its address", () => {
+    const g = parseSiteGuide("---\nshapes:\n  team/*/photo: round\n  gallery/*/src: 4:3\n  pages/*/hero/image/src: 21:8 phone 3:2\n---\n");
+    expect(g.shapes).toEqual({
+      "team/*/photo": { w: 1, h: 1, round: true },
+      "gallery/*/src": { w: 4, h: 3, round: false },
+      "pages/*/hero/image/src": { w: 21, h: 8, round: false, phone: { w: 3, h: 2 } },
+    });
+    expect(shapeFor(g.shapes, "team/ana/photo")).toEqual({ w: 1, h: 1, round: true });
+    expect(shapeFor(g.shapes, "pages/home/hero/image/src")?.phone).toEqual({ w: 3, h: 2 });
+    expect(shapeFor(g.shapes, "pages/home/hero/headline")).toBeUndefined();
+  });
+
+  it("refuses a shape it can't use", () => {
+    expect(() => parseSiteGuide("---\nshapes:\n  team/*/photo: square\n---\n")).toThrow(/W:H/);
+    expect(() => parseSiteGuide("---\nshapes:\n  team/*/photo: 0:1\n---\n")).toThrow(/W:H/);
+    expect(() => parseSiteGuide("---\nshapes:\n  team/*/name: 1:1\n---\n")).toThrow(/not a photo field/);
+    expect(() => parseSiteGuide("---\nshapes:\n  pages/*/hero/image/src: 3:2 phone 21:8\n---\n")).toThrow(/narrower/);
   });
 
   it("refuses front matter it can't read rather than ignoring it", () => {

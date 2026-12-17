@@ -1,6 +1,6 @@
 # Canopy Sites: Roadmap and Epic Briefs
 
-**Status:** 2026-12-09. Companion to `docs/canopy-sites/PRD.md`, which owns *what and why*. This doc owns *order*, the brief for each epic not yet written up, and the known gaps that belong to no epic yet.
+**Status:** 2026-12-14. Companion to `docs/canopy-sites/PRD.md`, which owns *what and why*. This doc owns *order*, the brief for each epic not yet written up, and the known gaps that belong to no epic yet.
 
 **For the agent reading this:** each brief below is a starting point, not a full epic doc. When you pick one up, write the full epic in `docs/epics/epic-N-*.md` (Goal / Scope / Requirements / Acceptance), list it in `docs/epics/README.md`, and work from that; its brief here shrinks to a pointer. When the epic ships, its doc moves to the Nextcloud archive (`docs/epics/README.md` says where) and its brief goes. `CLAUDE.md` loads by itself, and so does each rule in `.claude/rules/` with the files it covers. One epic per Claude Code session is the intended grain.
 
@@ -19,7 +19,7 @@ Phase 4  Production on nginx          [webber]             E36                  
 Phase 5  Client 1                     [its repo]           E40                        (its claim is in the MVP)
 Phase 6  Site kit                     [site-kit, starter]  E41                        (before the next client site)
 Phase 7  New client builds            [webber, this repo]  E43 → E44, E45             (before the next site built from scratch)
-Phase 8  Launch readiness             [this repo, webber]  E49                        (the MVP's own work)
+Phase 8  Launch readiness             [this repo, webber]  E49, E65                   (alert mail in the MVP; the outside check and records after it)
 Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E52   (Services now, then button and menu text; after the MVP: the tab for images, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
 Phase 10 Keeping a site true          [this repo]          E58, E59, E60, E61         (order to decide)
 Phase 11 Passkeys                     [this repo]          E62                        (after the MVP)
@@ -31,10 +31,12 @@ Every site on Sites deploys through its own Coolify app until E36: publish is a 
 
 Nothing has launched (PRD D51). The MVP is the owners of today's client sites (the test site and Clients 1 to 3; the key is the Nextcloud page "Client Sites") claiming their portal, editing, previewing, and publishing safely. Its work, in order; an item leaves this list when it ships:
 
-1. **E49, alerting and records**: the outside check and the alerts first.
+1. **E49, alert mail**: a failed publish, build, or nightly rebuild mails the mailbox the reader watches.
 2. **Mail that can carry a launch**: before the first claim link goes to a client, Michael moves the mail account up a plan (his decision, 2026-12-09; the private page has the plans and their ceilings). The portal sends through the account that carries Canopy's own mailboxes and a client's, under one daily ceiling. Past it the provider refuses the mail, and the portal's mail stops almost silently: the operator sees "Copy the link instead" for a claim link, a request to Michael waits in the operator console with no email, and a submission notification fails in the container's output only. Not done as of 2026-12-09; this item goes when the plan has changed. A sender of the portal's own comes with Forms opening to the public (Not scheduled).
 3. **The Editor and Quick Edit for a first owner**:
    - Text that art is drawn against is Canopy's (PRD D56). On each site: lock the field's address on the `Site` row, take its mark out of the template, and keep the guide's list of them so Quick Edit offers the request to Michael. canopyds.com's hero headline is the known one, and its `Marked.astro` on marked text goes; Client 1's and the test site's guides list theirs.
+   - Quick Edit on a phone (Michael, 2026-12-11: a phone is where most owners will use Quick Edit). An owner on a phone signs in, asks for a change with or without a photo, previews it, and publishes, checked on a real iPhone and a real Android phone. At 390 px wide the Quick Edit and preview pages fit with no sideways scroll (a headless browser on the local stack, 2026-12-11). Unchecked: the on-screen keyboard over the message box, a photo from the camera or the library, a whole conversation, the preview and publish, and the tap targets (the photo button is 28 px, Send, Preview, and Discard 32 px). The rest of the portal on a phone is E60.
+   - The photo tool (E64; in the MVP by Michael's decision, 2026-12-11): an owner frames a photo in its spot themselves.
 4. **Epics 33, 37, and 38 closed**: their unticked acceptance boxes, mostly Michael's own checks.
 5. **Client 1's claim** (Epic 40, 4.7): the first client owner.
 6. **Client 2's claim** (Epic 46).
@@ -47,6 +49,7 @@ Nothing has launched (PRD D51). The MVP is the owners of today's client sites (t
 - The Editor on phones. If it isn't offered below a width, Quick Edit is the whole product on a phone. The Editor at a phone's width is unchecked.
 - Quick Edit's conversation surviving a reload or a tab switch. `quick-edit-workspace.tsx` keeps it in component state, so a reload empties the chat, and an unsent request card stays `DRAFT` with nothing listing it. It weighs more if phones get Quick Edit only.
 - Dated notices on client sites (E63, banners): whether it is in the MVP. Only the demo has `announcements`, so "we're closed Friday" is a request to Michael, and nothing rebuilds a client site at midnight before E36; a nightly redeploy of the site's app would cover it until then.
+- Quick Edit's model. The default has been `claude-opus-5-5` since Quick Edit was first built; Michael wants the least costly model that passes the eval (2026-12-11), tried as E64's section 6 says.
 - Quick Edit spend the operator can see. Cost is recorded per conversation and shown nowhere; the only bound is 60 messages an hour per account. An owner turn cost 1 to 7 cents (2026-11-09).
 - Quick Edit changing a look-alike when the owner names text that lives in a template (on one client site, a menu's descriptions), since it reads the content files, never the rendered page. Parked by Michael (2026-11-13): the fix needs nuance, and mustn't refuse an ordinary request that mentions the menu.
 - Pages other than the Editor failing quietly when the server can't be reached: the Sites chrome's status poll, Publish on the preview page, Quick Edit's send, and Discard. One wrapper that says to reload the page, or leave it.
@@ -87,7 +90,7 @@ After v1 (PRD D59), and not scheduled: a Streamable HTTP endpoint at `/mcp` with
 
 ### E36 · Production on nginx, publish by swap
 
-Preconditions: E33 stable on preview for at least a week of real use, and alerting in place (E49). Which site goes first is decided when E36 starts (canopyds.com is the lower-stakes candidate); each site on Sites then follows the same steps.
+Preconditions: E33 stable on preview for at least a week of real use, and the outside check in place (E65). Which site goes first is decided when E36 starts (canopyds.com is the lower-stakes candidate); each site on Sites then follows the same steps.
 
 Client sites keep both boxes throughout (PRD D57): Webber and Fox both serve every client site today, with Cloudflare routing between them, and no step here takes a site off either box before that box serves the builder's output for it. Nothing in this epic risks a site that is live.
 
@@ -175,9 +178,13 @@ Goal: a site's form is part of the site (PRD D68): written with its pages, in it
 
 The MVP's own work (PRD D51).
 
-### E49 · Alerting and records
+### E49 · Alert mail
 
-`docs/epics/epic-49-alerting-and-records.md`. Drafted 2026-12-09, nothing built; its section 7 is what waits on Michael.
+`docs/epics/epic-49-alert-mail.md`. Drafted, nothing built (2026-12-14).
+
+### E65 · The outside check and records
+
+`docs/epics/epic-65-outside-check-and-records.md`. After the MVP (Michael, 2026-12-14): a check from outside with a push to Michael's phone, the audit table, and request logs at the proxy. Drafted, nothing built; its section 7 is what waits on Michael.
 
 ---
 
@@ -194,7 +201,8 @@ Built 2026-12-11, ahead of the MVP's end: the media pipeline, with Quick Edit an
 What remains:
 
 - Each site's own images in its content (Michael, 2026-12-11). A site's template imports most of its images or keeps them in a file of its own, where neither surface reaches them. Per site, in its own repo: install contract 0.8.0, move each image that is a picture in a frame (PRD D41) into `pages.json` under the page, section, or card it belongs to, render it from there, and mark it with the site's `field(...)` helper. Logos, favicons, social cards, and video posters stay the template's. A site can only do this after the portal and builder carrying 0.8.0 are in production, since an older builder refuses the new field. Which sites are done is on the Nextcloud page "Client Sites"
-- Shape and crop (Michael, 2026-12-11): a place has a shape, and an image picked for it is cropped to it by the owner, who moves and zooms the image inside a fixed frame, as a profile picture is set. Open: where a place's shape is declared, and what Quick Edit does with an image of the wrong shape. Until then the site's CSS crops
+- Shape and crop: E64, below
+- The original of a cropped image is kept, after the MVP (Michael, 2026-12-11). A crop saves only its result, so a published image can be cropped tighter or turned but never widened again, and the owner picks the file again to start over. Keeping the original means storing it past the publish (today `site_media` is emptied then, since the repo holds the image) with the crop that was applied, so the crop tool opens on the whole image
 - A place with no image yet (a person without a photo) has nothing on the canvas to click: Quick Edit adds it
 - A tab for images, put off (Michael, 2026-12-11) until its model is simple enough to need no explaining. What is settled: a gallery is a list the owner adds to and takes from, and that needs a tab. Open: whether the tab also lists every single image on the site (a hero, a person's photo, later a product's), which the canvas already reaches, and what it is called ("Images" over "Gallery", since not every image is a photograph). A site needs a template that renders `gallery` before a gallery means anything on it
 - HEIC is converted, not refused (Michael, 2026-12-11): the image's `sharp` reads no HEIC, so this takes a decoder of its own in the preflight. Today one is refused with a reason, and the file picker leaves it out so a phone hands over a JPEG (not checked on a real phone)
@@ -202,6 +210,10 @@ What remains:
 - A request card that carries a photo. Until then, a photo for a place with no photo field (a page's main picture, a logo) is a request card and the owner sends the photo to Michael themselves, by text or email: that sentence in `BASE_RUNBOOK` and the one in `request_help`'s description (`src/lib/quick-edit/`) go with this
 - The demo site: a draft's photo there doesn't show on the canvas (`/draft-assets` serves client sites only)
 - Instagram as a source, for Client 1: fetched at build and never committed, so after E36, when the token lives with the one production build. Open: Meta's review of the app
+
+### E64 · The photo tool
+
+An owner fixes how a photo sits in its spot, on a phone: a tool moves, zooms, and turns a photo inside a frame the shape of its spot, and Quick Edit does a plain instruction itself and offers the tool for the rest. a new photo is framed round its subject by a small model, as a best effort, and a spot's shape is declared in the site's guide. In the MVP (Michael, 2026-12-11). Doc: [`docs/epics/epic-64-photo-tool.md`](../epics/epic-64-photo-tool.md).
 
 ### E51 · Events
 
@@ -260,7 +272,7 @@ A concept. Every so often the owner is shown a few facts and asked whether each 
 
 ### E60 · The portal on a phone, and answers about the site
 
-An owner does from a phone what they came to do, and asks what happened on their site ("How many people have responded since yesterday?") and gets a figure and where it came from, never advice: Quick Edit is not an assistant (PRD section 1).
+An owner does from a phone what they came to do in the rest of the portal (Quick Edit on a phone is in the MVP), and asks what happened on their site ("How many people have responded since yesterday?") and gets a figure and where it came from, never advice: Quick Edit is not an assistant (PRD section 1).
 
 ### E61 · Export
 

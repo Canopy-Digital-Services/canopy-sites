@@ -19,6 +19,17 @@ The dev stack's layout and the gotchas it has cost us. Its services, containers,
 - **Never add `-v` to `down`.** It deletes the named volumes: the dev database, the container's `node_modules`, the builder's sites, and the welcome videos.
 - **The container's dependencies and its generated Prisma client live in the `node_modules` named volume, not in the image.** Docker fills a named volume from the image only when the volume is new, so rebuilding the image changes nothing the container runs. The host's `node_modules` is another install again, which the app never runs on (`next` 16.1.6 there against 16.4.5 in the volume, 2026-11-23).
 - **`apps/portal/.next` rides the bind mount.** Never build on the host; the reason and the fix for a corrupted cache are in `docs/VERIFICATION_CHECKLIST.md` section 1.
+- **A production build while `:3006` is in use** goes in a second container with its own `.next`, since a build inside `canopy-portal` can leave the dev server serving stale files until `.next` is cleared and the container restarted. From the repo root (`:3006` answered throughout, 2026-12-11):
+
+  ```bash
+  docker run --rm --network canopy-sites_canopy-sites-network \
+    -v "$PWD":/app -v canopy-sites_node_modules:/app/node_modules \
+    --tmpfs /app/apps/portal/.next:mode=1777,exec \
+    -w /app/apps/portal --env-file .env \
+    -e DATABASE_URL="postgresql://user:password@postgres:5432/canopy-forms?schema=public" \
+    -e NEXT_PUBLIC_APP_URL=http://localhost:3006 -e NEXTAUTH_URL=http://localhost:3006 \
+    canopy-sites-portal npm run build
+  ```
 - **A command that needs root takes `docker exec --user root canopy-portal ...`.** The container otherwise runs as `node` ("The dev stack in full", below). What a root command writes is root's; the same form with `chown -R node:node <path>` gives it back.
 - **Each start installs dependencies only when the volume has no `next`, and generates the Prisma client every time.** The entrypoint and why it works that way are in `apps/portal/Dockerfile.dev`.
 - **An environment change needs the container recreated:** `docker compose -f docker-compose.dev.yml up -d portal`. `restart` keeps the environment the container was created with.

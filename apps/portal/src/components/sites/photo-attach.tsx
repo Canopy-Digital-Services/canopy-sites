@@ -27,7 +27,7 @@ export interface AttachedPhoto {
 type Refusal = { heldBy?: string; draftBy?: string };
 
 /** Sends one picked file to the portal (`/site-photos`). The refusal carries the sentence to show, when the portal gave one. */
-export async function uploadPhoto(file: File): Promise<{ id: string } | { refusal: Refusal & { error?: string } }> {
+export async function uploadPhoto(file: File): Promise<{ id: string; width: number; height: number } | { refusal: Refusal & { error?: string } }> {
   if (file.size > MAX_PHOTO_BYTES) return { refusal: { error: "That photo is over 25 MB. Send a smaller one." } };
   try {
     const res = await fetch(PHOTO_UPLOAD_PATH, {
@@ -35,8 +35,8 @@ export async function uploadPhoto(file: File): Promise<{ id: string } | { refusa
       headers: { "Content-Type": "application/octet-stream", [PHOTO_NAME_HEADER]: encodeURIComponent(file.name) },
       body: file,
     });
-    const body = (await res.json().catch(() => ({}))) as { photo?: { id: string }; error?: string } & Refusal;
-    return res.ok && body.photo ? { id: body.photo.id } : { refusal: body };
+    const body = (await res.json().catch(() => ({}))) as { photo?: { id: string; width: number; height: number }; error?: string } & Refusal;
+    return res.ok && body.photo ? { id: body.photo.id, width: body.photo.width, height: body.photo.height } : { refusal: body };
   } catch {
     return { refusal: {} };
   }

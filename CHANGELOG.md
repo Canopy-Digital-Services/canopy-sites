@@ -5,6 +5,19 @@ All notable changes to the Canopy portal (Canopy Forms, and from 5.0.0 the Canop
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.29.0] - 2026-12-17
+
+### Added
+
+- Sites: in the Editor, a picture in a place with a set shape gets **Adjust**: the owner drags, zooms or turns it under a frame of that shape, and the page shows the framing at once. A full-screen sheet on a phone, a dialog on a desktop
+- Site contract 0.9.0: a site guide's `shapes` declares the shape a photo place shows its picture in (W:H, round, or a separate shape on a phone)
+- Sites: Quick Edit reads the published page, so it finds text the site's template holds, says that part is Canopy's, and offers to draft a request to change it or make it editable
+- Help: "Adding a photo" covers framing a picture
+
+### Fixed
+
+- Sites: in the Editor, Enter or Done straight after typing saves what the field shows, not the text from a few keystrokes before
+
 ## [5.28.0] - 2026-12-11
 
 ### Added

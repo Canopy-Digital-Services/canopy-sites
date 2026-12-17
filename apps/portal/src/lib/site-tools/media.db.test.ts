@@ -150,6 +150,62 @@ describe("uploadMedia", () => {
   });
 });
 
+describe("cropMedia (E64)", () => {
+  const WIDE = { turns: 0, x: 0.25, y: 0, width: 0.5, height: 1 };
+
+  it("cuts a new staged photo from the site's own, and leaves the whole one for the tool to open again", async () => {
+    const { ctx, site } = await siteAccount();
+    const whole = await tools.uploadMedia(ctx, { bytes: await jpeg(2000, 1000), name: "shop.jpg" });
+    const cut = await tools.cropMedia(ctx, { id: whole.id, crop: WIDE });
+    expect(cut).toMatchObject({ name: "shop.jpg", width: 1000, height: 1000 });
+    expect(cut.id).not.toBe(whole.id);
+    const rows = await prisma.siteMedia.findMany({ where: { siteId: site.id }, select: { id: true } });
+    expect(rows.map((r) => r.id).sort()).toEqual([whole.id, cut.id].sort());
+  });
+
+  it("is named in a change like any photo, and the size check runs on what was kept", async () => {
+    const { ctx } = await siteAccount();
+    const whole = await tools.uploadMedia(ctx, { bytes: await jpeg(1000, 1000), name: "ana.jpg" });
+    // 300 px on its long edge: under the headshot's floor of 400.
+    const small = await tools.cropMedia(ctx, { id: whole.id, crop: { turns: 0, x: 0, y: 0, width: 0.3, height: 0.3 } });
+    const err = await tools.proposeChange(ctx, { summary: "Ana's photo", ops: replacePhoto(small.id) }).catch((e) => e);
+    expect(err).toBeInstanceOf(ToolError);
+    expect(err.message).toMatch(/too small/);
+    const fits = await tools.cropMedia(ctx, { id: whole.id, crop: { turns: 1, x: 0, y: 0, width: 0.5, height: 0.5 } });
+    await tools.proposeChange(ctx, { summary: "Ana's photo", ops: replacePhoto(fits.id) });
+  });
+
+  it("refuses another site's photo, and numbers that aren't a part of the photo", async () => {
+    const mine = await siteAccount();
+    const theirs = await siteAccount();
+    const photo = await tools.uploadMedia(theirs.ctx, { bytes: await jpeg(800, 800), name: "a.jpg" });
+    const err = await tools.cropMedia(mine.ctx, { id: photo.id, crop: WIDE }).catch((e) => e);
+    expect(err).toBeInstanceOf(ToolError);
+    expect(err.message).toMatch(/isn't here/);
+    const own = await tools.uploadMedia(mine.ctx, { bytes: await jpeg(800, 800, "#123"), name: "b.jpg" });
+    await expect(tools.cropMedia(mine.ctx, { id: own.id, crop: { ...WIDE, x: 0.9 } })).rejects.toThrow(/isn't a part/);
+    await expect(tools.cropMedia(mine.ctx, { id: own.id, crop: { ...WIDE, turns: 5 } })).rejects.toThrow(/isn't a part/);
+    expect(await prisma.siteMedia.count({ where: { siteId: mine.site.id } })).toBe(1);
+  });
+
+  it("is refused while someone else is editing the site", async () => {
+    const { ctx, account } = await siteAccount();
+    const other = await createMember(account.id);
+    const photo = await tools.uploadMedia(ctx, { bytes: await jpeg(800, 800), name: "a.jpg" });
+    const err = await tools.cropMedia({ ...ctx, userId: other.id }, { id: photo.id, crop: WIDE }).catch((e) => e);
+    expect(err).toBeInstanceOf(ToolError);
+    expect(err.heldBy).toBeTruthy();
+    expect(await prisma.siteMedia.count()).toBe(1);
+  });
+
+  it("is rate limited per account", async () => {
+    const { ctx } = await siteAccount();
+    const photo = await tools.uploadMedia(ctx, { bytes: await jpeg(800, 800), name: "a.jpg" });
+    for (let i = 0; i < tools.CROPS_PER_HOUR; i++) await tools.cropMedia(ctx, { id: photo.id, crop: WIDE });
+    await expect(tools.cropMedia(ctx, { id: photo.id, crop: WIDE })).rejects.toThrow(/a lot of framing/);
+  });
+});
+
 describe("a photo in a proposed change", () => {
   it("takes the place of the photo that was there, keeping its folder and name, and reaches the builder with the preview", async () => {
     const { ctx } = await siteAccount();

@@ -11,7 +11,8 @@ import { collections, jsonSchemaFor, type AvoidWarning, type CollectionName } fr
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { isRateLimited } from "@/lib/rate-limit";
-import { getContentView, holdSite, proposeChange, ToolError, type FieldChange, type ToolContext } from "@/lib/site-tools";
+import { getContentView, holdSite, proposeChange, readPage, ToolError, type FieldChange, type ToolContext } from "@/lib/site-tools";
+import type { PageText } from "@/lib/site-tools/page-text";
 import { BUILDER_FAILED } from "@/lib/site-tools/builder-failure";
 import { draftHelpRequest, type HelpRequestView } from "@/lib/site-tools/help-requests";
 import { photosForModel, uploadRef } from "@/lib/site-tools/media";
@@ -59,6 +60,17 @@ function tools(names: CollectionName[]): Anthropic.Tool[] {
         type: "object",
         properties: { collection: { type: "string", enum: names } },
         required: ["collection"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "read_page",
+      description:
+        "Read a page of the published site as its visitors see it: its text in page order, each part the owner can change starting with its address in brackets, and the other pages it links to. A line with no address is part of the site Canopy built: neither the owner nor you can change it. When the owner mentions something on the site you can't find in the content, look for it here before saying it isn't there: the page they name, or the home page and the pages it links to.",
+      input_schema: {
+        type: "object",
+        properties: { path: { type: "string", description: 'The page\'s path on the site, like "/" or "/about".' } },
+        required: ["path"],
         additionalProperties: false,
       },
     },
@@ -373,6 +385,17 @@ export function proposalResult(p: { summary: string; changes: FieldChange[]; war
   return lines.join("\n");
 }
 
+/** What read_page tells the model: the page's lines, and which are the owner's to change. */
+export function pageResult(page: PageText & { path: string }): string {
+  const lines = [
+    `The page at ${page.path}${page.title ? ` ("${page.title}")` : ""}, as published. A line that starts with an address in brackets is content the owner can change, at that address. A line with none is part of the site Canopy built, and Canopy's to change.`,
+    "",
+    ...(page.lines.length ? page.lines : ["(No text on this page.)"]),
+  ];
+  if (page.links.length) lines.push("", `Pages it links to: ${page.links.join(", ")}`);
+  return lines.join("\n");
+}
+
 async function runTool(
   ctx: ToolContext,
   use: Anthropic.ToolUseBlock,
@@ -394,6 +417,9 @@ async function runTool(
       if (!view.collections.includes(name)) return result(`This site has no "${String(name)}" collection.`, true);
       const note = view.pending ? `\n\n(Includes the unpublished change: ${view.pending.summary})` : "";
       return result(JSON.stringify(view.content[name], null, 1) + note);
+    }
+    if (use.name === "read_page") {
+      return result(pageResult(await readPage(ctx.accountId, typeof input.path === "string" ? input.path : "/")));
     }
     if (use.name === "propose_change") {
       const proposed = await proposeChange(ctx, {
