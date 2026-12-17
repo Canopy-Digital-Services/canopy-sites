@@ -3,7 +3,7 @@
 // UI: see docs/UX_PATTERNS.md for layout and component conventions.
 import { Suspense, use, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ExternalLink, Loader2, Send } from "lucide-react";
+import { Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,6 +16,8 @@ import { blockedNotice, SiteNotice, useSiteHold } from "@/components/sites/site-
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { discardQuestion, theirChanges } from "@/lib/site-hold-policy";
 import { LocalTime } from "@/components/local-time";
+import { PreviewButton } from "@/components/sites/preview-button";
+import { previewBuilding, previewFailed } from "@/lib/draft-build";
 
 /** `by` is who last changed the draft, when that isn't the person looking (PRD D64). */
 type Pending = { id: string; summary: string; status: string; buildStatus: string | null; version: number; error: string | null; by: string | null };
@@ -54,7 +56,7 @@ export function QuickEditWorkspace({
       <div className="min-w-0">
         {blocked ? <SiteNotice title={blocked} previewHref={hold.by && hold.hasDraft ? previewHref : undefined} /> : null}
         <div hidden={blocked !== null}>
-          <QuickEdit examples={examples} previewHref={previewHref} pendingId={pending?.id ?? null} />
+          <QuickEdit examples={examples} previewHref={previewHref} pendingId={pending?.id ?? null} previewReady={pending ? !previewBuilding(pending) : false} />
         </div>
       </div>
       <div className="space-y-6">
@@ -72,11 +74,14 @@ function QuickEdit({
   examples,
   previewHref,
   pendingId,
+  previewReady,
 }: {
   examples: Promise<string[]>;
   previewHref: string;
   /** The site's draft, so the reply that last changed it can open its preview. */
   pendingId: string | null;
+  /** Whether the draft's preview has finished building; until then that Preview is disabled. */
+  previewReady: boolean;
 }) {
   const router = useRouter();
   const { refused } = useSiteHold();
@@ -164,12 +169,7 @@ function QuickEdit({
               </p>
             ) : null}
             {m.id === previewAt ? (
-              <Button size="sm" className="lg:hidden" asChild>
-                <a href={previewHref} target="_blank" rel="opener">
-                  Preview
-                  <ExternalLink className="h-4 w-4" />
-                </a>
-              </Button>
+              <PreviewButton href={previewHref} building={!previewReady} size="sm" className="lg:hidden" />
             ) : null}
             {m.helpRequest ? <HelpRequestCard request={m.helpRequest} onSent={() => router.refresh()} /> : null}
           </div>
@@ -240,9 +240,6 @@ function Examples({ examples, onPick }: { examples: Promise<string[]>; onPick: (
 
 type CardState = { status: string; buildStatus: string | null; error: string | null };
 
-/** A draft whose build failed stays a draft, and waits for its next edit (site-tools refreshChange). */
-const buildFailed = (s: CardState) => s.status === "DRAFT" && s.buildStatus === "FAILED";
-
 function StatusLine({ state }: { state: CardState }) {
   if (state.status === "PREVIEWED") {
     return (
@@ -252,7 +249,7 @@ function StatusLine({ state }: { state: CardState }) {
       </span>
     );
   }
-  if (state.status === "FAILED" || buildFailed(state)) {
+  if (state.status === "FAILED" || previewFailed(state)) {
     // A failed draft's error says why on its own; a failed build's is what to do next.
     const text =
       state.status === "FAILED"
@@ -279,7 +276,7 @@ function PendingChange({ pending, siteId }: { pending: Pending; siteId: string }
   const { refused } = useSiteHold();
   const [state, setState] = useState<CardState>({ status: pending.status, buildStatus: pending.buildStatus, error: pending.error });
   const [isPending, startTransition] = useTransition();
-  const waiting = state.status === "DRAFT" && !buildFailed(state);
+  const waiting = previewBuilding(state);
 
   useEffect(() => {
     if (!waiting) return;
@@ -290,8 +287,10 @@ function PendingChange({ pending, siteId }: { pending: Pending; siteId: string }
       if (next.status !== "DRAFT") {
         setState(next);
         router.refresh();
-      } else if (buildFailed(next)) {
+      } else if (previewFailed(next)) {
         setState(next);
+        // The chat's own Preview follows the draft the server last read: let it see the build has finished.
+        router.refresh();
       }
     }, 2000);
     return () => clearInterval(timer);
@@ -320,12 +319,7 @@ function PendingChange({ pending, siteId }: { pending: Pending; siteId: string }
         <StatusLine state={state} />
       </CardContent>
       <CardFooter className="flex flex-wrap gap-2">
-        <Button asChild>
-          <a href={`/preview/${siteId}`} target="_blank" rel="opener">
-            Preview
-            <ExternalLink className="h-4 w-4" />
-          </a>
-        </Button>
+        <PreviewButton href={`/preview/${siteId}`} building={waiting} />
         {/* Asks first, as the Sites chrome's Discard does, and says whose when it's someone else's work. */}
         <ConfirmDialog
           {...discardQuestion(pending.by)}
