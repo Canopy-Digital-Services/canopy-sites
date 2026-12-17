@@ -13,6 +13,16 @@ There are two ways to change a picture on your site: click it in the **Editor**,
 3. Click **Done** to keep it, or **Cancel** to put the old one back.
 4. Click **Preview** to look it over. Nothing is live until you click **Publish**.
 
+### Framing the picture
+
+Some places on your site show a picture in a set shape, such as a circle. After you pick a picture for one of them, click **Adjust** to choose which part shows.
+
+1. Drag the picture to move it, and use the slider (or pinch on a phone) to zoom in.
+2. Click the turn button if the picture is on its side.
+3. Click **Done**. The page shows the new framing right away.
+
+You can click **Adjust** again to change it, starting from the whole picture.
+
 ## Sending a photo in Quick Edit
 
 Attach the picture and say where it goes, the same way you'd ask for a change to your text. For example: "Use this as Sam's photo on the team page".
