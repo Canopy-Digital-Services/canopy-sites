@@ -180,7 +180,7 @@ The MVP's own work (PRD D51).
 
 ### E49 · Alert mail
 
-`docs/epics/epic-49-alert-mail.md`. Drafted, nothing built (2026-12-14).
+`docs/epics/epic-49-alert-mail.md`. Built 2026-12-17 in its lean version (Michael, 2026-12-17): a builder failure an owner hits, and a failed nightly rebuild, mail `ALERT_EMAIL` once an hour per event and site. Left: the release, `ALERT_EMAIL` on the prod portal and `PORTAL_URL` on the builder, and the reader's proof on production (section 4.2).
 
 ### E65 · The outside check and records
 
