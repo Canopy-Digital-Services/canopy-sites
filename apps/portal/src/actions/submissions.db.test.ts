@@ -49,6 +49,16 @@ describe("a submission's status and spam flag", () => {
     expect(await stored(theirs.submission.id)).toEqual(theirs.submission);
   });
 
+  it("return to the form's list after Mark as New, since opening the submission would read it again", async () => {
+    const { mine } = await twoAccounts();
+
+    await expectRedirect(
+      setSubmissionStatus(mine.form.id, mine.submission.id, "NEW"),
+      `/forms/${mine.form.id}?mode=submissions`
+    );
+    expect(await stored(mine.submission.id)).toMatchObject({ status: "NEW" });
+  });
+
   it("find no submission of another form, in any account", async () => {
     const { mine, theirs } = await twoAccounts();
     const second = await createForm(mine.account.id, mine.user.id);

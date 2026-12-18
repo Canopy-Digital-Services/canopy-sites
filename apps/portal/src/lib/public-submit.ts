@@ -7,7 +7,6 @@ import { queueNewSubmissionNotification } from "@/lib/email-queue";
 import { buildSubmissionEmailExtras } from "@/lib/submission-email";
 import {
   upsertLimitNotification,
-  upsertSubmissionNotification,
 } from "@/lib/data-access/notifications";
 import {
   answerOf,
@@ -259,10 +258,8 @@ export async function handlePublicSubmit({
     });
   }
 
-  // In-app bell notification (independent of email preferences)
-  if (!isSpam) {
-    await upsertSubmissionNotification(form.accountId, form.id);
-  }
+  // The bell needs no write: it counts unread submissions themselves
+  // (`UNREAD_SUBMISSION` in data-access/notifications.ts).
 
   return jsonResponse(
     { success: true, id: submission.id },

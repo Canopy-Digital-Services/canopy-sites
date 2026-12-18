@@ -525,7 +525,10 @@ enum FormType {
 }
 
 // In-app notifications (bell). Dismiss-on-interaction — no retention.
-// One row per (accountId, formId, type); NEW_SUBMISSION increments `count`.
+// A limit reached on a form, one row per (accountId, formId, type), until
+// dismissed. Unread submissions are counted from `submissions`, not stored
+// here; NEW_SUBMISSION is the type the bell gives them, and no row has it
+// (src/lib/data-access/notifications.ts).
 // The account's, not a person's: one member dismissing it clears it for all.
 model Notification {
   id        String           @id @default(cuid())

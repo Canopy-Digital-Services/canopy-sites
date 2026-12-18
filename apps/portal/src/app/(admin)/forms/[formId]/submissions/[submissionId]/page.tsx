@@ -1,4 +1,7 @@
 import { getCurrentAccountId } from "@/lib/auth-utils";
+import { getSession } from "@/lib/session";
+import { isActing } from "@/lib/act-as";
+import { markSubmissionRead } from "@/lib/data-access/notifications";
 import { getOwnedForm } from "@/lib/data-access/forms";
 import { setSubmissionSpam, setSubmissionStatus } from "@/actions/submissions";
 import { prisma } from "@/lib/db";
@@ -26,15 +29,27 @@ export default async function SubmissionDetailPage({
     notFound();
   }
 
-  const submission = await prisma.submission.findFirst({
+  const found = await prisma.submission.findFirst({
     where: {
       id: submissionId,
-      formId,
+      formId: form.id,
     },
   });
 
-  if (!submission) {
+  if (!found) {
     notFound();
+  }
+
+  // Opening a submission reads it, whichever way it was reached, which takes
+  // it out of the bell and the form's "new" count. An operator acting as the
+  // client leaves it unread for the owner. Rendered only on a real visit: a
+  // dynamic page has no loading boundary here, so a link's prefetch doesn't
+  // render it.
+  let submission = found;
+  if (found.status === "NEW" && !isActing(await getSession())) {
+    if (await markSubmissionRead(accountId, form.id, found.id)) {
+      submission = { ...found, status: "READ" };
+    }
   }
 
   // Build field lookup map (label, type, options) for pretty rendering
