@@ -16,6 +16,7 @@ import {
   type RawContent,
 } from "@canopy/site-contract";
 import { formatIssues, readContent, validateSite, writeContent } from "@canopy/site-contract/node";
+import { reportToPortal } from "./alert.ts";
 import { fetchBranch, git, gitEnv, resetTree, resolveRepo, showFile, syncClone, type Clone, type RepoRef } from "./git.ts";
 import { buildEnv, failureFields, Log, run, StepError } from "./run.ts";
 import { claimOutput, handOver, insideBuilds, keepPrivate, pagesDir, sealBuild, siteUser, stopAll, type SiteUser } from "./sandbox.ts";
@@ -582,14 +583,22 @@ async function nightlyTick() {
     await saveSchedule();
     rebuildCurrent(entry).then(
       (id) => console.log(JSON.stringify({ event: "nightly_rebuild", slug: entry.slug, date: today, build: id })),
-      (err) => console.error(JSON.stringify({ event: "nightly_rebuild_failed", slug: entry.slug, date: today, ...failureFields(err) })),
+      (err) => {
+        const fields = { slug: entry.slug, date: today, ...failureFields(err) };
+        console.error(JSON.stringify({ event: "nightly_rebuild_failed", ...fields }));
+        void reportToPortal("nightly_rebuild_failed", fields);
+      },
     );
   }
 }
 
 /** Checks every minute for sites whose local date has turned over. */
 export function startNightlyRebuilds() {
-  const tick = () => nightlyTick().catch((err) => console.error(JSON.stringify({ event: "nightly_tick_failed", message: (err as Error).message })));
+  const tick = () =>
+    nightlyTick().catch((err) => {
+      console.error(JSON.stringify({ event: "nightly_tick_failed", message: (err as Error).message }));
+      void reportToPortal("nightly_tick_failed", { message: (err as Error).message });
+    });
   setTimeout(tick, 10_000).unref();
   setInterval(tick, 60_000).unref();
 }

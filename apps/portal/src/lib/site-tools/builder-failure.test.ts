@@ -2,10 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { BuilderError } from "@/lib/builder-client";
 import { BUILDER_FAILED, builderFailure } from "./builder-failure";
 
+const alerts = vi.hoisted(() => [] as { event: string; fields: Record<string, string | undefined> }[]);
+vi.mock("@/lib/alerts", () => ({
+  sendAlert: (event: string, fields: Record<string, string | undefined>) => alerts.push({ event, fields }),
+}));
+
 describe("a builder failure (Epic 46, H6)", () => {
   let logged: MockInstance<typeof console.error>;
   beforeEach(() => {
     logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    alerts.length = 0;
   });
   afterEach(() => logged.mockRestore());
 
@@ -26,6 +32,13 @@ describe("a builder failure (Epic 46, H6)", () => {
     expect(logged.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([
       { event: "builder_preview_failed", slug: "demo", buildId: "b1", message: "The site builder didn't respond (TimeoutError)." },
       { event: "builder_publish_failed", slug: "demo", changeSetId: "c1", message: "git push exited with 128" },
+    ]);
+  });
+
+  it("mails the same fields as an alert (Epic 49)", () => {
+    builderFailure("publish", new BuilderError("git push exited with 128"), { slug: "demo", changeSetId: "c1" });
+    expect(alerts).toEqual([
+      { event: "builder_publish_failed", fields: { slug: "demo", changeSetId: "c1", message: "git push exited with 128" } },
     ]);
   });
 

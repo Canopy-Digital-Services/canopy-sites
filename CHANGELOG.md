@@ -5,6 +5,12 @@ All notable changes to the Canopy portal (Canopy Forms, and from 5.0.0 the Canop
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.30.0] - 2026-12-17
+
+### Added
+
+- Sites: alert mail (Epic 49). A failed publish, preview, build or content read that an owner hits, and a failed nightly rebuild, each send one email to `ALERT_EMAIL`, at most one an hour for the same failure on the same site. The builder reports nightly failures to the portal's new `/api/builder/alerts` (with `PORTAL_URL` set on the builder), and the portal sends the mail
+
 ## [5.29.0] - 2026-12-17
 
 ### Added

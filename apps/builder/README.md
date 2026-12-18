@@ -27,6 +27,7 @@ A site's install and build run as that site's own unprivileged user (`src/sandbo
 | `GITHUB_APP_OWNERS` | The GitHub accounts, besides the App's own owner, whose repos the builder builds: logins, comma-separated (a client's org that holds its own site repo, PRD D61). Unset, only the App owner's repos. Not a secret |
 | `GITHUB_APP_PRIVATE_KEY` | The App's private key, PEM or base64 of it on one line. Runtime only; no expiry (rotate by generating a new key on the App and replacing this) |
 | `GIT_TOKEN_<SLUG>` | Optional fallback for a site whose repo the App can't reach: a fine-grained token limited to that repo (Contents read and write); slug uppercased, hyphens as underscores. The org disables deploy keys, so a token is the only other way in |
+| `PORTAL_URL` | Optional. The portal's public address (`https://sites.canopyds.com` on prod). A failed nightly rebuild is posted to its `/api/builder/alerts` with `BUILDER_TOKEN`, and the portal mails it (Epic 49). Unset, as on a local stack, the failure is only printed |
 | `SITES_ROOT` | Default `/srv/sites`, a persistent volume |
 | `BUILDS_RETAINED` | Default 5; `current` and `preview` targets are always kept |
 | `FETCH_TTL_SECONDS` | Default 60: how stale a content read may be before it fetches the branch |

@@ -1,6 +1,6 @@
 # Epic 49: Alert mail
 
-**Status:** Draft (2026-12-14). Nothing is built, and nothing in it waits on Michael but section 7's one question.
+**Status:** Built (2026-12-17), trimmed to the lean version (section 6, Michael 2026-12-17). Waiting on its release, then 4.2 on production.
 **Phase:** 8, Launch readiness (`docs/canopy-sites/ROADMAP.md`, E49); the first item of "The MVP"
 **Predecessor:** Epic 48 (Deploys and checks; Nextcloud Epic Archive)
 **Successor:** E65 (the outside check and records, `docs/epics/epic-65-outside-check-and-records.md`), after the MVP
@@ -22,7 +22,7 @@ What happens today (code read 2026-12-09):
 
 ### In
 
-- **Alert mail (4.1)**: `sendAlert` in the portal, the builder telling the portal what only it sees, and `ALERT_EMAIL`.
+- **Alert mail (4.1)**: `sendAlert` in the portal with one hourly hold, the builder telling the portal about a failed nightly rebuild, and `ALERT_EMAIL`.
 - **The reader's proof (4.2)** and **docs (4.3)**.
 
 ### Out
@@ -36,6 +36,7 @@ What happens today (code read 2026-12-09):
 | Container output kept past a deploy (a log drain) | An alert mail carries a failure's detail out of the container |
 | The reader handing a fix to a Claude Code session | Duet's own account, untried (section 6) |
 | Coolify's push channels | Off: one switch covers every app, so each failed dev build would reach the phone (section 6) |
+| A cap on all alerts in an hour, retries from the builder, a rate limit on the alert route | Cut 2026-12-17 (section 6): four sites, and the hold for an event and a site already bounds the mail |
 
 ## 3. Order
 
@@ -47,12 +48,12 @@ What happens today (code read 2026-12-09):
 
 **Whoever sees a failure reports it, and only the portal mails.**
 
-- **`sendAlert(event, fields)`** (`src/lib/alerts.ts`) mails `ALERT_EMAIL`. Unset, as on a local stack, it sends nothing. The subject is `[Canopy alert]`, what failed, and the site's slug. The body is plain text: the event's fields (the builder's own message among them), the time, and the host it came from, so the detail outlives the container.
-- **At most one mail for an event and a site in an hour, and ten an hour in all**, the tenth saying that more are being held. The counts are in memory, as the rate limits are. `sendAlert` never throws and never delays its caller.
-- **What the portal sees:** every `builderFailure` (read, preview, build, publish) calls it. Each one means an owner was just told something failed. The operator's own Build and publish, and the demo's reset, fail in front of the operator and send nothing.
-- **What only the builder sees:** `nightly_rebuild_failed` and `nightly_tick_failed`. The builder posts each to the portal (`apps/builder/src/alert.ts`): `POST {PORTAL_URL}/api/builder/alerts` with the token the two already share, three tries five minutes apart, then a printed line. `PORTAL_URL` unset means it only prints, as today. It is the portal's public address, so a builder on Fox (E36) tells the portal the same way.
-- **The portal's route** (`src/app/api/builder/alerts/route.ts`) answers 404 where no builder is configured, compares the bearer token with `BUILDER_TOKEN` in constant time, takes an event from a fixed list and a slug that names a site, caps every field's length, is rate limited by address, and does one thing: `sendAlert`. Holding the token already lets its holder drive the builder, so the route adds nothing to what the token is worth.
-- Tests: the hourly limits; the route's refusals (no token, a wrong one, an unknown event, an unknown slug), each failing with its guard removed; the builder's retry.
+- **`sendAlert(event, fields)`** (`src/lib/alerts.ts`) mails `ALERT_EMAIL`. Unset, as on a local stack, it sends nothing. The subject is `[Canopy alert]`, what failed, and the site's slug. The body is plain text: the event's fields (the builder's own message among them), the time, and the portal it came from, so the detail outlives the container.
+- **At most one mail for an event and a site in an hour.** The count is in memory, as the rate limits are. `sendAlert` never throws and never delays its caller.
+- **What the portal sees:** every `builderFailure` (read, preview, build, publish) calls it. Each one means an owner was just told something failed, and a builder that is down is seen only here. The operator's own Build and publish, and the demo's reset, fail in front of the operator and send nothing.
+- **What only the builder sees:** `nightly_rebuild_failed` and `nightly_tick_failed`. The builder posts each to the portal (`apps/builder/src/alert.ts`): `POST {PORTAL_URL}/api/builder/alerts` with the token the two already share, once, and prints a line if that fails. `PORTAL_URL` unset means it only prints, as before.
+- **The portal's route** (`src/app/api/builder/alerts/route.ts`) answers 404 where no builder is configured, compares the bearer token with `BUILDER_TOKEN` in constant time, takes an event from a fixed list and a slug that names a site, caps every field's length, and does one thing: `sendAlert`.
+- Tests: the hourly hold; `builderFailure` alerting; the route's refusals (no token, a wrong one, an unknown event, an unknown slug, no builder); the builder's post and its quiet failure.
 
 ### 4.2 The reader
 
@@ -64,8 +65,8 @@ Section 10, each in the commit that causes it.
 
 ## 5. Acceptance
 
-- [ ] A publish made to fail on the demo sends one alert mail, and a second failure inside the hour sends none
-- [ ] A nightly rebuild made to fail on the local stack reaches the portal's route and sends one alert mail; the route refuses a request with a wrong token
+- [ ] A publish made to fail on the demo sends one alert mail, and a second failure inside the hour sends none (the hold is unit-tested; the mail itself waits for production)
+- [ ] A nightly rebuild reaches the portal's route and sends one alert mail; the route refuses a request with a wrong token (both tested against the route and the builder's client; the real path waits for production)
 - [ ] An alert mail from the portal reaches Michael through the reader
 - [ ] `npm run build`, `lint`, `test` pass, with the builder's tests; every guard's test fails with the guard removed
 
@@ -81,6 +82,11 @@ Section 10, each in the commit that causes it.
 ### Michael (2026-12-14)
 
 - **The MVP's alerting is this mail.** The outside check with its push, the audit table, and the proxy's request logs are E65, after the MVP.
+
+### Michael (2026-12-17): the lean version
+
+- **Trimmed before building.** For four sites, the cap of ten alerts an hour, the builder's three tries five minutes apart, and the route's own rate limit are cut. One mail for an event and a site in an hour stays, since a builder that is down fails every request the same way.
+- **The builder still tells the portal rather than mailing.** Mailing from the builder was the first idea; it would have needed SMTP settings and a mail library on the builder, and a builder that is down could not report itself. The portal already mails and already sees every failure an owner hits, so the builder's one route is the smaller change.
 
 ### Agent calls inside scope (2026-12-09)
 
@@ -101,6 +107,7 @@ Not started.
 
 - 2026-12-09: Drafted from the ROADMAP's brief as five jobs, after reading the code: no alert exists, and the portal has no scheduler (no `instrumentation.ts`).
 - 2026-12-14: Michael cut the epic to alert mail. The health answer, the outside check and its push, the audit table, and the proxy's logs moved to E65 with their design.
+- 2026-12-17: Michael asked for the lean version and to build it. Built on a branch: `src/lib/alerts.ts`, `builderFailure` calling it, the route, and `apps/builder/src/alert.ts`. Docs in section 10 updated with it.
 
 ## 10. Docs this makes stale
 
@@ -108,6 +115,6 @@ Each lands with the change that causes it, never in a later pass.
 
 - `.claude/rules/public-api.md`: `/api/builder/alerts` and what it checks.
 - `.claude/rules/env.md`: `ALERT_EMAIL` on the portal; `PORTAL_URL` on the builder.
-- `.claude/rules/docker.md`: the builder's `PORTAL_URL`.
+- `apps/builder/README.md`: the builder's `PORTAL_URL` (its variables live there, not in `.claude/rules/docker.md`).
 - `docs/canopy-sites/ROADMAP.md`: E49's brief and the MVP's first item.
 - `CHANGELOG.md` and `docs/epics/README.md`: the release (CLAUDE.md's release checklist).
