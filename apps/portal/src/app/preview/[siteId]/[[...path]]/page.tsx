@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getCurrentAccountId, requireAuth } from "@/lib/auth-utils";
 import { getAccountEntitlements } from "@/lib/data-access/entitlements";
-import { requireHomeHost } from "@/lib/product";
+import { productMetadata, requireHomeHost } from "@/lib/product";
 import { builderConfigured } from "@/lib/builder-client";
 import { getSiteEditing, previewableSite, previewStartPath } from "@/lib/site-tools";
 import { liveSite } from "@/lib/site-live";
@@ -12,7 +12,12 @@ import { SiteHoldProvider } from "@/components/sites/site-hold";
 import { PreviewView } from "./preview-view";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Preview", robots: { index: false, follow: false } };
+// A Sites page whatever the root's default is: the Sites favicon, its own title.
+export const metadata: Metadata = {
+  ...productMetadata("sites"),
+  title: "Preview",
+  robots: { index: false, follow: false },
+};
 
 /**
  * Preview (PRD D47): the site's draft in a tab of its own, the site filling
