@@ -9,6 +9,7 @@
 
 import { prisma } from "@/lib/db";
 import { requireId } from "@/lib/ids";
+import { UNREAD_SUBMISSION } from "@/lib/data-access/notifications";
 
 /**
  * Get a form owned by the given account.
@@ -151,8 +152,7 @@ export async function getUserForms(accountId: string) {
     _count: true,
     where: {
       formId: { in: forms.map((f) => f.id) },
-      status: "NEW",
-      isSpam: false,
+      ...UNREAD_SUBMISSION,
     },
   });
 
