@@ -52,12 +52,28 @@ function iconFor(type: NotificationListItem["type"]) {
   }
 }
 
-export function NotificationBell() {
+/**
+ * The bell. `initialItems` comes from the admin layout, so a server action
+ * that changes a submission (and so re-renders the layout) updates the bell at
+ * once; it also refetches on each navigation and every minute.
+ */
+export function NotificationBell({
+  initialItems,
+}: {
+  initialItems: NotificationListItem[];
+}) {
   const router = useRouter();
   const pathname = usePathname();
-  const [items, setItems] = useState<NotificationListItem[]>([]);
+  const [items, setItems] = useState(initialItems);
+  const [shownInitial, setShownInitial] = useState(initialItems);
   const [open, setOpen] = useState(false);
   const [, startTransition] = useTransition();
+
+  // A fresh server render replaces what the bell shows.
+  if (initialItems !== shownInitial) {
+    setShownInitial(initialItems);
+    setItems(initialItems);
+  }
 
   const refresh = useCallback(async () => {
     try {
@@ -69,9 +85,10 @@ export function NotificationBell() {
     }
   }, []);
 
-  // Initial fetch + refetch on route change.
-  // Inlined (rather than calling refresh()) so setState lives inside the
-  // promise callback, which the set-state-in-effect lint rule allows.
+  // Refetch on route change: a soft navigation keeps the layout, and so
+  // `initialItems`, as it was. Inlined (rather than calling refresh()) so
+  // setState lives inside the promise callback, which the
+  // set-state-in-effect lint rule allows.
   useEffect(() => {
     let cancelled = false;
     listMyNotifications()
@@ -101,8 +118,13 @@ export function NotificationBell() {
   const badgeText = totalCount > 9 ? "9+" : String(totalCount);
 
   const handleRowClick = (n: NotificationListItem) => {
-    setItems((prev) => prev.filter((x) => x.id !== n.id));
     setOpen(false);
+    // Unread submissions stay until they are read; the row opens them.
+    if (n.type === "NEW_SUBMISSION") {
+      router.push(`/forms/${n.formId}?mode=submissions&status=NEW`);
+      return;
+    }
+    setItems((prev) => prev.filter((x) => x.id !== n.id));
     startTransition(async () => {
       try {
         await dismissNotification(n.id);

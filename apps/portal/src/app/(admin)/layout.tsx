@@ -18,6 +18,7 @@ import { welcomeVideosFor } from "@/lib/welcome-video";
 import { accountHasForm } from "@/lib/data-access/forms";
 import { isActing } from "@/lib/act-as";
 import { sitesTabsFor } from "@/lib/sites-tabs";
+import { listNotificationsForAccount } from "@/lib/data-access/notifications";
 
 export async function generateMetadata(): Promise<Metadata> {
   return productMetadata(productFor(await getCurrentEntitlements()));
@@ -36,6 +37,7 @@ export default async function AdminLayout({
   // The account's products pick the chrome and the title; the hostname plays no part.
   const product = productFor(entitlements);
   const welcome = product === "sites" ? await welcomeVideosFor(session, accountId) : [];
+  const notifications = await listNotificationsForAccount(accountId);
   const sitesTabs =
     product === "sites" ? sitesTabsFor({ hasForm: await accountHasForm(accountId), acting: isActing(session) }) : [];
 
@@ -72,7 +74,7 @@ export default async function AdminLayout({
         userMenu={
           <div className="flex items-center gap-3">
             {product === "sites" ? <DraftStatus /> : null}
-            <NotificationBell />
+            <NotificationBell initialItems={notifications} />
             <UserMenu
               email={session.user?.email}
               name={session.user?.name}
