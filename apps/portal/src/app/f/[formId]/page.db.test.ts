@@ -15,8 +15,8 @@ const PRIVATE = {
   thumbnail: Buffer.from("not-a-real-png"),
 };
 
-async function hostedForm(opts: { published?: boolean; type?: "HOSTED" | "EMBEDDED" } = {}) {
-  const { account, user } = await createAccount();
+async function hostedForm(opts: { published?: boolean; type?: "HOSTED" | "EMBEDDED"; planCode?: string } = {}) {
+  const { account, user } = await createAccount({ planCode: opts.planCode });
   const form = await createForm(account.id, user.id, { published: opts.published ?? true, type: opts.type ?? "HOSTED", honeypotField: "company_url" });
   await prisma.form.update({
     where: { id: form.id },
@@ -72,7 +72,14 @@ describe("/f/[formId]", () => {
       const { form } = await hostedForm(opts);
       const element = await page(form.id);
       expect(element.type).not.toBe(HostedFormPage);
-      expect(sent(element)).toBe("{}");
+      expect(sent(element)).toBe('{"branded":true}');
     }
+  });
+
+  it("carries Canopy Forms branding only on a Forms account's form", async () => {
+    expect((await page((await hostedForm()).form.id)).props).toMatchObject({ branded: true });
+    expect((await page((await hostedForm({ planCode: "SITES" })).form.id)).props).toMatchObject({ branded: false });
+    const unavailable = await page((await hostedForm({ planCode: "SITES", published: false })).form.id);
+    expect(unavailable.props).toEqual({ branded: false });
   });
 });
