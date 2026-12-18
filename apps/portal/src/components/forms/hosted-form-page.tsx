@@ -26,9 +26,11 @@ type HostedFormPageProps = {
       validation: unknown;
     }>;
   };
+  /** Show the "Powered by Canopy Forms" footer: a Forms account's form only. */
+  branded: boolean;
 };
 
-export function HostedFormPage({ form }: HostedFormPageProps) {
+export function HostedFormPage({ form, branded }: HostedFormPageProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const { formInstanceRef, ready } = useEmbedScript(containerRef);
 
@@ -63,24 +65,26 @@ export function HostedFormPage({ form }: HostedFormPageProps) {
         </div>
       </main>
 
-      <footer className="py-4 text-center">
-        <a
-          href="https://forms.canopyds.com"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 text-xs text-muted-foreground/60 hover:text-muted-foreground transition-colors"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/brand/forms-logo.svg"
-            alt=""
-            width={14}
-            height={14}
-            className="opacity-50"
-          />
-          Powered by Canopy Forms
-        </a>
-      </footer>
+      {branded && (
+        <footer className="py-4 text-center">
+          <a
+            href="https://forms.canopyds.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground/60 hover:text-muted-foreground transition-colors"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/brand/forms-logo.svg"
+              alt=""
+              width={14}
+              height={14}
+              className="opacity-50"
+            />
+            Powered by Canopy Forms
+          </a>
+        </footer>
+      )}
     </div>
   );
 }

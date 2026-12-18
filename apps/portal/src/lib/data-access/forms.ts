@@ -10,6 +10,7 @@
 import { prisma } from "@/lib/db";
 import { requireId } from "@/lib/ids";
 import { UNREAD_SUBMISSION } from "@/lib/data-access/notifications";
+import { productFor, type Product } from "@/lib/product";
 
 /**
  * Get a form owned by the given account.
@@ -95,14 +96,16 @@ export async function getPublishedForm(formId: string) {
 }
 
 /**
- * Check if a form exists by ID (public, no auth).
- * Used to distinguish 404 from "not published".
+ * The product of the account that owns a form (public, no auth), or null when
+ * there is no such form, which tells a 404 from "not published". The hosted
+ * page carries Canopy Forms branding only for a Forms account's form.
  */
-export async function formExists(formId: string) {
-  const count = await prisma.form.count({
+export async function getFormProduct(formId: string): Promise<Product | null> {
+  const form = await prisma.form.findUnique({
     where: { id: requireId(formId, "form id") },
+    select: { account: { select: { plan: { select: { sitesEnabled: true } } } } },
   });
-  return count > 0;
+  return form ? productFor(form.account.plan) : null;
 }
 
 /** Whether the account has a form of its own, published or not. */
