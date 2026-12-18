@@ -505,8 +505,6 @@ Embedded and hosted forms theme from [theme.ts](embed/src/theme.ts), unrelated t
 
 **Post-submission** is a themed success card (`.canopy-success`) in the form's place, with a button that re-renders the form. The status strip above the form is for errors only, in a fixed coral, because the theme has no error token.
 
-**Watermark**: every rendered embed (the form, its error, and its inactive state; not the loading skeleton) ends with the `.canopy-watermark` footer and its "Report an issue" link, which stays last: the thank-you card goes in above it. The address is a constant (`FEEDBACK_EMAIL` in [form.ts](embed/src/form.ts)) because the esbuild bundle has no runtime env access.
-
 **Font loading**: the embed and the font picker both load fonts from `/api/fonts?family=...` ([font-css.ts](src/lib/font-css.ts)): self-hosted families as `@font-face` rules on `/fonts/*`, any other through Google Fonts, so the full picker catalogue works while the curated fonts never touch Google. `/fonts/*` carries `Access-Control-Allow-Origin: *` (next.config.ts) because embeds load them cross-origin.
 
 ### Appearance panel
