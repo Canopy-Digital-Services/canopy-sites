@@ -58,7 +58,7 @@ The crop is baked into the file. The site gets a photo that already fits its spo
 
 ## 5. The jobs
 
-Build one job, then stop for Michael's check on `http://sites.localhost:3006` before the next. Propose each job's screen in a few lines with one picture before building it.
+Build one job, then stop for Michael's check on `http://localhost:3006` before the next. Propose each job's screen in a few lines with one picture before building it.
 
 ### 5.1 The tool, from the Editor
 

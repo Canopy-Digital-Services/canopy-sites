@@ -37,7 +37,7 @@ Identify which layer a change touches before starting.
 
 - **The account's products decide the signed-in UI, never the hostname.** `productFor(entitlements)` (`src/lib/product.ts`, from `sitesEnabled`) picks the chrome in `src/app/(admin)/layout.tsx` and the browser title and favicon (`productMetadata`) there and in the operator layout: Sites accounts get the Sites wordmark, `SitesNav` (Quick Edit · Editor · Forms · Stats; Forms only once the account has a form or while an operator acts as the client, `sitesTabsFor` in `src/lib/sites-tabs.ts`), and the Sites title and favicon on every page, `/forms` and `/docs` included; every other account gets the Forms chrome, title, and favicon. Copy that names the product (docs page titles, the submission email footer) uses `productNameFor`. `sitesEnabled` is the plan's column, true only on `SITES`.
 - Sites-only routes (`/quick-edit`, `/editor`, `/stats`) live in `src/app/(admin)/(sites)/`, whose layout 404s for accounts without Sites.
-- Apart from routing an account to its home host, the hostname only brands logged-out pages (login, signup, password reset): `getHostProduct()` in `src/lib/product.ts` maps `sites.*` and `sites-*.*` to Sites, and the auth layout passes it to `AuthBrandMark` through `HostProductProvider` and to `productMetadata` for the title. It is branding, not access control.
+- Apart from routing an account to its home host, the hostname only brands logged-out pages (login, signup, password reset): `getHostProduct()` in `src/lib/product.ts` maps `forms.*` and `forms-*.*` to Forms and every other host, plain `localhost` included, to Sites, and the auth layout passes it to `AuthBrandMark` through `HostProductProvider` and to `productMetadata` for the title. It is branding, not access control.
 
 ## Rules every change follows
 
@@ -64,7 +64,7 @@ npm run db:migrate -- --name x  # prisma migrate dev (creates + applies migratio
 
 The portal's own scripts are in `apps/portal/package.json`. Dependencies go to the workspace that uses them (`npm install <pkg> -w @canopy/portal`); npm `overrides` only work in the root `package.json`. `npm run fonts:sync` downloads the self-hosted font set from Fontsource (`npm pack`, not installed) into `public/fonts/`, `src/lib/self-hosted-fonts.json`, and the admin fonts in `src/app/fonts/`. Output is committed. The catalog is the curated picker lists plus `EXTRA_FAMILIES` in `scripts/sync-fonts.ts`; to self-host a new font, add it there and rerun. `-- --update` refetches everything.
 
-`npm run build`, `npm run lint`, and `npm test` must pass before committing, and `docs/VERIFICATION_CHECKLIST.md` says which further checks a change needs. GitHub runs the three again, with the builder's tests and typecheck, on every push to `dev` and every pull request to `main` (CI, `.github/workflows/ci.yml`). Tests run in the container (`docker exec canopy-portal npm test`); never mock Prisma. The local stack is `docker-compose.dev.yml`: the portal at `http://localhost:3006` (Sites branding at `http://sites.localhost:3006`), and `docker exec canopy-portal <cmd>` runs in `apps/portal`. Never run `next build` on the host while the container's dev server shares `.next`.
+`npm run build`, `npm run lint`, and `npm test` must pass before committing, and `docs/VERIFICATION_CHECKLIST.md` says which further checks a change needs. GitHub runs the three again, with the builder's tests and typecheck, on every push to `dev` and every pull request to `main` (CI, `.github/workflows/ci.yml`). Tests run in the container (`docker exec canopy-portal npm test`); never mock Prisma. The local stack is `docker-compose.dev.yml`: Sites at `http://localhost:3006` and Forms at `http://forms.localhost:3006`, one portal, and `docker exec canopy-portal <cmd>` runs in `apps/portal`. Never run `next build` on the host while the container's dev server shares `.next`.
 
 This repo is developed in **WSL2 on Windows** with Docker Desktop. Plain `docker` / `docker compose` works here (verified 2026-08-14) and either form is fine for every command here. The Windows binary `docker.exe` drives the same daemon and is the fallback when WSL integration breaks (the symptom is plain `docker` vanishing from PATH after a Docker Desktop restart; full path `/mnt/c/Program Files/Docker/Docker/resources/bin/docker.exe`).
 
@@ -102,7 +102,7 @@ GitHub's merge commit lands on `main` only, so the branches diverge by exactly o
 
 | Environment | URL | Branch | Coolify app UUID |
 |-------------|-----|--------|------------------|
-| Local | `http://localhost:3006` | working copy | none |
+| Local | `http://forms.localhost:3006`, `http://localhost:3006` (Sites) | working copy | none |
 | Dev | `https://forms-dev.canopyds.com`, `https://sites-dev.canopyds.com` | `dev` | `wogw0skcsgck80cs4gscs0c0` |
 | Prod | `https://forms.canopyds.com`, `https://sites.canopyds.com` | `main` | `j80s80ow8ss4444kk40cscsc` |
 

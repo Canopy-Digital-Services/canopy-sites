@@ -4,7 +4,7 @@
 
 `npm test` (Vitest) covers decisions that have tests; this checklist is the quality gate for everything else. What must be tested is in `.claude/rules/tests.md`.
 
-**Local dev:** The app runs on **port 3006** (e.g. `http://localhost:3006`). Use this base URL for browser verification, API smoke tests, and embed testing below.
+**Local dev:** The app runs on **port 3006**: Sites at `http://localhost:3006`, Forms at `http://forms.localhost:3006`. API smoke tests answer on either.
 
 ---
 
@@ -91,10 +91,10 @@ Use the browser tools to verify UI changes. The checks below are scoped by what 
 1. Navigate to `http://localhost:3006/login`.
 2. Confirm the login page renders without errors.
 3. If you changed login/signup/reset logic, test the flow end-to-end.
-4. If you changed redirects, sign-in, or sign-out, repeat on `http://sites.localhost:3006`. An account stays on its home host throughout (a Forms account on `localhost:3006`, a Sites account on `sites.localhost:3006`), and on the other host sign-in links home and signed-in pages redirect there (`.claude/rules/auth.md`).
+4. If you changed redirects, sign-in, or sign-out, repeat on `http://forms.localhost:3006`. An account stays on its home host throughout (a Sites account on `localhost:3006`, a Forms account on `forms.localhost:3006`), and on the other host sign-in links home and signed-in pages redirect there (`.claude/rules/auth.md`).
 
 **Admin flow** (changes to admin UI):
-1. Navigate to `http://localhost:3006` and log in.
+1. Navigate to `http://localhost:3006` (`http://forms.localhost:3006` for a Forms account) and log in.
 2. Navigate to the area you changed (form list, form editor, settings, etc.).
 3. Confirm the UI renders correctly and interactions work (save, delete, reorder, etc.).
 4. Check the browser console for JavaScript errors.
@@ -104,8 +104,8 @@ Use the browser tools to verify UI changes. The checks below are scoped by what 
 1. In the admin UI, navigate to a form's editor and use the Integrate tab to get the embed snippet.
 2. Create a minimal test HTML file or use a test page that embeds the form:
    ```html
-   <div data-canopy-form="<formId>" data-base-url="http://localhost:3006"></div>
-   <script src="http://localhost:3006/embed.js" defer></script>
+   <div data-canopy-form="<formId>" data-base-url="http://forms.localhost:3006"></div>
+   <script src="http://forms.localhost:3006/embed.js" defer></script>
    ```
 3. Open it in the browser and confirm:
    - The form renders with all fields.

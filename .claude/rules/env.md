@@ -9,10 +9,10 @@ paths:
 | Variable | Notes |
 |----------|-------|
 | `DATABASE_URL` | Required. PostgreSQL connection string. |
-| `NEXTAUTH_URL` | Required. Public Forms URL: base for emailed links (`appUrlFor`), and when it starts with `https://` the session cookie is `Secure` with the `__Host-` prefix. The name predates Epic 28's removal of NextAuth. |
+| `NEXTAUTH_URL` | Required. Public Forms URL (local `http://forms.localhost:3006`): base for emailed links (`appUrlFor`), and when it starts with `https://` the session cookie is `Secure` with the `__Host-` prefix. The name predates Epic 28's removal of NextAuth. |
 | `NEXT_PUBLIC_APP_URL` | Build-time. Falls back to `NEXTAUTH_URL`. Must match the deployed public URL. |
 | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | Build-time. Keeps server action ids the same across builds, so open pages survive a deploy. See CLAUDE.md, Git and deployment. |
-| `SITES_URL` | Optional. Public URL of this environment's Sites host (`https://sites.canopyds.com`, `https://sites-dev.canopyds.com`, local `http://sites.localhost:3006`). Base for password-reset and notification links sent to Sites accounts. Unset means those links use `NEXTAUTH_URL`. |
+| `SITES_URL` | Optional. Public URL of this environment's Sites host (`https://sites.canopyds.com`, `https://sites-dev.canopyds.com`, local `http://localhost:3006`). Base for password-reset and notification links sent to Sites accounts. Unset means those links use `NEXTAUTH_URL`. |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | Required if email is enabled. |
 | `SMTP_FROM` | Optional, defaults to `SMTP_USER`. |
 | `SMTP_FROM_SITES` | Optional. The From for every email to a Sites account (`senderFor` in `src/lib/product.ts`), `Canopy Sites <sites@canopyds.com>` in production: a send-as identity on the same SMTP login. Unset means `SMTP_FROM`. |
