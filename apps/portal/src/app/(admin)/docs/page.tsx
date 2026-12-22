@@ -53,7 +53,7 @@ function Tile({ slug, title, description, icon }: TileProps) {
 
 export default async function DocsPage() {
   const { sitesEnabled } = await getCurrentEntitlements();
-  const index = await getDocBySlug("index");
+  const index = await getDocBySlug("index", sitesEnabled);
   const allDocs = await getAllDocs(sitesEnabled);
 
   if (!index) {

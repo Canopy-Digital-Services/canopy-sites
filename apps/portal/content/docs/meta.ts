@@ -4,16 +4,21 @@
 // When adding a new doc page: create the .md file with frontmatter (title,
 // description, icon) and add its slug to the appropriate group below.
 //
-// A group marked `sites` is about a Canopy Sites website: only accounts with
-// Canopy Sites see it or can open its pages (`docsNavFor` in src/lib/docs.ts).
+// Each product has its own list. A Canopy Sites account's owner doesn't build
+// forms, so it gets one page about reading them, not the builder's pages.
 
-export const docsNav = [
+export type DocsNavGroup = { group: string; slugs: readonly string[] };
+
+export const formsDocsNav: readonly DocsNavGroup[] = [
   { group: "Get started", slugs: ["index", "forms"] },
-  { group: "Your website", slugs: ["photos", "editing-together"], sites: true },
   { group: "Design & publish", slugs: ["appearance", "publishing", "hosted-forms"] },
   { group: "Operate", slugs: ["submissions", "account"] },
   { group: "Help", slugs: ["troubleshooting"] },
-] as const;
+];
 
-export type DocsNav = typeof docsNav;
-export type DocsGroup = DocsNav[number];
+// Its "index" is sites-index.md (src/lib/docs.ts).
+export const sitesDocsNav: readonly DocsNavGroup[] = [
+  { group: "Get started", slugs: ["index"] },
+  { group: "Your website", slugs: ["photos", "editing-together", "site-forms"] },
+  { group: "Your account", slugs: ["account"] },
+];

@@ -86,7 +86,7 @@ export default async function AdminLayout({
         {children}
       </TopNavLayout>
       <Suspense fallback={null}>
-        <HelpBubble accountEmail={session.user?.email ?? ""} welcome={welcome} />
+        <HelpBubble accountEmail={session.user?.email ?? ""} sitesEnabled={entitlements.sitesEnabled} welcome={welcome} />
       </Suspense>
       {entitlements.requiresPlanResolution && (
         <PlanResolutionDialog

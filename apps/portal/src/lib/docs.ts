@@ -2,7 +2,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import matter from "gray-matter";
 import GithubSlugger from "github-slugger";
-import { docsNav } from "../../content/docs/meta";
+import { formsDocsNav, sitesDocsNav, type DocsNavGroup } from "../../content/docs/meta";
 
 const docsDir = path.join(process.cwd(), "content/docs");
 
@@ -59,30 +59,26 @@ export function extractHeadings(markdown: string): DocHeading[] {
   return headings;
 }
 
-export type DocsNavGroup = { group: string; slugs: readonly string[] };
-
 /**
- * The help pages an account is shown: every group, less the ones about a
- * Canopy Sites website for an account without one. The sidebar, the index
- * tiles, previous and next, and whether a page opens at all go by this.
+ * The help pages an account is shown, which its product decides. The
+ * sidebar, the index tiles, previous and next, and whether a page opens at
+ * all go by this.
  */
-export function docsNavFor(sitesEnabled: boolean): DocsNavGroup[] {
-  return docsNav.filter((g) => sitesEnabled || !("sites" in g && g.sites));
+export function docsNavFor(sitesEnabled: boolean): readonly DocsNavGroup[] {
+  return sitesEnabled ? sitesDocsNav : formsDocsNav;
 }
 
 function orderedSlugs(sitesEnabled: boolean): string[] {
   return docsNavFor(sitesEnabled).flatMap((g) => [...g.slugs]);
 }
 
-function groupForSlug(slug: string): string {
-  for (const group of docsNav) {
-    if ((group.slugs as unknown as string[]).includes(slug)) return group.group;
-  }
-  return "";
+function groupForSlug(slug: string, sitesEnabled: boolean): string {
+  return docsNavFor(sitesEnabled).find((g) => g.slugs.includes(slug))?.group ?? "";
 }
 
-async function readDoc(slug: string): Promise<Doc | null> {
-  const filePath = path.join(docsDir, `${slug}.md`);
+async function readDoc(slug: string, sitesEnabled: boolean): Promise<Doc | null> {
+  const file = slug === "index" && sitesEnabled ? "sites-index" : slug;
+  const filePath = path.join(docsDir, `${file}.md`);
   let raw: string;
   try {
     raw = await fs.readFile(filePath, "utf-8");
@@ -108,7 +104,7 @@ async function readDoc(slug: string): Promise<Doc | null> {
     title,
     description,
     icon,
-    group: groupForSlug(slug),
+    group: groupForSlug(slug, sitesEnabled),
     content,
     headings: extractHeadings(content),
   };
@@ -117,12 +113,13 @@ async function readDoc(slug: string): Promise<Doc | null> {
 /** The help pages this account is shown, in the manifest's order. */
 export async function getAllDocs(sitesEnabled: boolean): Promise<Doc[]> {
   const slugs = orderedSlugs(sitesEnabled);
-  const docs = await Promise.all(slugs.map((s) => readDoc(s)));
+  const docs = await Promise.all(slugs.map((s) => readDoc(s, sitesEnabled)));
   return docs.filter((d): d is Doc => d !== null);
 }
 
-export async function getDocBySlug(slug: string): Promise<Doc | null> {
-  return readDoc(slug);
+/** One help page, or null when there is none or this account isn't shown it. */
+export async function getDocBySlug(slug: string, sitesEnabled: boolean): Promise<Doc | null> {
+  return orderedSlugs(sitesEnabled).includes(slug) ? readDoc(slug, sitesEnabled) : null;
 }
 
 export function getPrevNext(slug: string, docs: Doc[]): {
