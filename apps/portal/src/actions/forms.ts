@@ -20,6 +20,7 @@ import { revalidatePath } from "next/cache";
 import { slugify } from "@/lib/utils";
 import { fieldProblem, savedField } from "@/lib/field-rules";
 import { requireId, requireIds } from "@/lib/ids";
+import { contactOf } from "@/lib/submission-contact";
 
 type FieldInput = {
   name?: string; // Optional on create, ignored on update
@@ -199,6 +200,20 @@ export async function deleteField(
   }
 
   await prisma.field.delete({ where: { id: field.id } });
+
+  // Purging a name, email or phone takes it out of the columns kept from it.
+  if (purgeData && ["NAME", "EMAIL", "PHONE"].includes(field.type)) {
+    const fields = await prisma.field.findMany({ where: { formId: form.id }, orderBy: { order: "asc" } });
+    const submissions = await prisma.submission.findMany({
+      where: { formId: form.id },
+      select: { id: true, data: true },
+    });
+    await prisma.$transaction(
+      submissions.map(({ id, data }) =>
+        prisma.submission.update({ where: { id }, data: contactOf(fields, data as Record<string, unknown>) })
+      )
+    );
+  }
 
   // Reorder remaining fields
   const remaining = await prisma.field.findMany({

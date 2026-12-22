@@ -487,11 +487,17 @@ model Submission {
   meta      Json // IP hash, user agent, referrer, origin
   isSpam    Boolean          @default(false)
   status    SubmissionStatus @default(NEW)
+  // Who sent it, from the first question of each type that was answered:
+  // the email lowercased, the phone in E.164 (src/lib/submission-contact.ts).
+  name      String?
+  email     String?
+  phone     String?
   createdAt DateTime         @default(now())
 
   form Form @relation(fields: [formId], references: [id], onDelete: Cascade)
 
   @@index([formId])
+  @@index([formId, createdAt])
   @@index([status])
   @@index([isSpam])
   @@map("submissions")

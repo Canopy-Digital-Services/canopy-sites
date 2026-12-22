@@ -5,6 +5,7 @@ import { validateOrigin, getClientIP, hashIP } from "@/lib/validation";
 import { isRateLimited } from "@/lib/rate-limit";
 import { queueNewSubmissionNotification } from "@/lib/email-queue";
 import { buildSubmissionEmailExtras } from "@/lib/submission-email";
+import { contactOf } from "@/lib/submission-contact";
 
 const POST_RATE_LIMIT = { max: 10, windowMs: 60 * 1000 };
 const MAX_PAYLOAD_SIZE = 64 * 1024;
@@ -130,6 +131,7 @@ export async function POST(
         meta: meta as Prisma.InputJsonValue,
         isSpam,
         status: "NEW",
+        ...contactOf([field], formData),
       },
     });
 

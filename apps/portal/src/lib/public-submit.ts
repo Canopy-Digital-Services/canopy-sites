@@ -5,6 +5,7 @@ import { validateOrigin, isAppOrigin, getClientIP, hashIP } from "@/lib/validati
 import { isRateLimited } from "@/lib/rate-limit";
 import { queueNewSubmissionNotification } from "@/lib/email-queue";
 import { buildSubmissionEmailExtras } from "@/lib/submission-email";
+import { contactOf } from "@/lib/submission-contact";
 import {
   upsertLimitNotification,
 } from "@/lib/data-access/notifications";
@@ -238,6 +239,7 @@ export async function handlePublicSubmit({
       meta: meta as Prisma.InputJsonValue,
       isSpam,
       status: "NEW",
+      ...contactOf(form.fields, data),
     },
   });
 

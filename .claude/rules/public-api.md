@@ -25,7 +25,7 @@ Code paths are relative to `apps/portal/`.
 
 `src/lib/public-submit.ts` is where submission gates and server-only guardrails belong; per-field rules live in `embed/src/validation.ts`. Note the single-field route's divergence below.
 
-`handlePublicSubmit` in `src/lib/public-submit.ts` is the full gate order, shared by the **embed and submit routes only**: type gate → published gate → origin → rate limit → `stopAt` → `maxSubmissions` → payload size → keys and field validation → honeypot → store the fields → queue email. Add a new submission-side rule here so both routes get it. The embed route's GET carries its own copies of the type and published gates.
+`handlePublicSubmit` in `src/lib/public-submit.ts` is the full gate order, shared by the **embed and submit routes only**: type gate → published gate → origin → rate limit → `stopAt` → `maxSubmissions` → payload size → keys and field validation → honeypot → store the fields and who sent them (`contactOf`, `src/lib/submission-contact.ts`) → queue email. Add a new submission-side rule here so both routes get it. The embed route's GET carries its own copies of the type and published gates.
 
 - **Embed API**: GET returns the embed-safe definition plus ordered fields. POST runs the full gate order. Rate limits: GET 60/min, POST 10/min per hashed IP. The IP comes from `clientIPFromHeaders` (`src/lib/validation.ts`), which trusts Cloudflare's `CF-Connecting-IP` first because the origin is reachable only through the tunnel; never put a client-controlled header such as the first `X-Forwarded-For` entry ahead of it, or every rate limit becomes bypassable.
 - **Submit API**: POST only, for white-box HTML forms that never fetch a schema.
