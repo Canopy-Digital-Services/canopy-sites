@@ -21,7 +21,7 @@ The bell at the top of the page counts what's new across your forms.
 
 Each new submission is emailed to the people on that form's list, with everything the visitor sent. Reply to the email and your answer goes to the visitor.
 
-A new form emails everyone on your account. To add or remove someone, ask in **Quick Edit** and send the request it writes. Someone without a login here first gets an email asking them to confirm, and gets no submissions until they do.
+A new form emails everyone on your account. To add or remove someone, ask in **Quick Edit**. Someone without a login here first gets an email asking them to confirm, and gets no submissions until they do.
 
 You get an email for each of the first 20 submissions in a day. After that, the rest of the day's arrive as one email the next day, saying how many came in to each form.
 
@@ -45,4 +45,19 @@ Click **Export** above the list, then **Export CSV** for a file that opens in a 
 
 ## Changing a form
 
-Canopy builds the forms on your website. To change one, ask in **Quick Edit** and send the request it writes.
+On a form Canopy built, you can change the wording of its questions in **Quick Edit** or on the **Editor**. To add or remove a question, ask in **Quick Edit** and send the request it writes.
+
+On a form you made, ask **Quick Edit** for any change. A question you remove stops being asked, and the answers it already got stay with their submissions.
+
+## Making your own form
+
+Some sites can have forms you make yourself: a signup for an event, a waitlist, a short survey.
+
+1. Open **Quick Edit** and say what the form is for, what to call it, and what you need to know from people.
+2. Answer what it asks. It writes the questions, and tells you who will be emailed.
+3. Click **Preview** to see the form on your website, and **Publish** when it's right.
+4. Share the form's link, which **Quick Edit** gives you. The form isn't in your website's menu.
+
+You can give a form a last day, after which its page says it's closed, a limit on how many submissions it takes, and your own thank-you message. Just ask.
+
+If your site can't have its own forms yet, **Quick Edit** writes a request to Canopy instead.

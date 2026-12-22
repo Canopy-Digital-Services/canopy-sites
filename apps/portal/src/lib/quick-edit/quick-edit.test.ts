@@ -64,6 +64,17 @@ describe("a proposal's result", () => {
   });
 });
 
+describe("a form's result", () => {
+  const emails = { title: "Saturday Ride", people: [{ email: "ana@shop.example", name: "Ana", confirmed: true }, { email: "pat@shop.example", name: null, confirmed: false }] };
+
+  it("gives a new form's address, and who is emailed for the model to check with the owner", () => {
+    const text = proposalResult({ summary: "A form", changes: [], warnings: [], forms: [{ title: "Saturday Ride", url: "https://shop.example/forms/ride", emails }] });
+    expect(text).toContain('Once published, the form "Saturday Ride" is at https://shop.example/forms/ride.');
+    expect(text).toContain("Ana (ana@shop.example); pat@shop.example, once they click the link they were emailed to confirm.");
+    expect(text).toContain("ask whether to add or remove anyone");
+  });
+});
+
 describe("a page's result", () => {
   it("says which lines the owner can change and lists the pages to read next", () => {
     const text = pageResult({ path: "/plans", title: "Plans", lines: ["[pages/plans/hero/headline] Train with us", "Unlimited"], links: ["/", "/classes"] });
