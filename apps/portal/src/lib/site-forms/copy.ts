@@ -83,6 +83,7 @@ async function copyForm(site: CopiedSite, entry: SiteForm, row: Row): Promise<vo
     stopAt: entry.closesOn ? endOfDay(entry.closesOn, site.account.timeZone) : null,
     maxSubmissions: entry.places ?? null,
     turnstile: Boolean(entry.turnstile),
+    ownerMade: !entry.madeByCanopy,
     published: true,
   };
   if (differs(wanted, row)) await prisma.form.update({ where: { id: row.id }, data: wanted });

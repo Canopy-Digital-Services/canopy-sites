@@ -453,6 +453,7 @@ model Form {
   // Both are null on a form built here.
   siteId                    String?
   key                       String?
+  ownerMade                 Boolean   @default(false) // A site's form its owner made in Quick Edit; false for one Canopy built
   turnstile                 Boolean   @default(false) // The site's page shows Turnstile's check, so a response without its token is spam
   createdAt                 DateTime  @default(now())
 

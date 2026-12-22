@@ -104,6 +104,11 @@ describe("the copy of a site's forms", () => {
     vi.restoreAllMocks();
   });
 
+  it("knows a form the owner made from one Canopy built", async () => {
+    const { form } = await siteWith([{ ...CONTACT, madeByCanopy: true }, { ...CONTACT, id: "ride", madeByCanopy: undefined }]);
+    expect([(await form("contact")).ownerMade, (await form("ride")).ownerMade]).toEqual([false, true]);
+  });
+
   it("follows a rewording, and keeps who is emailed as the account set it", async () => {
     const { form, publish } = await siteWith([CONTACT]);
     await prisma.form.update({ where: { id: (await form("contact")).id }, data: { notifyEmails: ["desk@shop.example"] } });
