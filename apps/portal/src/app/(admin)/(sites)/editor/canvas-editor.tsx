@@ -1191,9 +1191,9 @@ function ScopedQuickEdit({ selected, onChanged }: { selected: Selected; onChange
           }}
           placeholder="What would you like to change?"
           maxLength={2000}
-          rows={2}
+          rows={1}
           autoFocus
-          className="min-h-[2.75rem] resize-none"
+          className="min-h-8 py-1 leading-[1.375rem] md:leading-[1.375rem]"
           aria-label="What would you like to change?"
         />
         <Tooltip>

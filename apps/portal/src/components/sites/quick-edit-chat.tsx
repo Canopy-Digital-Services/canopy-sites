@@ -192,8 +192,8 @@ export function QuickEditChat({
               attached.add(files);
             }}
             maxLength={2000}
-            rows={2}
-            className="min-h-[2.75rem] resize-none"
+            rows={1}
+            className="min-h-8 py-1 leading-[1.375rem] md:leading-[1.375rem]"
             aria-label={label}
           />
           <Button type="submit" disabled={isPending || attached.sending || (!draft.trim() && attached.photos.length === 0)}>
