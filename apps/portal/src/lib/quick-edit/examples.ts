@@ -1,8 +1,7 @@
 /**
  * Quick Edit's example requests, built from the site's own content so they
- * name its real classes, prices, and people, never another business's. A
- * click puts one in the message box for the owner to change before sending:
- * each example proposes a change the owner didn't ask for yet.
+ * name its real classes, prices, and people, never another business's. The
+ * chat shows each in quotation marks, so a quote inside one is single.
  */
 
 const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
@@ -97,7 +96,7 @@ function teamBio(team: unknown): string | null {
 
 function faqAnswer(faqs: unknown): string | null {
   const question = str(list(faqs)[0]?.question);
-  return question ? `Change the answer to "${question}"` : null;
+  return question ? `Change the answer to ‘${question}’` : null;
 }
 
 /** Up to three examples, in this order of preference, from what the site has. */

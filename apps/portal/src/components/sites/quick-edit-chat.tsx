@@ -56,7 +56,6 @@ export function QuickEditChat({
   const [isPending, startTransition] = useTransition();
   const seq = useRef(0);
   const endRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
   const attached = usePhotos(refused);
   // Quick Edit's own page before the first message: examples and the illustration.
   const empty = messages.length === 0 && !newForm;
@@ -110,15 +109,7 @@ export function QuickEditChat({
             <div className="min-w-0 flex-1">
               {examples ? (
                 <Suspense fallback={null}>
-                  {/* An example names a real class or price, so it goes into the box
-                      for the owner to change, never straight to the model. */}
-                  <Examples
-                    examples={examples}
-                    onPick={(text) => {
-                      setDraft(text);
-                      inputRef.current?.focus();
-                    }}
-                  />
+                  <Examples examples={examples} />
                 </Suspense>
               ) : null}
             </div>
@@ -175,7 +166,6 @@ export function QuickEditChat({
         >
           {newForm ? null : <AttachPhotoButton onFiles={attached.add} disabled={isPending} />}
           <Textarea
-            ref={inputRef}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -206,16 +196,15 @@ export function QuickEditChat({
   );
 }
 
-function Examples({ examples, onPick }: { examples: Promise<string[]>; onPick: (text: string) => void }) {
+/** What an owner might type, shown to read and never to click: it's rarely the change they came to make. */
+function Examples({ examples }: { examples: Promise<string[]> }) {
   const list = use(examples);
   if (list.length === 0) return null;
   return (
-    <div className="flex flex-wrap gap-2">
+    <ul className="space-y-2 text-sm text-muted-foreground">
       {list.map((s) => (
-        <Button key={s} variant="outline" size="sm" className="h-auto max-w-full whitespace-normal py-1.5 text-left font-normal" onClick={() => onPick(s)}>
-          {s}
-        </Button>
+        <li key={s}>“{s}”</li>
       ))}
-    </div>
+    </ul>
   );
 }
