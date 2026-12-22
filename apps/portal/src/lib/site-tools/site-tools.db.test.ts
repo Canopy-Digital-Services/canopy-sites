@@ -498,6 +498,22 @@ describe("refresh and publish", () => {
     expect(cs).toMatchObject({ status: "PUBLISHED", publishedCommit: "b".repeat(40) });
   });
 
+  it("copies the site's forms when it is read, and as published without waiting for the next read", async () => {
+    const { ctx, site } = await siteAccount();
+    const question = { id: "email", type: "email", label: "Email" };
+    builder.content = { ...structuredClone(CONTENT), forms: [{ id: "contact", madeByCanopy: true, title: "Contact us", questions: [question] }] };
+    const { changeSetId, buildId } = await tools.proposeChange(ctx, { summary: "Reword", ops: [{ collection: "forms", op: "replace", path: "/0/questions/0/label", value: "Your email" }] });
+    const label = async () => (await prisma.field.findFirstOrThrow({ where: { form: { siteId: site.id, key: "contact" }, name: "email" } })).label;
+    expect(await label()).toBe("Email");
+    await tools.refreshChange(ctx.accountId, changeSetId);
+    await tools.publishChange(ctx, changeSetId, buildId, { name: "Owner", email: "owner@test.invalid" });
+    expect(await label()).toBe("Your email");
+
+    await expect(
+      tools.proposeChange(ctx, { summary: "Add a question", ops: [{ collection: "forms", op: "add", path: "/0/questions/-", value: { id: "fax", type: "phone", label: "Fax" } }] }),
+    ).rejects.toThrow("Canopy built this form");
+  });
+
   it("refuses to publish a change whose preview hasn't finished or failed", async () => {
     const { ctx } = await siteAccount();
     builder.buildStatus = "running";

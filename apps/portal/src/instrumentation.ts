@@ -5,4 +5,9 @@ export async function register() {
   // What the last process left unsent, then whatever has come due.
   wakeSubmissionEmails();
   setInterval(wakeSubmissionEmails, 60_000).unref();
+
+  const { deleteOldSpam } = await import("@/lib/site-forms/spam");
+  const sweepSpam = () => deleteOldSpam().catch((error) => console.error("Old spam not deleted:", error));
+  sweepSpam();
+  setInterval(sweepSpam, 60 * 60_000).unref();
 }

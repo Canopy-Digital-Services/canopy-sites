@@ -58,6 +58,7 @@ import { parseCrop } from "@/lib/site-media/framing";
 import { MediaError } from "@/lib/site-media/preflight";
 import { sessionCanUseAccount } from "@/lib/data-access/memberships";
 import { personName } from "@/lib/person";
+import { copySiteForms } from "@/lib/site-forms/copy";
 import { builderFailure } from "./builder-failure";
 import { pageText, type PageText } from "./page-text";
 import { changedFields, type FieldChange } from "./changes";
@@ -353,6 +354,7 @@ async function readSite(site: ToolSite): Promise<SiteRead> {
   if (contractVersion && contractVersion !== site.contractVersion) {
     await prisma.site.update({ where: { id: site.id }, data: { contractVersion } });
   }
+  await copySiteForms(site, content);
   return { commit, published: content, guide: guideOf(guide, site.slug) };
 }
 
@@ -1121,9 +1123,10 @@ export async function publishChange(ctx: ToolContext, changeSetId: string, build
   // since the draft was saved applies to it. A branch that has moved is the
   // builder's to refuse ("changed since"), so only the draft's own base is checked.
   const read = await readSite(changeSet.site);
+  let live: RawContent | null = null;
   if (read.commit === changeSet.baseCommit) {
     try {
-      check(changeSet.site, read.published, sent, read.guide);
+      live = check(changeSet.site, read.published, sent, read.guide);
     } catch (err) {
       if (!(err instanceof ToolError)) throw err;
       await prisma.changeSet.updateMany({
@@ -1169,6 +1172,7 @@ export async function publishChange(ctx: ToolContext, changeSetId: string, build
     throw new ToolError(builderFailure("publish", err, { slug: changeSet.site.slug, changeSetId: changeSet.id }));
   }
   await recordPublish(changeSet, sent, commit, ctx.userId);
+  if (live) await copySiteForms(changeSet.site, live);
   // The repo holds them now.
   await forgetMedia(changeSet.siteId, media);
   await doneEditing(changeSet.siteId, ctx);

@@ -14,7 +14,7 @@ import type { Form, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { sendAlert } from "@/lib/alerts";
 import { sendEmail, sendNewSubmissionNotification } from "@/lib/email";
-import { buildSubmissionEmailExtras, renderHeldEmail } from "@/lib/submission-email";
+import { buildSubmissionEmailExtras, renderHeldEmail, type EmailField } from "@/lib/submission-email";
 import { getAccountEntitlements } from "@/lib/data-access/entitlements";
 import { listAccountMemberEmails } from "@/lib/data-access/memberships";
 import { getAccountTimeZone } from "@/lib/data-access/accounts";
@@ -119,6 +119,17 @@ async function senderOf(accountId: string) {
   };
 }
 
+/**
+ * What an email lists: the form's questions, a retired one only where it was
+ * answered, then any answer to a question a site's page has and its copy here
+ * doesn't yet (src/lib/site-forms/copy.ts), by its id.
+ */
+function questionsOf(form: DueSubmission["form"], data: Record<string, unknown>): EmailField[] {
+  const known = form.fields.filter((f) => !f.retiredAt || f.name in data);
+  const unknown = Object.keys(data).filter((name) => !form.fields.some((f) => f.name === name));
+  return [...known, ...unknown.map((name) => ({ name, label: name, type: "TEXT", options: null }))];
+}
+
 async function sendOne(submission: DueSubmission, attempts: number, now: Date): Promise<void> {
   const { form } = submission;
   const sender = await senderOf(form.accountId);
@@ -142,7 +153,7 @@ async function sendOne(submission: DueSubmission, attempts: number, now: Date): 
   // questions would report them as left blank.
   const only = (submission.meta as { onlyField?: string } | null)?.onlyField;
   const extras = form.emailIncludeResponses
-    ? buildSubmissionEmailExtras(only ? form.fields.filter((f) => f.name === only) : form.fields, data, form.honeypotField)
+    ? buildSubmissionEmailExtras(only ? form.fields.filter((f) => f.name === only) : questionsOf(form, data), data, form.honeypotField)
     : null;
 
   const unsent: string[] = [];

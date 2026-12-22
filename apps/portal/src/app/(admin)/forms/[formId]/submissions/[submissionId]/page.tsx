@@ -13,6 +13,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PageContent } from "@/components/patterns/page-content";
+import { SPAM_REASONS, type SpamReason } from "@/lib/site-forms/spam";
 import { LocalTime } from "@/components/local-time";
 
 export default async function SubmissionDetailPage({
@@ -80,6 +81,8 @@ export default async function SubmissionDetailPage({
     origin?: string;
   };
 
+  const spamReason = SPAM_REASONS[submission.spamReason as SpamReason];
+
   // Set only for a Sites account, whose owner answers from here.
   const { email, phone } = (await getCurrentEntitlements()).sitesEnabled ? submission : { email: null, phone: null };
 
@@ -119,6 +122,7 @@ export default async function SubmissionDetailPage({
           {submission.status}
         </Badge>
         {submission.isSpam && <Badge variant="destructive">SPAM</Badge>}
+        {spamReason && <span className="text-sm text-muted-foreground">Marked as spam: {spamReason}</span>}
         <span className="text-sm text-muted-foreground">
           <LocalTime value={submission.createdAt} />
         </span>

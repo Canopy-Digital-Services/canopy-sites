@@ -36,7 +36,7 @@ const nextConfig: NextConfig = {
         // public submission endpoints are meant to be used from other sites.
         // /demo and /canvas set their own CSP (sandbox plus frame-ancestors):
         // a header set here would replace the route's.
-        source: "/((?!f/|api/embed/|api/submit/|embed\\.js|demo(?:/|$)|canvas/).*)",
+        source: "/((?!f/|api/embed/|api/submit/|api/site-forms/|embed\\.js|demo(?:/|$)|canvas/).*)",
         headers: [
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },

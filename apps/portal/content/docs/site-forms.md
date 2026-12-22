@@ -35,9 +35,9 @@ Type a name, an email address, a phone number, or any word from an answer in the
 - **New**: the ones nobody has opened yet.
 - **Read**: the ones someone has opened.
 - **Archived**: the ones you've put away.
-- **Spam**: the ones marked as spam. Nothing here is deleted, and you get no email about them.
+- **Spam**: the ones marked as spam. You get no email about them, and they're deleted after 30 days.
 
-If a real message landed in **Spam**, open it and click **Not Spam**.
+If a real message landed in **Spam**, open it and click **Not Spam** to keep it.
 
 ## Exporting
 

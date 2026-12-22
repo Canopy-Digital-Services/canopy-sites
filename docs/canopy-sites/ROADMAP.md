@@ -162,15 +162,13 @@ Goal: a new client claims their portal and edits their copy before any visitor c
 
 ### E45 · A site's forms from its build
 
-Goal: a site's form is part of the site (PRD D68): written with its pages, in its own markup and styles, working the moment the site does, with what it takes in landing in the client's account and nothing rewired after linking. No embed. Today a site embeds a Forms form by its id, built after linking acting as the client, with its id committed after that (as of 2026-11-21).
+Goal: a site's form is part of the site (PRD D68): written with its pages, in its own markup and styles, working the moment the site does, with what it takes in landing in the client's account and nothing rewired after linking. No embed. Sites still embed a Forms form by its id (as of 2026-12-21).
 
-- **The form is written during the build** (Site Build Checklist), as a definition in the site's repo, and a component in the site kit (E41) draws it at build. A choice can list the site's services (E56), since both come from one build.
-- **The portal learns a site's forms from the site**, at Link a site and at each publish, so the owner's Forms tab names them and answers are checked and labeled. Nobody builds a site's form in the Forms builder.
-- **Sending goes to the portal**, on the route Forms' own forms post to and through the same checks. A form is named within its site (`contact`), so the template is written once, before any account exists, and the origins it accepts are the site's hostnames.
-- **What runs in the visitor's browser is a package the site builds in**, written once for every site.
-- The test site first, then canopyds.com. Both embed a form by id today, and the embed by id is owed nothing once they have moved.
-- Open for the epic doc: where the definition sits (in the contract, its labels marked for the owner as other text is, or a file beside it); the sending route as a versioned agreement, since a site carries the package it was built with until its next build; what a visitor without JavaScript gets; a site with a server (D62), whose form is D53's slot with another provider; whether Forms' embed is drawn by the same package.
-- Acceptance: a site from the starter with a form definition, once linked, serves a working form whose submissions land in the client's account, with no commit after linking and no request to the portal until a visitor sends.
+- **Built**: the definition (the contract's `forms` collection, from 0.10.0), the portal's copy of it, and the address it sends to (`.claude/rules/public-api.md`, "Site forms").
+- **Next, canopyds.com's two forms, then the test site's**: each gets its entry and a component that draws it at build, and its embed goes. The contact form keeps its row and its responses, taking the site and the key `contact`; a month after its page changes, its row stops answering the embed. The component and its script are a copy in each site until the site kit (E41) holds them.
+- **Then quick forms**: an owner asks for one in Quick Edit, which adds an entry to the draft, and it goes live at `/forms/<name>` when they publish. They add and remove questions on a form they made; on one Canopy built they reword.
+- A site with a server (D62) has D53's slot with another provider, not this.
+- Acceptance: a site from the starter with a form in its content, once linked, serves a working form whose submissions land in the client's account, with no commit after linking and no request to the portal until a visitor sends.
 
 ---
 
