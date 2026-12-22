@@ -19,7 +19,7 @@ Phase 4  Production on nginx          [webber]             E36                  
 Phase 5  Client 1                     [its repo]           E40                        (its claim is in the MVP)
 Phase 6  Site kit                     [site-kit, starter]  E41                        (before the next client site)
 Phase 7  New client builds            [webber, this repo]  E43 → E44, E45             (before the next site built from scratch)
-Phase 8  Launch readiness             [this repo, webber]  E49, E65                   (alert mail in the MVP; the outside check and records after it)
+Phase 8  Launch readiness             [this repo, webber]  E65                        (after the MVP; alert mail shipped in 5.30.0)
 Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E52   (Services now, then button and menu text; after the MVP: the tab for images, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
 Phase 10 Keeping a site true          [this repo]          E58, E59, E60, E61         (order to decide)
 Phase 11 Passkeys                     [this repo]          E62                        (after the MVP)
@@ -31,16 +31,15 @@ Every site on Sites deploys through its own Coolify app until E36: publish is a 
 
 Nothing has launched (PRD D51). The MVP is the owners of today's client sites (the test site and Clients 1 to 3; the key is the Nextcloud page "Client Sites") claiming their portal, editing, previewing, and publishing safely. Its work, in order; an item leaves this list when it ships:
 
-1. **E49, alert mail**: a failed publish, build, or nightly rebuild mails the mailbox the reader watches.
-2. **Mail that can carry a launch**: before the first claim link goes to a client, Michael moves the mail account up a plan (his decision, 2026-12-09; the private page has the plans and their ceilings). The portal sends through the account that carries Canopy's own mailboxes and a client's, under one daily ceiling. Past it the provider refuses the mail, and the portal's mail stops almost silently: the operator sees "Copy the link instead" for a claim link, a request to Michael waits in the operator console with no email, and a submission notification fails in the container's output only. Not done as of 2026-12-09; this item goes when the plan has changed. A sender of the portal's own comes with Forms opening to the public (Not scheduled).
-3. **The Editor and Quick Edit for a first owner**:
+1. **Mail that can carry a launch**: before the first claim link goes to a client, Michael moves the mail account up a plan (his decision, 2026-12-09; the private page has the plans and their ceilings). The portal sends through the account that carries Canopy's own mailboxes and a client's, under one daily ceiling. Past it the provider refuses the mail, and the portal's mail stops almost silently: the operator sees "Copy the link instead" for a claim link, a request to Michael waits in the operator console with no email, and a submission notification fails in the container's output only. Not done as of 2026-12-09; this item goes when the plan has changed. A sender of the portal's own comes with Forms opening to the public (Not scheduled).
+2. **The Editor and Quick Edit for a first owner**:
    - Text that art is drawn against is Canopy's (PRD D56). On each site: lock the field's address on the `Site` row, take its mark out of the template, and keep the guide's list of them so Quick Edit offers the request to Michael. canopyds.com's hero headline is the known one, and its `Marked.astro` on marked text goes; Client 1's and the test site's guides list theirs.
    - Quick Edit on a phone (Michael, 2026-12-11: a phone is where most owners will use Quick Edit). An owner on a phone signs in, asks for a change with or without a photo, previews it, and publishes, checked on a real iPhone and a real Android phone. At 390 px wide the Quick Edit and preview pages fit with no sideways scroll (a headless browser on the local stack, 2026-12-11). Unchecked: the on-screen keyboard over the message box, a photo from the camera or the library, a whole conversation, the preview and publish, and the tap targets (the photo button is 28 px, Send, Preview, and Discard 32 px). The rest of the portal on a phone is E60.
    - The photo tool (E64; in the MVP by Michael's decision, 2026-12-11): an owner frames a photo in its spot themselves.
-4. **Epics 33, 37, and 38 closed**: their unticked acceptance boxes, mostly Michael's own checks.
-5. **Client 1's claim** (Epic 40, 4.7): the first client owner.
-6. **Client 2's claim** (Epic 46).
-7. **Client 3 onto Sites**, through the Sites Onboarding Runbook, its form going to an outside provider (PRD D53). What is left is in its repo (the contract, its copy into content files, the site guide) and the link, which can happen on a `canopyds.com` name before its domain is live; the operator edits the hostnames at launch.
+3. **Epics 33, 37, and 38 closed**: their unticked acceptance boxes, mostly Michael's own checks.
+4. **Client 1's claim** (Epic 40, 4.7): the first client owner.
+5. **Client 2's claim** (Epic 46).
+6. **Client 3 onto Sites**, through the Sites Onboarding Runbook, its form going to an outside provider (PRD D53). What is left is in its repo (the contract, its copy into content files, the site guide) and the link, which can happen on a `canopyds.com` name before its domain is live; the operator edits the hostnames at launch.
 
 **Client 2's request form** (E55's first step) is in the MVP with no place in the order: the site's booking buttons stop working on a date the client sets, which Canopy doesn't have yet. When, and what the form asks, are on the Nextcloud page "Client Sites". Services (E56) is built first. This paragraph goes when the form is live.
 
@@ -176,11 +175,7 @@ Goal: a site's form is part of the site (PRD D68): written with its pages, in it
 
 ## Phase 8: Launch readiness
 
-The MVP's own work (PRD D51).
-
-### E49 · Alert mail
-
-`docs/epics/epic-49-alert-mail.md`. Built 2026-12-17 in its lean version (Michael, 2026-12-17): a builder failure an owner hits, and a failed nightly rebuild, mail `ALERT_EMAIL` once an hour per event and site. Left: the release, `ALERT_EMAIL` on the prod portal and `PORTAL_URL` on the builder, and the reader's proof on production (section 4.2).
+Alert mail (E49) shipped in 5.30.0 (2026-12-17; Nextcloud Epic Archive).
 
 ### E65 · The outside check and records
 
@@ -310,6 +305,7 @@ Goal: anyone on Forms or Sites can add a passkey beside their password and sign 
   - A status column on the operator's Sites list (not sent, link sent, claimed, signed in recently). Each site's page shows the same on its people card
   - The Editor tab hidden for a site with no live address, and Stats for one with no Umami id, as Forms is for an account with no form (PRD D49). The nav's shape is being planned (Epic 56, section 7, item 4)
   - Linking a site from Claude Code without the browser: the operator form's `linkSite`, bundled as a script and run in the portal's container
+- A Canopy Sites management app for Michael's phone, with alerts that push as they happen (Michael, 2026-12-22). Until then alert mail is enough: the mail app's notification shows it at once, where Duet's watch reads the mailbox hourly
 - Stripe or FreshBooks sync
 - SEO/report tier tooling
 - SMS intake

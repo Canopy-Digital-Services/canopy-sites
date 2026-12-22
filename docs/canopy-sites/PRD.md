@@ -282,7 +282,7 @@ Unpublished changes and Preview sit in the Sites chrome, whichever tab made the 
 | Editor responsiveness | Visitor performance is Canopy's by design (D29); the target is the editor's own speed. A text edit shows on the canvas with no server round trip; saving the draft is at most one; no editor read waits on GitHub (the builder answers from its clone); build status is pushed to the page, not polled (it is polled every 1 to 2 seconds as of 2026-11-09) |
 | Isolation | One build queue per site; builds never touch `current` until complete |
 | Blast radius | Client sites are served from Webber and Fox, with Cloudflare routing between them, and stay so when the builder serves production (D57). The portal, and with it editing and Forms, runs on Webber alone |
-| Alerting | Michael is told when the portal or the builder is down, and when a nightly rebuild or a publish fails (Michael, 2026-11-10). Nothing does this as of that date (ROADMAP E49 for the mail, E65 for the check) |
+| Alerting | Michael is told when the portal or the builder is down, and when a nightly rebuild or a publish fails (Michael, 2026-11-10). A failed publish, build, or nightly rebuild mails him since 5.30.0 (2026-12-17); the portal or builder being down is the outside check (ROADMAP E65) |
 | Security | The canvas and the preview page behind the portal session and sandboxed. API keys hashed. Locked fields enforced at validation. Rate limits on chat and MCP. No client input reaches a shell |
 | Cost visibility | Tokens and estimated cost per account, per month, visible to operator from day one |
 | Accessibility | Portal UI follows Forms patterns; site template inherits Client 1's documented invariants (its DESIGN.md and CLAUDE.md) |
