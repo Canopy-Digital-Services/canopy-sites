@@ -135,6 +135,19 @@ describe("/canvas (PRD D47)", () => {
     expect(builder.calls).toEqual(["current:"]);
   });
 
+  it("is empty, not the live site's 404, for a page the draft adds while its build isn't finished", async () => {
+    const { user, site, build } = await siteWithDraft({ demo: true });
+    await signInAs(user.id);
+    builder.notFoundPage = true;
+    builder.previewBuild = "the-build-before";
+    const html = await (await get(site.id, ["forms", "ride"], "?view=preview")).text();
+    expect(html).not.toContain("not found");
+    expect(html).toContain("canopy-canvas");
+    // Once the draft is built, a page it doesn't have is the site's own 404.
+    builder.previewBuild = build.id;
+    expect(await (await get(site.id, ["forms", "ride"], "?view=preview")).text()).toContain("not found");
+  });
+
   it("loads a client site's assets from its production hostname, never the request's host", async () => {
     const { user, site, draft } = await siteWithDraft({ hostnames: ["www.client.example"] });
     await signInAs(user.id);

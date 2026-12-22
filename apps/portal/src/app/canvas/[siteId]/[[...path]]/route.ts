@@ -57,12 +57,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ site
   let html: string | null = null;
   let status = 200;
   let build: string | null = null;
+  let building = false;
   const drafts = await draftBuildIds(site.id);
   if (drafts) {
     // The builder's preview is the newest successful build of any change; show it only if it is this draft's.
     const res = await fetchSiteFile(site.slug, "preview", path);
     const served = res.headers.get("x-canopy-build");
-    if (res.ok && isHtml(res) && served && drafts.includes(served)) {
+    building = !served || !drafts.includes(served);
+    if (res.ok && isHtml(res) && served && !building) {
       html = await res.text();
       build = served;
       // A draft's images come from its own build: one the draft brings, or one published a moment ago, isn't at the live address yet.
@@ -77,7 +79,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ site
       return new NextResponse("This page couldn't be loaded.", { status: 502, headers: headers(null) });
     }
     status = res.status;
-    html = await res.text();
+    // A page the draft adds isn't live yet, and its build isn't finished: an empty page until it is, not the live site's "not found".
+    html = building && status === 404 ? "" : await res.text();
   }
 
   const flag = mode === "edit" ? "data-canopy-editor" : "data-canopy-preview";
