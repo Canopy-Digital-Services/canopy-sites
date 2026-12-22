@@ -56,12 +56,11 @@ export function QuickEditWorkspace({
         <div hidden={blocked !== null}>
           <Card className="flex min-h-[28rem] flex-col">
             <CardHeader>
-              <CardTitle className="font-heading">What would you like to change?</CardTitle>
-              <CardDescription>Say it in your own words. You&apos;ll see a preview before anything goes live.</CardDescription>
+              <CardTitle className="font-heading">How can I help?</CardTitle>
             </CardHeader>
             <QuickEditChat
               examples={examples}
-              label="What would you like to change?"
+              label="How can I help?"
               previewHref={previewHref}
               pendingId={pending?.id ?? null}
               previewReady={pending ? !previewBuilding(pending) : false}

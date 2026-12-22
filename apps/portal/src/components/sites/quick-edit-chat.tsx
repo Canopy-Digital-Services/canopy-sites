@@ -2,6 +2,7 @@
 // UI: see docs/UX_PATTERNS.md for layout and component conventions.
 
 import { Suspense, use, useEffect, useRef, useState, useTransition } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Loader2, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -57,6 +58,8 @@ export function QuickEditChat({
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const attached = usePhotos(refused);
+  // Quick Edit's own page before the first message: examples and the illustration.
+  const empty = messages.length === 0 && !newForm;
   // Preview under the newest reply that changed the draft, where the draft's own card is stacked
   // out of view below the chat; it goes once the draft is published or discarded.
   const previewAt = pendingId ? messages.findLast((m) => m.changeSetId === pendingId)?.id : undefined;
@@ -100,20 +103,37 @@ export function QuickEditChat({
 
   return (
     <>
-      <CardContent className={cn("flex-1 space-y-3", newForm && "min-h-0 overflow-y-auto")}>
+      <CardContent className={cn("flex-1", empty ? "flex flex-col gap-3 sm:flex-row" : "space-y-3", newForm && "min-h-0 overflow-y-auto")}>
         {opening ? <p className={SAID}>{opening}</p> : null}
-        {messages.length === 0 && examples ? (
-          <Suspense fallback={null}>
-            {/* An example names a real class or price, so it goes into the box
-                for the owner to change, never straight to the model. */}
-            <Examples
-              examples={examples}
-              onPick={(text) => {
-                setDraft(text);
-                inputRef.current?.focus();
-              }}
+        {empty ? (
+          <>
+            <div className="min-w-0 flex-1">
+              {examples ? (
+                <Suspense fallback={null}>
+                  {/* An example names a real class or price, so it goes into the box
+                      for the owner to change, never straight to the model. */}
+                  <Examples
+                    examples={examples}
+                    onPick={(text) => {
+                      setDraft(text);
+                      inputRef.current?.focus();
+                    }}
+                  />
+                </Suspense>
+              ) : null}
+            </div>
+            {/* In the empty right side until the conversation starts. The negative top margin lets him
+                rise beside the heading instead of making the card taller. */}
+            <Image
+              src="/illustrations/canopy-boy.svg"
+              alt=""
+              width={409}
+              height={656}
+              unoptimized
+              priority
+              className="-mb-4 h-44 w-auto shrink-0 self-end pr-2 sm:-mt-4 sm:mb-5 sm:h-72 sm:pr-3"
             />
-          </Suspense>
+          </>
         ) : null}
         {messages.map((m) => (
           <div key={m.id} className={m.role === "owner" ? "flex flex-col items-end gap-2" : "flex flex-col items-start gap-2"}>
