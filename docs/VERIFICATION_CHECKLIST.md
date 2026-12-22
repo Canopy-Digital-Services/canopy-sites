@@ -78,7 +78,7 @@ curl -s http://localhost:3006/api/embed/<formId> | head -c 200
 # Submission endpoint (POST): use a test form ID
 curl -s -X POST http://localhost:3006/api/embed/<formId> \
   -H "Content-Type: application/json" \
-  -d '{"fields": {"email": "test@example.com"}}' | head -c 200
+  -d '{"email": "test@example.com"}' | head -c 200
 ```
 
 Check that responses have the expected shape (JSON with correct fields, appropriate status codes). If you don't have a test form ID, create one via the admin UI first.
