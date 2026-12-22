@@ -4,7 +4,7 @@ description: Read what visitors send you, find someone, reply, and export.
 icon: Inbox
 ---
 
-The **Forms** tab lists the forms on your website. Each shows how many submissions it has, and how many are new. Click a form to read them, newest first.
+The **Forms** tab shows your forms: **Built-in** for the ones Canopy built into your website, and **Custom** for the ones you make. Each shows how many submissions it has, and how many are new. Click a form to read them, newest first.
 
 ## Reading a submission
 
@@ -53,8 +53,8 @@ On a form you made, ask **Quick Edit** for any change. A question you remove sto
 
 Some sites can have forms you make yourself: a signup for an event, a waitlist, a short survey.
 
-1. Open **Quick Edit** and say what the form is for, what to call it, and what you need to know from people.
-2. Answer what it asks. It writes the questions, and tells you who will be emailed.
+1. In the **Forms** tab, click the **+** beside **Custom**. You can also ask in **Quick Edit**.
+2. Say what the form is for, what to call it, and what you need to know from people. Answer what it asks. It writes the questions, and tells you who will be emailed.
 3. Click **Preview** to see the form on your website, and **Publish** when it's right.
 4. Share the form's link, which **Quick Edit** gives you. The form isn't in your website's menu.
 

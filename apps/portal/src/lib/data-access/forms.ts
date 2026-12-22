@@ -153,7 +153,10 @@ export async function getUserForms(accountId: string) {
       published: true,
       type: true,
       siteId: true,
+      ownerMade: true,
       createdAt: true,
+      // What a card has room to draw.
+      fields: { where: { retiredAt: null }, orderBy: { order: "asc" }, take: 5, select: { id: true, type: true, label: true, options: true } },
       _count: { select: { submissions: true, fields: true } },
     },
     orderBy: { createdAt: "desc" },

@@ -1,0 +1,113 @@
+import Link from "next/link";
+import { Pencil } from "lucide-react";
+import type { FieldType, Prisma } from "@prisma/client";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+
+type Question = { id: string; type: FieldType; label: string; options: Prisma.JsonValue };
+type SitesForm = {
+  id: string;
+  name: string;
+  title: string | null;
+  siteId: string | null;
+  newSubmissionsCount: number;
+  fields: Question[];
+  _count: { submissions: number };
+};
+
+/**
+ * A Sites account's form in the Forms tab: it opens onto its submissions.
+ * An operator acting as the client (`canBuild`) also gets the way into the
+ * builder, for a form that isn't built in the site's content.
+ */
+export function SitesFormCard({ form, canBuild }: { form: SitesForm; canBuild: boolean }) {
+  return (
+    <Card className="relative gap-0 overflow-hidden py-0 transition-shadow hover:shadow-md">
+      <div aria-hidden className="relative aspect-[16/10] overflow-hidden bg-muted">
+        <FormThumbnail title={form.title ?? form.name} questions={form.fields} />
+        {/* A form made in the builder has its own picture (useThumbnailCapture), over the drawn one when there is one. */}
+        {form.siteId ? null : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={`/api/forms/${form.id}/thumbnail`} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover object-top" />
+        )}
+      </div>
+      <div className="flex items-start justify-between gap-2 border-t px-4 py-3">
+        <div className="min-w-0 space-y-1">
+          {/* The whole card is the link. */}
+          <Link href={`/forms/${form.id}`} className="block truncate text-base font-semibold tracking-tight after:absolute after:inset-0">
+            {form.name}
+          </Link>
+          <p className="text-sm text-muted-foreground">
+            {form._count.submissions} {form._count.submissions === 1 ? "submission" : "submissions"}
+            {form.newSubmissionsCount > 0 && (
+              <span className="font-medium text-success-strong"> ({form.newSubmissionsCount} new)</span>
+            )}
+          </p>
+        </div>
+        {canBuild && !form.siteId ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon-sm" className="relative z-10" aria-label="Edit form" asChild>
+                <Link href={`/forms/${form.id}?mode=edit`}>
+                  <Pencil className="h-4 w-4" />
+                </Link>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Edit form</TooltipContent>
+          </Tooltip>
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
+/** The form in miniature, drawn from its questions, so it is never out of date and needs no picture taken. */
+function FormThumbnail({ title, questions }: { title: string; questions: Question[] }) {
+  return (
+    <div className="h-full px-[12%] pt-5">
+      <div className="h-full space-y-2 overflow-hidden rounded-t-md border border-b-0 bg-card px-4 pt-3 text-[0.5625rem] leading-tight shadow-sm">
+        <p className="truncate font-heading text-xs font-semibold">{title}</p>
+        {questions.map((q) => (
+          <div key={q.id} className="space-y-1">
+            {q.type === "APPROVAL" ? (
+              <Choice square label={q.label} />
+            ) : (
+              <>
+                <p className="truncate">{q.label}</p>
+                <Answer question={q} />
+              </>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Answer({ question: { type, options } }: { question: Question }) {
+  if (type === "CHOOSE_ONE" || type === "CHOOSE_SEVERAL") {
+    return (
+      <div className="flex h-3 flex-wrap gap-x-3 overflow-hidden text-muted-foreground">
+        {choicesOf(options).map((label) => (
+          <Choice key={label} square={type === "CHOOSE_SEVERAL"} label={label} />
+        ))}
+      </div>
+    );
+  }
+  return <div className={`rounded-md border ${type === "TEXTAREA" ? "h-8" : "h-4"}`} />;
+}
+
+function Choice({ label, square = false }: { label: string; square?: boolean }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1">
+      <span className={`size-2 shrink-0 border ${square ? "" : "rounded-full"}`} />
+      <span className="truncate">{label}</span>
+    </span>
+  );
+}
+
+function choicesOf(options: Prisma.JsonValue): string[] {
+  const list = (options as { options?: Array<{ label?: unknown }> } | null)?.options;
+  return Array.isArray(list) ? list.map((o) => String(o.label ?? "")).slice(0, 6) : [];
+}

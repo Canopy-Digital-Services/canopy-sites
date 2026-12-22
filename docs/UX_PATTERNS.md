@@ -487,6 +487,8 @@ The forms landing page defaults to a card grid with a toggle to a compact list.
 
 **Cards** ([form-card.tsx](src/components/forms/form-card.tsx)): a thumbnail linked to the editor, a name row, and a meta row with the published/draft Badge beside the counts. Thumbnails are captured from the preview panel by `useThumbnailCapture` when the editor opens and after each save, with the preview's web fonts inlined (`thumbnailFontCss`), since the capture is an image and can't reach the page's fonts. `GET /api/forms/[formId]/thumbnail` serves them with `no-cache` and a content-hash ETag: the URL never changes, so a max-age would show a stale image.
 
+**A Sites account** ([sites-form-card.tsx](src/components/forms/sites-form-card.tsx)) has two stacked sections of cards, Built-in and Custom, with no view toggle. A site's form is drawn in miniature from its questions, since no builder is open to capture it; one from the builder shows its captured thumbnail. New form, beside Custom, is `Button size="icon"` with a Plus and a Tooltip, and opens `QuickEditChat` in a dialog ([new-form-button.tsx](src/components/forms/new-form-button.tsx)).
+
 Cards suit dashboards under ~50 items where visual scanning and at-a-glance status matter; the list view suits many items or column sorting.
 
 ### Help bubble

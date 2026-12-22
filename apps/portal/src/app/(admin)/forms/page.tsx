@@ -1,5 +1,8 @@
 import { getUserForms } from "@/lib/data-access/forms";
-import { canBuildForms, getCurrentAccountId, getCurrentEntitlements } from "@/lib/auth-utils";
+import { getAccountSite } from "@/lib/data-access/sites";
+import { canBuildForms, getCurrentAccountId, getCurrentEntitlements, requireAuth } from "@/lib/auth-utils";
+import { builderConfigured } from "@/lib/builder-client";
+import { getEditorChanges, getSiteEditing } from "@/lib/site-tools";
 import { PageHeader } from "@/components/patterns/page-header";
 import { DataTable } from "@/components/patterns/data-table";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -12,7 +15,9 @@ import {
 } from "@/components/ui/tooltip";
 import { DeleteFormIcon } from "@/components/delete-form-icon";
 import { FormCard } from "@/components/forms/form-card";
-import { SitesFormsList } from "@/components/forms/sites-forms-list";
+import { NewFormButton } from "@/components/forms/new-form-button";
+import { SitesFormCard } from "@/components/forms/sites-form-card";
+import { SiteHoldProvider } from "@/components/sites/site-hold";
 import { ViewToggle } from "@/components/forms/view-toggle";
 import Link from "next/link";
 import { FileText, Plus, ClipboardList } from "lucide-react";
@@ -32,19 +37,7 @@ export default async function FormsPage({
   const forms = await getUserForms(accountId);
 
   if ((await getCurrentEntitlements()).sitesEnabled) {
-    const canBuild = await canBuildForms();
-    return (
-      <PageContent>
-        <div className="space-y-6">
-          <PageHeader title="Forms" actions={canBuild ? <CreateFormButton /> : undefined} />
-          {forms.length === 0 ? (
-            <EmptyState icon={<FileText className="h-9 w-9" />} title="No forms yet" />
-          ) : (
-            <SitesFormsList forms={forms} canBuild={canBuild} />
-          )}
-        </div>
-      </PageContent>
-    );
+    return <SitesForms accountId={accountId} forms={forms} />;
   }
 
   const totalSubmissions = forms.reduce((sum, f) => sum + f._count.submissions, 0);
@@ -97,6 +90,75 @@ export default async function FormsPage({
         )}
       </div>
     </PageContent>
+  );
+}
+
+/** A Sites account's forms: the ones Canopy built into the site, and the ones the owner makes in Quick Edit (PRD D68). */
+async function SitesForms({ accountId, forms }: { accountId: string; forms: Awaited<ReturnType<typeof getUserForms>> }) {
+  const session = await requireAuth();
+  const canBuild = await canBuildForms();
+  // A form with a hosted page stands alone, whoever made it.
+  const isCustom = (f: (typeof forms)[number]) => f.ownerMade || (!f.siteId && f.type === "HOSTED");
+  const builtIn = forms.filter((f) => !isCustom(f));
+  const custom = forms.filter(isCustom);
+  // A site whose forms are its own takes the owner's too; one still on an embedded form can't yet.
+  const site = builderConfigured() && forms.some((f) => f.siteId) ? await getAccountSite(accountId) : null;
+  const [changes, editing] = site
+    ? await Promise.all([getEditorChanges(accountId, session.user.id), getSiteEditing(accountId, session.user.id)])
+    : [null, null];
+
+  return (
+    <PageContent>
+      <div className="space-y-8">
+        <PageHeader title="Forms" actions={canBuild ? <CreateFormButton /> : undefined} />
+        {forms.length === 0 ? <EmptyState icon={<FileText className="h-9 w-9" />} title="No forms yet" /> : null}
+        {builtIn.length > 0 ? <FormSection title="Built-in" forms={builtIn} canBuild={canBuild} /> : null}
+        {site || custom.length > 0 ? (
+          <FormSection
+            title="Custom"
+            forms={custom}
+            canBuild={canBuild}
+            action={
+              site && editing ? (
+                <SiteHoldProvider initial={editing}>
+                  <NewFormButton siteId={site.id} pending={changes?.pending ?? null} />
+                </SiteHoldProvider>
+              ) : null
+            }
+          />
+        ) : null}
+      </div>
+    </PageContent>
+  );
+}
+
+function FormSection({
+  title,
+  forms,
+  canBuild,
+  action,
+}: {
+  title: string;
+  forms: Awaited<ReturnType<typeof getUserForms>>;
+  canBuild: boolean;
+  action?: React.ReactNode;
+}) {
+  return (
+    <section className="space-y-4">
+      <div className="flex items-center gap-3">
+        <h2 className="font-heading text-xl font-semibold tracking-tight">{title}</h2>
+        {action}
+      </div>
+      {forms.length > 0 ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {forms.map((form) => (
+            <SitesFormCard key={form.id} form={form} canBuild={canBuild} />
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">No custom forms yet</p>
+      )}
+    </section>
   );
 }
 
