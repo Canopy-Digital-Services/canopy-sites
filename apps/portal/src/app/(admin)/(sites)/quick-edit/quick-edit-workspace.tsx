@@ -2,6 +2,7 @@
 
 // UI: see docs/UX_PATTERNS.md for layout and component conventions.
 import { Suspense, use, useEffect, useRef, useState, useTransition } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
@@ -139,19 +140,34 @@ function QuickEdit({
       <CardHeader>
         <CardTitle className="font-heading">How can I help?</CardTitle>
       </CardHeader>
-      <CardContent className="flex-1 space-y-3">
+      <CardContent className={messages.length === 0 ? "flex flex-1 flex-col gap-3 sm:flex-row" : "flex-1 space-y-3"}>
         {messages.length === 0 ? (
-          <Suspense fallback={null}>
-            {/* An example names a real class or price, so it goes into the box
-                for the owner to change, never straight to the model. */}
-            <Examples
-              examples={examples}
-              onPick={(text) => {
-                setDraft(text);
-                inputRef.current?.focus();
-              }}
+          <>
+            <div className="min-w-0 flex-1">
+              <Suspense fallback={null}>
+                {/* An example names a real class or price, so it goes into the box
+                    for the owner to change, never straight to the model. */}
+                <Examples
+                  examples={examples}
+                  onPick={(text) => {
+                    setDraft(text);
+                    inputRef.current?.focus();
+                  }}
+                />
+              </Suspense>
+            </div>
+            {/* Stands on the message box until the conversation starts: the bottom margin takes up the
+                space above the box, and the right padding keeps his feet off Send. */}
+            <Image
+              src="/illustrations/canopy-boy.svg"
+              alt=""
+              width={409}
+              height={656}
+              unoptimized
+              priority
+              className="-mb-10 h-44 w-auto shrink-0 self-end pr-20 sm:-mb-7 sm:h-72 sm:pr-18"
             />
-          </Suspense>
+          </>
         ) : null}
         {messages.map((m) => (
           <div key={m.id} className={m.role === "owner" ? "flex flex-col items-end gap-2" : "flex flex-col items-start gap-2"}>
