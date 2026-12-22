@@ -109,10 +109,17 @@ export async function getFormProduct(formId: string): Promise<Product | null> {
   return form ? productFor(form.account.plan) : null;
 }
 
-/** Whether the account has a form of its own, published or not. */
+/**
+ * A site's form with nothing in it that isn't on the site: one made in a
+ * draft and not published yet, or taken off before anyone sent it. The Forms
+ * tab leaves it out.
+ */
+const EMPTY_AND_OFF_THE_SITE = { siteId: { not: null }, published: false, submissions: { none: {} } };
+
+/** Whether the account has a form to show in the Forms tab. */
 export async function accountHasForm(accountId: string): Promise<boolean> {
   const form = await prisma.form.findFirst({
-    where: { accountId: requireId(accountId, "account id") },
+    where: { accountId: requireId(accountId, "account id"), NOT: EMPTY_AND_OFF_THE_SITE },
     select: { id: true },
   });
   return form !== null;
@@ -124,7 +131,7 @@ export async function accountHasForm(accountId: string): Promise<boolean> {
  */
 export async function getUserForms(accountId: string) {
   const forms = await prisma.form.findMany({
-    where: { accountId },
+    where: { accountId, NOT: EMPTY_AND_OFF_THE_SITE },
     select: {
       id: true,
       accountId: true,

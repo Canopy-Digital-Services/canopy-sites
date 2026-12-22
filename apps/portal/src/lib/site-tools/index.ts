@@ -59,9 +59,11 @@ import { MediaError } from "@/lib/site-media/preflight";
 import { sessionCanUseAccount } from "@/lib/data-access/memberships";
 import { personName } from "@/lib/person";
 import { copySiteForms } from "@/lib/site-forms/copy";
+import { dateIn } from "@/lib/stats/range";
 import { builderFailure } from "./builder-failure";
 import { pageText, type PageText } from "./page-text";
 import { changedFields, type FieldChange } from "./changes";
+import { formIssues, formPath, formsIn } from "./forms";
 import { draftNotice, editingNotice } from "@/lib/site-hold-policy";
 import { currentHold, extendHold, releaseHold, takeHold } from "./hold";
 import { draftMedia, forgetMedia, isUploadRef, LowResolution, mediaBytes, placeUploads, cropStaged, stagePhoto, type DraftPhoto, type StagedPhoto } from "./media";
@@ -381,7 +383,7 @@ function laneIssue(v: LaneViolation, published: RawContent, after: RawContent): 
 }
 
 /** Applies ops to published content and runs every guardrail. Returns the content they produce. */
-function check(site: Site, published: RawContent, ops: ChangeOp[], guide: SiteGuide): RawContent {
+function check(site: ToolSite, published: RawContent, ops: ChangeOp[], guide: SiteGuide): RawContent {
   let after: RawContent;
   try {
     after = applyChanges(published as Record<string, unknown>, ops) as RawContent;
@@ -404,6 +406,8 @@ function check(site: Site, published: RawContent, ops: ChangeOp[], guide: SiteGu
   // The contract runs over the whole draft: content that breaks it can't build.
   const result = validateContent(after);
   if (!result.ok) throw new ToolError(doesntFit(result.issues), located(after, result.issues));
+  const forms = formIssues(published, after, dateIn(site.account.timeZone, new Date()));
+  if (forms.length) throw new ToolError(`${forms.map((i) => i.message).join("; ")}.`, forms);
   const { fit, refused } = guideIssues(published, after, result.content as RawContent, guide);
   if (fit.length) throw new ToolError(doesntFit(fit), fit);
   // Apart from the rest: a refused phrase is Canopy's call, not a mistake to fix.
@@ -629,6 +633,8 @@ export interface DraftWriteResult {
   changes: FieldChange[];
   /** What the site guide's copy avoids, in text this write changed: the owner's call (D32). */
   warnings: AvoidWarning[];
+  /** The site's content with the draft as it now stands. */
+  content: RawContent;
 }
 
 /** Two writes that land together: the one that loses the race runs again on top of the winner. */
@@ -690,13 +696,14 @@ async function writeDraftOnce(site: ToolSite, ctx: ToolContext, read: SiteRead, 
       buildError: null,
       changes: [],
       warnings: [],
+      content: after,
     };
   }
   const { changes, warnings } = report(draftContent, after, read.guide);
   if (JSON.stringify(after) === JSON.stringify(read.published)) {
     // Every change was undone: the draft goes, and the site is as published.
     if (pending) await prisma.changeSet.update({ where: { id: pending.id }, data: { status: "DISCARDED", error: "Every change was undone." } });
-    return { changeSetId: null, buildId: null, version: 0, summary: "", buildError: null, changes, warnings: [] };
+    return { changeSetId: null, buildId: null, version: 0, summary: "", buildError: null, changes, warnings: [], content: after };
   }
 
   const summary = describeDraft(read.published, after, merged);
@@ -752,7 +759,7 @@ async function writeDraftOnce(site: ToolSite, ctx: ToolContext, read: SiteRead, 
     });
 
   const buildError = await startBuild(site, buildId, merged, read.commit);
-  return { changeSetId, buildId, version, summary, buildError, changes, warnings };
+  return { changeSetId, buildId, version, summary, buildError, changes, warnings, content: after };
 }
 
 /** What a write changed, against the draft it started from, and what in it the site's copy avoids. */
@@ -935,7 +942,15 @@ export async function proposeChange(ctx: ToolContext, input: { summary: string; 
     conversationId: input.conversationId,
   });
   if (result.buildError) throw new ToolError(result.buildError);
+  const touched = new Set(result.changes.map((c) => /^forms\/([^/]+)/.exec(c.address)?.[1]));
+  const live = liveSite(site);
   return {
+    /** The owner's own forms this added or changed that aren't live yet, and where each will be once published. */
+    forms: formsIn(result.content).flatMap((form) => {
+      const path = formPath(form);
+      if (!path || !live || !touched.has(form.id) || formsIn(read.published).some((f) => f.id === form.id)) return [];
+      return [{ id: form.id, title: form.title, url: liveUrl(live, path) }];
+    }),
     changeSetId: result.changeSetId as string,
     buildId: result.buildId as string,
     summary: result.summary,
@@ -1348,17 +1363,31 @@ export async function draftBuildsOf(siteId: string): Promise<{ slug: string; bui
 
 /**
  * The page a site's draft changes, where Preview opens: the page of the first
- * op under `pages/<id>`, or the home page for a change elsewhere (business
- * details, services) or for no draft.
+ * op under `pages/<id>`, or of the first of the owner's forms it adds or
+ * changes, or the home page for a change elsewhere (business details,
+ * services) or for no draft.
  */
 export async function previewStartPath(accountId: string, siteId: string): Promise<string> {
   const site = await ownedSite(accountId, siteId);
   const pending = await pendingChange(site.id);
-  const pageId = asOps(pending?.ops ?? [])
-    .map((op) => (isAddressOp(op) ? /^pages\/([^/]+)/.exec(op.address)?.[1] : undefined))
-    .find(Boolean);
-  if (!pageId) return "/";
+  const ops = asOps(pending?.ops ?? []);
+  const first = (collection: "pages" | "forms") =>
+    ops
+      .map((op) => {
+        if (!isAddressOp(op)) return undefined;
+        if (op.address === collection && op.op === "add") return String((op.value as { id?: unknown } | undefined)?.id);
+        const [name, id] = op.address.split("/");
+        return name === collection ? id : undefined;
+      })
+      .find(Boolean);
+  const pageId = first("pages");
+  const formId = pageId ? undefined : first("forms");
+  if (!pageId && !formId) return "/";
   const { published } = await readSite(site);
+  if (formId) {
+    const form = formsIn(applyChanges(published as Record<string, unknown>, ops) as RawContent).find((f) => f.id === formId);
+    return (form && formPath(form)) ?? "/";
+  }
   const page = (Array.isArray(published.pages) ? published.pages : []).find((p: { id?: unknown }) => p?.id === pageId) as { path?: unknown } | undefined;
   return typeof page?.path === "string" ? page.path.replace(/\/$/, "") || "/" : "/";
 }

@@ -3,6 +3,8 @@ import { prisma } from "@/lib/db";
 import { isRateLimited, resetRateLimits } from "@/lib/rate-limit";
 import { createAccount, createMember, createSite, resetDatabase } from "../../../test/db";
 
+vi.mock("@/lib/email", () => ({ sendEmail: vi.fn(async () => true) }));
+
 // The builder is another service; stand in for it. Prisma is real.
 const builder = vi.hoisted(() => ({
   commit: "a".repeat(40),
@@ -102,6 +104,16 @@ async function siteAccount() {
   });
   return { account, user, site, ctx: { accountId: account.id, userId: user.id, source: "QUICK_EDIT" as const } };
 }
+
+const RIDE = {
+  id: "saturday-ride-2027",
+  title: "Saturday Ride",
+  questions: [
+    { id: "name", type: "name", label: "Name", required: true },
+    { id: "pace", type: "choose-one", label: "Which pace?", choices: ["Easy", "Fast"] },
+  ],
+};
+const CONTACT = { ...RIDE, id: "contact", madeByCanopy: true, title: "Contact us" };
 
 /** A session as the preview checks see it: the user's own memberships, not acting. */
 function as(userId: string) {
@@ -1202,5 +1214,97 @@ describe("one person edits at a time (PRD D64)", () => {
     expect(await prisma.siteHold.count()).toBe(0);
     await hold.takeHold(site.id, jane.userId);
     await expect(tools.saveDraft(nobody, site.id, { ops: price("$95") })).rejects.toMatchObject({ heldBy: "Jane Doe" });
+  });
+});
+
+describe("a site's forms", () => {
+  const add = (form: unknown) => ({ summary: "A form", ops: [{ collection: "forms", op: "add", path: "/-", value: form }] });
+  const edit = (op: string, path: string, value?: unknown) => ({ summary: "An edit", ops: [{ collection: "forms", op, path, value }] });
+  const question = (id: string, label = id) => ({ id, type: "short-text", label });
+
+  async function formsSite(forms: unknown[]) {
+    const made = await siteAccount();
+    await prisma.site.update({ where: { id: made.site.id }, data: { productionHostnames: ["shop.example"] } });
+    // As JSON: the fixtures share their questions, and an edit to one form would change both.
+    builder.content.forms = JSON.parse(JSON.stringify(forms));
+    return made;
+  }
+
+  it("takes a new form from the owner, says where it will be, and opens Preview on it", async () => {
+    const { ctx, site } = await formsSite([CONTACT]);
+    const result = await tools.proposeChange(ctx, add(RIDE));
+    expect(result.forms).toEqual([{ id: RIDE.id, title: "Saturday Ride", url: "https://shop.example/forms/saturday-ride-2027" }]);
+    expect(await tools.previewStartPath(ctx.accountId, site.id)).toBe("/forms/saturday-ride-2027");
+  });
+
+  it("opens Preview on the home page for a form Canopy built, or one taken off", async () => {
+    const { ctx, site } = await formsSite([CONTACT, RIDE]);
+    expect((await tools.proposeChange(ctx, edit("replace", "/0/questions/1/label", "Your pace?"))).forms).toEqual([]);
+    expect(await tools.previewStartPath(ctx.accountId, site.id)).toBe("/");
+    await tools.discardChange(ctx, (await tools.getEditorChanges(ctx.accountId)).pending!.id);
+    expect((await tools.proposeChange(ctx, edit("remove", "/1"))).forms).toEqual([]);
+    expect(await tools.previewStartPath(ctx.accountId, site.id)).toBe("/");
+  });
+
+  it("lets the owner add and remove questions on their own form, and only reword Canopy's", async () => {
+    const { ctx } = await formsSite([CONTACT, RIDE]);
+    await tools.proposeChange(ctx, edit("add", "/1/questions/-", question("bike", "What do you ride?")));
+    await tools.proposeChange(ctx, edit("remove", "/1/questions/1"));
+    await tools.proposeChange(ctx, edit("replace", "/0/questions/0/label", "Your name"));
+    await expect(tools.proposeChange(ctx, edit("add", "/0/questions/-", question("bike")))).rejects.toMatchObject({ outOfLane: true });
+    await expect(tools.proposeChange(ctx, edit("remove", "/0/questions/1"))).rejects.toMatchObject({ outOfLane: true });
+  });
+
+  it("holds a form to 12 questions and a site to 10 open forms", async () => {
+    const { ctx } = await formsSite(Array.from({ length: 9 }, (_, i) => ({ ...RIDE, id: `form-${i}` })));
+    const long = { ...RIDE, questions: Array.from({ length: 13 }, (_, i) => question(`q-${i}`)) };
+    await expect(tools.proposeChange(ctx, add(long))).rejects.toThrow("12 questions at most");
+    await tools.proposeChange(ctx, add(RIDE));
+    await expect(tools.proposeChange(ctx, add({ ...RIDE, id: "one-more" }))).rejects.toThrow("10 open forms at most");
+    // One whose closing day has passed isn't open.
+    await tools.proposeChange(ctx, add({ ...RIDE, id: "last-year", closesOn: "2020-01-01" }));
+  });
+
+  it("refuses a question that asks for a password, a card, a bank account, or a government ID, however it is asked", async () => {
+    const { ctx } = await formsSite([RIDE]);
+    for (const label of ["Your Strava password", "Credit card number", "Bank account number", "Social Security number", "Driver\u2019s license number"]) {
+      await expect(tools.proposeChange(ctx, edit("add", "/0/questions/-", question("extra", label)))).rejects.toThrow("can't ask for");
+    }
+    const inHelp = { ...question("extra", "Payment"), help: "Your card number and CVV" };
+    await expect(tools.proposeChange(ctx, edit("add", "/0/questions/-", inHelp))).rejects.toThrow("a card number");
+    await tools.proposeChange(ctx, edit("add", "/0/questions/-", question("extra", "Do you have a gift card or a membership card?")));
+  });
+
+  it("keeps a live question the kind it is", async () => {
+    const { ctx } = await formsSite([RIDE]);
+    await expect(tools.proposeChange(ctx, edit("replace", "/0/questions/0/type", "short-text"))).rejects.toThrow("can't become a different kind of question");
+    // One still in the draft has no answers.
+    await tools.proposeChange(ctx, edit("add", "/0/questions/-", question("miles", "How many miles?")));
+    await tools.proposeChange(ctx, edit("replace", "/0/questions/2/type", "number"));
+  });
+
+  it("reads and sets who a form emails, a draft's included, and keeps an unpublished form out of the Forms tab", async () => {
+    const { formEmails } = await import("@/lib/site-forms/emails");
+    const { accountHasForm, getUserForms } = await import("@/lib/data-access/forms");
+    const { ctx, user, site } = await formsSite([]);
+    await tools.proposeChange(ctx, add(RIDE));
+    const everyone = await formEmails(ctx.accountId, RIDE.id);
+    expect(everyone.people).toEqual([{ email: user.email, name: expect.any(String), confirmed: true }]);
+    expect(await prisma.form.count()).toBe(0);
+
+    const set = await formEmails(ctx.accountId, RIDE.id, [user.email, " Pat@Shop.example "]);
+    expect(set.people.map((p) => [p.email, p.confirmed])).toEqual([[user.email, true], ["pat@shop.example", false]]);
+    expect([await getUserForms(ctx.accountId), await accountHasForm(ctx.accountId)]).toEqual([[], false]);
+
+    // Published: the copy finds the row, opens it, and leaves its list alone.
+    builder.content.forms = [RIDE];
+    await tools.getContentView(ctx.accountId);
+    expect(await prisma.form.findMany()).toMatchObject([{ siteId: site.id, key: RIDE.id, published: true, notifyEmails: [user.email, "pat@shop.example"] }]);
+    expect(await accountHasForm(ctx.accountId)).toBe(true);
+
+    await expect(formEmails(ctx.accountId, "no-such-form")).rejects.toThrow("no form with the id");
+    await expect(formEmails(ctx.accountId, RIDE.id, ["not an address"])).rejects.toThrow("isn't an email address");
+    const other = await siteAccount();
+    await expect(formEmails(other.ctx.accountId, "contact", [])).rejects.toThrow("no form with the id");
   });
 });

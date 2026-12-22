@@ -32,7 +32,8 @@ export function questionType(type: FieldType): Question["type"] | undefined {
   return (Object.keys(FIELD_TYPES) as Question["type"][]).find((q) => FIELD_TYPES[q] === type);
 }
 
-type CopiedSite = { id: string; accountId: string; slug: string; account: { timeZone: string } };
+type FormSite = { id: string; accountId: string };
+type CopiedSite = FormSite & { slug: string; account: { timeZone: string } };
 
 /** Brings the site's form rows in line with its content. Never throws: a site can be read and edited whatever happens here. */
 export async function copySiteForms(site: CopiedSite, content: RawContent): Promise<void> {
@@ -57,12 +58,18 @@ export async function copySiteForms(site: CopiedSite, content: RawContent): Prom
 
 type Row = Prisma.FormGetPayload<{ include: { fields: true } }>;
 
-async function createRow(site: CopiedSite, entry: SiteForm): Promise<Row> {
+/** The form's row, made now for a form that isn't published yet: closed, until the copy finds it on the site. */
+export async function siteFormRow(site: FormSite, entry: SiteForm): Promise<{ id: string }> {
+  const row = await prisma.form.findUnique({ where: { siteId_key: { siteId: site.id, key: entry.id } }, select: { id: true } });
+  return row ?? createRow(site, entry, false);
+}
+
+async function createRow(site: FormSite, entry: SiteForm, published = true): Promise<Row> {
   const taken = await prisma.form.findMany({ where: { accountId: site.accountId, slug: { startsWith: entry.id } }, select: { slug: true } });
   let slug = entry.id;
   for (let n = 2; taken.some((f) => f.slug === slug); n++) slug = `${entry.id}-${n}`;
   return prisma.form.create({
-    data: { accountId: site.accountId, siteId: site.id, key: entry.id, name: entry.title, slug, ...(await everyoneNotified(site.accountId)) },
+    data: { accountId: site.accountId, siteId: site.id, key: entry.id, name: entry.title, slug, published, ...(await everyoneNotified(site.accountId)) },
     include: { fields: true },
   });
 }
