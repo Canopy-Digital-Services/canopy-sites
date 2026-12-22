@@ -177,6 +177,7 @@ model Site {
   hold          SiteHold?
   welcomeVideos WelcomeVideo[]
   media         SiteMedia[]
+  forms         Form[]
 
   @@map("sites")
 }
@@ -446,9 +447,16 @@ model Form {
   maxSubmissions            Int? // Maximum number of submissions allowed
   published                 Boolean   @default(false) // Whether the form is accessible via hosted URL (/f/[formId])
   thumbnail                 Bytes? // JPEG thumbnail captured client-side from preview
-  type                      FormType // Whether the form is delivered via hosted page or embed snippet (locked at creation)
+  type                      FormType? // Whether the form is delivered via hosted page or embed snippet (locked at creation); null for a form that is only a site's
+  // A form on a Canopy Site: the entry `key` in the site's `forms` content,
+  // which this row and its fields are copied from (src/lib/site-forms/copy.ts).
+  // Both are null on a form built here.
+  siteId                    String?
+  key                       String?
+  turnstile                 Boolean   @default(false) // The site's page shows Turnstile's check, so a response without its token is spam
   createdAt                 DateTime  @default(now())
 
+  site          Site?          @relation(fields: [siteId], references: [id], onDelete: SetNull)
   account       Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
   createdByUser User?          @relation("CreatedForms", fields: [createdByUserId], references: [id], onDelete: SetNull)
   fields        Field[]
@@ -456,6 +464,7 @@ model Form {
   notifications Notification[]
 
   @@unique([accountId, slug])
+  @@unique([siteId, key])
   @@index([accountId])
   @@index([createdByUserId])
   @@map("forms")
@@ -472,6 +481,7 @@ model Field {
   options    Json?
   validation Json?
   helpText   String?
+  retiredAt  DateTime? // A site form's question that has left the page: kept to label the answers it got
 
   form Form @relation(fields: [formId], references: [id], onDelete: Cascade)
 
@@ -482,18 +492,20 @@ model Field {
 
 // Form submission
 model Submission {
-  id        String           @id @default(cuid())
-  formId    String
-  data      Json // Arbitrary form payload
-  meta      Json // IP hash, user agent, referrer, origin
-  isSpam    Boolean          @default(false)
-  status    SubmissionStatus @default(NEW)
+  id         String           @id @default(cuid())
+  formId     String
+  data       Json // Arbitrary form payload
+  meta       Json // IP hash, user agent, referrer, origin
+  isSpam     Boolean          @default(false)
+  spamReason String? // What marked it: a SpamReason (src/lib/site-forms/spam.ts), or null when a person did
+  spamAt     DateTime? // When it was marked. A site form's spam is deleted 30 days later
+  status     SubmissionStatus @default(NEW)
   // Who sent it, from the first question of each type that was answered:
   // the email lowercased, the phone in E.164 (src/lib/submission-contact.ts).
-  name      String?
-  email     String?
-  phone     String?
-  createdAt DateTime         @default(now())
+  name       String?
+  email      String?
+  phone      String?
+  createdAt  DateTime         @default(now())
 
   // Its notification email (src/lib/email-queue.ts). Null status: none is
   // owed (spam, or a form that emails nobody).
@@ -509,6 +521,7 @@ model Submission {
   @@index([formId, createdAt])
   @@index([status])
   @@index([isSpam])
+  @@index([spamAt])
   @@index([emailDueAt])
   @@map("submissions")
 }

@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 type SitesForm = {
   id: string;
   name: string;
+  siteId: string | null;
   newSubmissionsCount: number;
   _count: { submissions: number };
 };
@@ -44,7 +45,8 @@ export function SitesFormsList({ forms, canBuild }: { forms: SitesForm[]; canBui
           {
             key: "actions",
             header: "Actions",
-            cell: (form: SitesForm) => (
+            // A form on the site is built in the site's content.
+            cell: (form: SitesForm) => form.siteId ? null : (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button variant="ghost" size="icon-sm" aria-label="Edit form" asChild>

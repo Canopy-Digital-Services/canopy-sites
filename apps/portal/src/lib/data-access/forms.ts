@@ -79,6 +79,7 @@ export async function getPublishedForm(formId: string) {
       redirectUrl: true,
       defaultTheme: true,
       fields: {
+        where: { retiredAt: null },
         orderBy: { order: "asc" },
         select: {
           name: true,
@@ -144,6 +145,7 @@ export async function getUserForms(accountId: string) {
       maxSubmissions: true,
       published: true,
       type: true,
+      siteId: true,
       createdAt: true,
       _count: { select: { submissions: true, fields: true } },
     },

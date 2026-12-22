@@ -19,7 +19,7 @@ const STATUSES: readonly string[] = Object.values(SubmissionStatus);
 async function updateOwnSubmission(
   formId: unknown,
   submissionId: unknown,
-  data: { status: SubmissionStatus } | { isSpam: boolean }
+  data: { status: SubmissionStatus } | { isSpam: boolean; spamAt: Date | null; spamReason: null }
 ): Promise<{ page: string; list: string }> {
   const id = requireId(submissionId, "submission id");
   const accountId = await getCurrentAccountId();
@@ -53,5 +53,5 @@ export async function setSubmissionSpam(formId: string, submissionId: string, is
   if (typeof isSpam !== "boolean") {
     throw new Error("Invalid spam flag");
   }
-  redirect((await updateOwnSubmission(formId, submissionId, { isSpam })).page);
+  redirect((await updateOwnSubmission(formId, submissionId, { isSpam, spamAt: isSpam ? new Date() : null, spamReason: null })).page);
 }

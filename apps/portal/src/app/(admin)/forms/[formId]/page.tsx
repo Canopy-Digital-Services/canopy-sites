@@ -46,7 +46,8 @@ export default async function FormViewRoute({
   // A Sites account's form is its submissions; the builder is the operator's,
   // acting as the client.
   if (entitlements.sitesEnabled) {
-    const canBuild = await canBuildForms();
+    // A form on the site is built in the site's content, not here.
+    const canBuild = !form.siteId && form.type !== null && (await canBuildForms());
     if (!canBuild || (mode !== "edit" && mode !== "publish")) {
       const take = Math.max(PAGE_SIZE, Number.parseInt(show ?? "", 10) || 0);
       const { submissions, hasMore } = await listSubmissions(form, { status: statusFilter, query, take });
@@ -80,6 +81,8 @@ export default async function FormViewRoute({
     }
   }
 
+  if (!form.type) notFound();
+
   const submissions =
     mode === "submissions" ? (await listSubmissions(form, { status: statusFilter })).submissions : [];
 
@@ -97,7 +100,7 @@ export default async function FormViewRoute({
     <FormWorkspace
       apiUrl={apiUrl}
       ownerEmail={ownerEmail ?? ""}
-      form={form}
+      form={{ ...form, type: form.type }}
       submissions={submissions}
       statusFilter={statusFilter}
       publishDisabledReason={publishDisabledReason}

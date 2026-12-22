@@ -24,6 +24,7 @@ Code paths are relative to `apps/portal/`.
 Models, fields, relations, and enums are in `prisma/schema.prisma`; read them there. What the schema doesn't show:
 
 - **One draft per site**: the pending `ChangeSet` is the site's draft (PRD D38), held to one per site by a partial unique index that only its migration states (`20261114180000_one_pending_change_per_site`).
+- **A site's form** has `siteId` and `key`, and its row and fields are a copy of the site's content (`src/lib/site-forms/copy.ts`), so an edit made to them here is undone at the next read. Its emails are the row's own. `type` is null unless it also still answers an old embed.
 - **`FormType` is locked at creation.** Drives editor branching (Appearance Page subsection, the "Inherit from host page" font option, preview mode), publish surfaces (Share Link vs Allowed Origins plus Embed Code), and the public endpoints (the embed and submit APIs take a HOSTED form only from its hosted page, `.claude/rules/public-api.md`, "403 codes"; `/f/[formId]` rejects EMBEDDED with Form Not Available).
 - **`PasswordTokenPurpose`**: a `CLAIM` token sets an unclaimed owner's first password (PRD D49); `/reset-password` accepts only `RESET`.
 - **`AccountStatus`** is operator-set billing state with a free-text `billingRef` (PRD D12); it gates nothing yet.

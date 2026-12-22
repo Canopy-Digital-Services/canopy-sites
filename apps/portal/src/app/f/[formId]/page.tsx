@@ -75,7 +75,7 @@ export default async function HostedFormRoute({ params }: Props) {
   // Embedded forms aren't reachable via /f/[formId] — show the same friendly
   // page as unpublished so the response stays 200 (avoids search-engine
   // caching a 404 if a user later switches to a HOSTED form at this URL).
-  if (form.type === "EMBEDDED") {
+  if (form.type !== "HOSTED") {
     return <FormNotAvailable branded={branded} />;
   }
 
