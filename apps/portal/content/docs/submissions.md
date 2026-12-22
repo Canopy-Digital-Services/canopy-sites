@@ -100,7 +100,11 @@ With **Include responses in the email** checked, each notification also contains
 
 This is the setting to use when a recipient needs the full response without signing in. Leave it off if you'd rather keep submitted data out of inboxes, and read responses in the dashboard instead.
 
-Notifications go out asynchronously after a successful submit. They're fire-and-forget: if email delivery fails, the submission is still saved and the form submitter sees a normal success response.
+Notifications go out right after a submission is saved. If one can't be delivered to our mail server, we keep trying for about two days. The submission is saved either way, and the visitor sees a normal success response.
+
+### On a very busy day
+
+Your account gets an email for each of its first 20 submissions in a day. After that, the rest of the day's arrive as one email the next day, saying how many came in to each form. They're all on the **Submissions** tab as they come in.
 
 ### When notifications aren't sent
 

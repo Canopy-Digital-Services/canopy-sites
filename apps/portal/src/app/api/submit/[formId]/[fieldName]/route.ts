@@ -3,8 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { validateOrigin, getClientIP, hashIP } from "@/lib/validation";
 import { isRateLimited } from "@/lib/rate-limit";
-import { queueNewSubmissionNotification } from "@/lib/email-queue";
-import { buildSubmissionEmailExtras } from "@/lib/submission-email";
+import { emailOwed, wakeSubmissionEmails } from "@/lib/email-queue";
 import { contactOf } from "@/lib/submission-contact";
 
 const POST_RATE_LIMIT = { max: 10, windowMs: 60 * 1000 };
@@ -122,6 +121,8 @@ export async function POST(
       userAgent: request.headers.get("user-agent") || "unknown",
       referrer: request.headers.get("referer") || null,
       origin: origin || null,
+      // The email lists this answer alone (src/lib/email-queue.ts).
+      onlyField: fieldName,
     };
 
     const submission = await prisma.submission.create({
@@ -132,27 +133,11 @@ export async function POST(
         isSpam,
         status: "NEW",
         ...contactOf([field], formData),
+        ...(await emailOwed(form, isSpam)),
       },
     });
 
-    // Send notifications if not spam
-    if (!isSpam && form.emailNotificationsEnabled && form.notifyEmails.length > 0) {
-      // Only the submitted field — the rest of the form was never sent here, so
-      // listing it would report every other question as blank.
-      const extras = form.emailIncludeResponses
-        ? buildSubmissionEmailExtras([field], formData, form.honeypotField)
-        : null;
-
-      queueNewSubmissionNotification({
-        formId: form.id,
-        formName: form.name,
-        accountId: form.accountId,
-        submittedAt: submission.createdAt,
-        notifyEmails: form.notifyEmails,
-        responses: extras?.responses,
-        replyTo: extras?.replyTo,
-      });
-    }
+    wakeSubmissionEmails();
 
     return jsonResponse(
       { success: true, id: submission.id },

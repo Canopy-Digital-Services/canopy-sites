@@ -25,12 +25,13 @@ model Account {
   // records the browser's; UTC is an account nobody has told us the zone of.
   timeZone               String        @default("UTC")
 
-  plan          Plan           @relation(fields: [planCode], references: [code])
-  memberships   Membership[]
-  forms         Form[]
-  notifications Notification[]
-  site          Site?
-  actAs         ActAs[]
+  plan            Plan            @relation(fields: [planCode], references: [code])
+  memberships     Membership[]
+  forms           Form[]
+  notifications   Notification[]
+  site            Site?
+  actAs           ActAs[]
+  notifyAddresses NotifyAddress[]
 
   @@index([planCode])
   @@map("accounts")
@@ -270,25 +271,25 @@ model SiteHold {
 // site's draft (PRD D38), which every source writes. version counts its
 // saves, and publish needs a build of the current one.
 model ChangeSet {
-  id              String          @id @default(cuid())
-  siteId          String
-  source          ChangeSetSource
-  createdByUserId String?
+  id                String          @id @default(cuid())
+  siteId            String
+  source            ChangeSetSource
+  createdByUserId   String?
   // A draft passes from one person to the next (PRD D64), so who last
   // changed it and who published it are not whoever started it.
   updatedByUserId   String?
   publishedByUserId String?
-  conversationId  String?
-  summary         String
-  ops             Json
-  baseCommit      String
-  status          ChangeSetStatus @default(DRAFT)
-  version         Int             @default(0)
-  error           String?
-  publishedCommit String?
-  publishedAt     DateTime?
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  conversationId    String?
+  summary           String
+  ops               Json
+  baseCommit        String
+  status            ChangeSetStatus @default(DRAFT)
+  version           Int             @default(0)
+  error             String?
+  publishedCommit   String?
+  publishedAt       DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
 
   site         Site          @relation(fields: [siteId], references: [id], onDelete: Cascade)
   createdBy    User?         @relation("ChangeSetCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
@@ -461,16 +462,16 @@ model Form {
 }
 
 model Field {
-  id          String    @id @default(cuid())
-  formId      String
-  name        String
-  type        FieldType
-  label       String
-  required    Boolean   @default(false)
-  order       Int
-  options     Json?
-  validation  Json?
-  helpText    String?
+  id         String    @id @default(cuid())
+  formId     String
+  name       String
+  type       FieldType
+  label      String
+  required   Boolean   @default(false)
+  order      Int
+  options    Json?
+  validation Json?
+  helpText   String?
 
   form Form @relation(fields: [formId], references: [id], onDelete: Cascade)
 
@@ -494,13 +495,47 @@ model Submission {
   phone     String?
   createdAt DateTime         @default(now())
 
+  // Its notification email (src/lib/email-queue.ts). Null status: none is
+  // owed (spam, or a form that emails nobody).
+  emailStatus   SubmissionEmailStatus?
+  emailTo       String[]               @default([]) // Who still has to be sent it
+  emailDueAt    DateTime? // When the sweep next tries; null once there is nothing left to do
+  emailAttempts Int                    @default(0)
+  emailSentAt   DateTime? // Counts toward the account's daily cap; null for one told of in a summary
+
   form Form @relation(fields: [formId], references: [id], onDelete: Cascade)
 
   @@index([formId])
   @@index([formId, createdAt])
   @@index([status])
   @@index([isSpam])
+  @@index([emailDueAt])
   @@map("submissions")
+}
+
+enum SubmissionEmailStatus {
+  PENDING
+  HELD // Past the account's daily cap: told of in the next day's summary email
+  SENT
+  FAILED // The last try failed; tried again while emailDueAt is set
+}
+
+/// An address that is nobody's login on the account and was asked to get a
+/// form's emails. It gets none until its owner confirms by the emailed link
+/// (src/lib/notify-addresses.ts). Which form it is for is Form.notifyEmails.
+model NotifyAddress {
+  id          String    @id @default(cuid())
+  accountId   String
+  email       String // Lowercase
+  tokenHash   String?   @unique
+  expiresAt   DateTime?
+  confirmedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, email])
+  @@map("notify_addresses")
 }
 
 enum SubmissionStatus {

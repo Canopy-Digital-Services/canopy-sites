@@ -30,6 +30,9 @@ function createTransporter() {
       user: process.env.SMTP_USER,
       pass: process.env.SMTP_PASS,
     },
+    // The defaults wait minutes, and submission emails go one at a time.
+    connectionTimeout: 30_000,
+    socketTimeout: 60_000,
   });
 }
 

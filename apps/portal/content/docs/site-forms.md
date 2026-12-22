@@ -17,6 +17,14 @@ Click a submission to see everything the visitor sent. Opening a submission mark
 
 The bell at the top of the page counts what's new across your forms.
 
+## The email you get
+
+Each new submission is emailed to the people on that form's list, with everything the visitor sent. Reply to the email and your answer goes to the visitor.
+
+A new form emails everyone on your account. To add or remove someone, ask in **Quick Edit** and send the request it writes. Someone without a login here first gets an email asking them to confirm, and gets no submissions until they do.
+
+You get an email for each of the first 20 submissions in a day. After that, the rest of the day's arrive as one email the next day, saying how many came in to each form.
+
 ## Finding someone
 
 Type a name, an email address, a phone number, or any word from an answer in the search box above the list, and click **Search**. It looks through the submissions under the filter you have selected, so choose **Archived** to search those. Clear the box and search again to see everything.

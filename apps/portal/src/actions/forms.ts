@@ -21,6 +21,7 @@ import { slugify } from "@/lib/utils";
 import { fieldProblem, savedField } from "@/lib/field-rules";
 import { requireId, requireIds } from "@/lib/ids";
 import { contactOf } from "@/lib/submission-contact";
+import { askToConfirm, everyoneNotified, MAX_NOTIFY_EMAILS } from "@/lib/notify-addresses";
 
 type FieldInput = {
   name?: string; // Optional on create, ignored on update
@@ -357,7 +358,7 @@ export async function updateAfterSubmission(
       data.notifyEmails
         .map(e => e.trim().toLowerCase())
         .filter(e => emailRegex.test(e))
-    )].slice(0, 5);
+    )].slice(0, MAX_NOTIFY_EMAILS);
   }
 
   if (data.allowedOrigins !== undefined) {
@@ -376,6 +377,7 @@ export async function updateAfterSubmission(
     where: { id: form.id },
     data: updateData,
   });
+  if (updateData.notifyEmails) await askToConfirm(form.accountId, updateData.notifyEmails);
 
   revalidatePath(`/forms/${form.id}`);
 }
@@ -518,6 +520,7 @@ export async function createForm(data: {
 }) {
   const userId = await getCurrentUserId();
   const accountId = await getCurrentAccountId();
+  const { sitesEnabled } = await getAccountEntitlements(accountId);
 
   const form = await prisma.form.create({
     data: {
@@ -529,6 +532,7 @@ export async function createForm(data: {
       notifyEmails: data.notifyEmails || [],
       honeypotField: data.honeypotField?.trim() || null,
       allowedOrigins: [],
+      ...(sitesEnabled ? await everyoneNotified(accountId) : {}),
     },
   });
 

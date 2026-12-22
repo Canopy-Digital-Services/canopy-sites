@@ -3,8 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { validateOrigin, isAppOrigin, getClientIP, hashIP } from "@/lib/validation";
 import { isRateLimited } from "@/lib/rate-limit";
-import { queueNewSubmissionNotification } from "@/lib/email-queue";
-import { buildSubmissionEmailExtras } from "@/lib/submission-email";
+import { emailOwed, wakeSubmissionEmails } from "@/lib/email-queue";
 import { contactOf } from "@/lib/submission-contact";
 import {
   upsertLimitNotification,
@@ -240,25 +239,11 @@ export async function handlePublicSubmit({
       isSpam,
       status: "NEW",
       ...contactOf(form.fields, data),
+      ...(await emailOwed(form, isSpam)),
     },
   });
 
-  // Send notification to all listed recipients if enabled
-  if (!isSpam && form.emailNotificationsEnabled && form.notifyEmails.length > 0) {
-    const extras = form.emailIncludeResponses
-      ? buildSubmissionEmailExtras(form.fields, data, form.honeypotField)
-      : null;
-
-    queueNewSubmissionNotification({
-      formId: form.id,
-      formName: form.name,
-      accountId: form.accountId,
-      submittedAt: submission.createdAt,
-      notifyEmails: form.notifyEmails,
-      responses: extras?.responses,
-      replyTo: extras?.replyTo,
-    });
-  }
+  wakeSubmissionEmails();
 
   // The bell needs no write: it counts unread submissions themselves
   // (`UNREAD_SUBMISSION` in data-access/notifications.ts).
