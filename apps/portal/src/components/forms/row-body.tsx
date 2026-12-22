@@ -71,11 +71,8 @@ export function RowBody({
   if (!mounted) return null;
   return (
     <div ref={bodyRef} className="grid grid-rows-[1fr]">
-      {/* -mx-1/px-1 keeps focus rings clear of the fold's clip. White
-          controls stand off the open row's tint. */}
-      <div className="min-h-0 overflow-hidden -mx-1 px-1 [&_input]:bg-card [&_textarea]:bg-card [&_[role=combobox]:not(:hover)]:bg-card">
-        {children}
-      </div>
+      {/* -mx-1/px-1 keeps focus rings clear of the fold's clip. */}
+      <div className="min-h-0 overflow-hidden -mx-1 px-1">{children}</div>
     </div>
   );
 }
