@@ -30,7 +30,7 @@ export default async function EditorPage() {
   const live = site ? liveSite(site) : null;
   if (!site || !live || !builderConfigured()) {
     return (
-      <PageContent>
+      <PageContent width="wide">
         <div className="space-y-6">
           {header}
           <EmptyState title="The editor is coming to your site soon" description="Until then, Quick Edit makes any change to your site." />
@@ -45,7 +45,7 @@ export default async function EditorPage() {
   } catch (err) {
     if (!(err instanceof ToolError)) throw err;
     return (
-      <PageContent>
+      <PageContent width="wide">
         <div className="space-y-6">
           {header}
           {/* The builder's failure already says what the title does; only its try-again is news. */}

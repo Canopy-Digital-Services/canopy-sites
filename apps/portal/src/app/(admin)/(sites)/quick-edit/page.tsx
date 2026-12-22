@@ -25,7 +25,7 @@ export default async function QuickEditPage() {
 
   if (!site || !builderConfigured()) {
     return (
-      <PageContent>
+      <PageContent width="wide">
         <div className="space-y-6">
           <PageHeader title="Quick Edit" />
           <EmptyState

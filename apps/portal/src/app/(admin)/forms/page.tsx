@@ -108,8 +108,8 @@ async function SitesForms({ accountId, forms }: { accountId: string; forms: Awai
     : [null, null];
 
   return (
-    <PageContent>
-      <div className="space-y-8">
+    <PageContent width="wide">
+      <div className="space-y-6">
         <PageHeader title="Forms" actions={canBuild ? <CreateFormButton /> : undefined} />
         {forms.length === 0 ? <EmptyState icon={<FileText className="h-9 w-9" />} title="No forms yet" /> : null}
         {builtIn.length > 0 ? <FormSection title="Built-in" forms={builtIn} canBuild={canBuild} /> : null}

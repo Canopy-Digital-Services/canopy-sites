@@ -387,7 +387,7 @@ Baseline-aligned, since it's a parenthetical to the title rather than a chip bes
 
 ### Page shell
 
-`PageContent` ([page-content.tsx](src/components/patterns/page-content.tsx)) pads and centers admin pages, with `wide` for wide tables. **Don't wrap the form editor in it**: `FormWorkspace` fills its parent with `h-full`, and its header slot mirrors `PageContent`'s padding so headers align across pages.
+`PageContent` ([page-content.tsx](src/components/patterns/page-content.tsx)) pads and centers admin pages, with `wide` for wide tables. The Sites tabs (Quick Edit, Editor, Forms, Stats) are `wide` in every state, empty and error ones included, so the page keeps its left edge from tab to tab. **Don't wrap the form editor in it**: `FormWorkspace` fills its parent with `h-full`, and its header slot mirrors `PageContent`'s padding so headers align across pages.
 
 `PageHeader` ([page-header.tsx](src/components/patterns/page-header.tsx)): prefer its `backHref` (an ArrowLeft before the title) over a "Back to X" action button.
 

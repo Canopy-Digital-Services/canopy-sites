@@ -26,7 +26,7 @@ export default async function StatsPage({
 
   if (result.status !== "ready") {
     return (
-      <PageContent>
+      <PageContent width="wide">
         <div className="space-y-6">
           <PageHeader title="Stats" />
           {result.status === "unavailable" ? (
