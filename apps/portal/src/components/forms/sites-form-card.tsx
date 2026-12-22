@@ -3,6 +3,7 @@ import { Pencil } from "lucide-react";
 import type { FieldType, Prisma } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { FormPicture } from "@/components/forms/form-picture";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 type Question = { id: string; type: FieldType; label: string; options: Prisma.JsonValue };
@@ -27,7 +28,9 @@ export function SitesFormCard({ form, canBuild }: { form: SitesForm; canBuild: b
       <div aria-hidden className="relative aspect-[16/10] overflow-hidden bg-muted">
         <FormThumbnail title={form.title ?? form.name} questions={form.fields} />
         {/* A form made in the builder has its own picture (useThumbnailCapture), over the drawn one when there is one. */}
-        {form.siteId ? null : (
+        {form.siteId ? (
+          <FormPicture formId={form.id} />
+        ) : (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={`/api/forms/${form.id}/thumbnail`} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover object-top" />
         )}
@@ -62,7 +65,7 @@ export function SitesFormCard({ form, canBuild }: { form: SitesForm; canBuild: b
   );
 }
 
-/** The form in miniature, drawn from its questions, so it is never out of date and needs no picture taken. */
+/** The form in miniature, drawn from its questions: what a card shows until, or without, the real thing. */
 function FormThumbnail({ title, questions }: { title: string; questions: Question[] }) {
   return (
     <div className="h-full px-[12%] pt-5">

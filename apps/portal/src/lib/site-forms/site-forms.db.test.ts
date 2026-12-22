@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SiteForm } from "@canopy/site-contract";
 import { prisma } from "@/lib/db";
 import { resetRateLimits } from "@/lib/rate-limit";
@@ -15,6 +15,7 @@ vi.mock("@/lib/email", () => ({
 
 const { copySiteForms } = await import("./copy");
 const { handleSiteForm } = await import("./submit");
+const { formPicture } = await import("./picture");
 const { deleteOldSpam } = await import("./spam");
 const { sendDueEmails } = await import("@/lib/email-queue");
 const { handlePublicSubmit } = await import("@/lib/public-submit");
@@ -263,6 +264,38 @@ describe("a response to a site's form", () => {
       rateLimit: { max: 100, windowMs: 60_000 },
     });
     expect(res.status).toBe(404);
+  });
+});
+
+describe("a form as its card shows it", () => {
+  const page = (inner: string) => `<!doctype html><html lang="en"><head><title>t</title></head><body>${inner}<script src="/stats.js"></script></body></html>`;
+  const formAt = (key: string) => `<form class="f" method="post" action="https://sites.example/api/site-forms/v1/${key}" data-site-form></form>`;
+  const live: Record<string, string> = {
+    "/": page('<a href="/about">About</a><a href="/contact">Contact</a><a href="https://elsewhere.example/">Else</a>'),
+    "/about": page("About us"),
+    "/contact": page(formAt("contact")),
+    "/forms/ride": page(formAt("ride")),
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is the live page it is on, with none of the site's scripts, for its own account only", async () => {
+    vi.stubGlobal("fetch", async (input: string) => {
+      const url = new URL(input);
+      const html = url.origin === "https://www.shop.example" ? live[url.pathname] : undefined;
+      return new Response(html ?? "no", { status: html ? 200 : 404, headers: { "Content-Type": "text/html" } });
+    });
+    const { account, form } = await siteWith([CONTACT, { ...CONTACT, id: "ride", madeByCanopy: undefined }, { ...CONTACT, id: "unused" }]);
+    const contact = await form("contact");
+
+    const shown = await formPicture(account.id, contact.id, "n1");
+    expect(shown).toContain('<base href="https://www.shop.example/contact">');
+    expect(shown).toContain('<script nonce="n1">');
+    expect(shown).not.toContain("stats.js");
+    expect(await formPicture(account.id, (await form("ride")).id, "n1")).toContain('<base href="https://www.shop.example/forms/ride">');
+    // Not on any page, and somebody else's.
+    expect(await formPicture(account.id, (await form("unused")).id, "n1")).toBeNull();
+    const { account: other } = await createAccount();
+    expect(await formPicture(other.id, contact.id, "n1")).toBeNull();
   });
 });
 
