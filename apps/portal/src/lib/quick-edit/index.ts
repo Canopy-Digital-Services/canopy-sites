@@ -16,6 +16,7 @@ import type { PageText } from "@/lib/site-tools/page-text";
 import { BUILDER_FAILED } from "@/lib/site-tools/builder-failure";
 import { formEmails, type FormEmails } from "@/lib/site-forms/emails";
 import { draftHelpRequest, type HelpRequestView } from "@/lib/site-tools/help-requests";
+import { NEW_FORM_OPENING } from "./new-form";
 import { photosForModel, uploadRef } from "@/lib/site-tools/media";
 import { PHOTOS_PER_MESSAGE } from "@/lib/site-media/upload";
 import { BASE_RUNBOOK } from "./runbook";
@@ -229,7 +230,7 @@ export interface QuickEditScope {
 
 export async function runQuickEdit(
   ctx: ToolContext & { userId: string },
-  input: { conversationId?: string | null; message: string; scope?: QuickEditScope | null; photoIds?: string[] },
+  input: { conversationId?: string | null; message: string; scope?: QuickEditScope | null; newForm?: boolean; photoIds?: string[] },
 ): Promise<QuickEditReply> {
   const message = input.message.trim();
   const photoIds = [...new Set((input.photoIds ?? []).map(String))];
@@ -262,7 +263,9 @@ export async function runQuickEdit(
   const said = message || "(The owner sent the photo with no message.)";
   const opening = scope
     ? `[The owner clicked "${scope.label.slice(0, 80)}" on their site in the Editor (field ${scope.address.slice(0, 300)}), which currently reads: "${scope.value.slice(0, 1200)}". Their request is about that field unless they say otherwise.]\n\n${said}`
-    : said;
+    : input.newForm && history.length === 0
+      ? `[The owner pressed New form in the Forms tab and was asked: "${NEW_FORM_OPENING}" This is their answer.]\n\n${said}`
+      : said;
   // A photo goes ahead of the words about it, each with the note that names it. The stored
   // conversation holds the photo's id, never its bytes.
   const withPhotos = (block: (p: (typeof photos)[number]) => unknown) =>
