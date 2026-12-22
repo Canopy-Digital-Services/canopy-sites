@@ -4,7 +4,7 @@
 import Image from "next/image";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { QuickEditChat } from "@/components/sites/quick-edit-chat";
 import { blockedNotice, SiteNotice, useSiteHold } from "@/components/sites/site-hold";
@@ -36,13 +36,11 @@ export function NewFormButton({ siteId, pending }: { siteId: string; pending: Pe
       <DialogContent
         className="flex h-[min(40rem,calc(100dvh-2rem))] flex-col gap-4 px-0 pb-4 sm:max-w-xl"
         onInteractOutside={(e) => e.preventDefault()}
+        aria-describedby={undefined}
       >
-        <DialogHeader className="flex-row items-end gap-3 px-6 text-left">
+        <DialogHeader className="flex-row items-center gap-3 px-6 text-left">
           <Image src="/illustrations/canopy-boy.svg" alt="" width={409} height={656} unoptimized className="h-16 w-auto shrink-0" />
-          <div className="space-y-1">
-            <DialogTitle>New form</DialogTitle>
-            <DialogDescription>You&apos;ll see a preview before anything goes live.</DialogDescription>
-          </div>
+          <DialogTitle>New form</DialogTitle>
         </DialogHeader>
         {blocked ? <SiteNotice title={blocked} previewHref={hold.hasDraft ? previewHref : undefined} /> : null}
         {/* Mounted while blocked, so a conversation is still there when the site is free. */}
