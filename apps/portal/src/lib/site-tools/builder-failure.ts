@@ -33,7 +33,7 @@ export type BuilderStep = keyof typeof BUILDER_FAILED;
 /**
  * Logs a failed builder call as one JSON line (the step's event, the site's
  * slug and any ids given, and the error's message), mails the same fields as
- * an alert (Epic 49), and returns the sentence the owner hears in its place. A builder message names a step and its exit
+ * an alert, and returns the sentence the owner hears in its place. A builder message names a step and its exit
  * code, never the repo's token, which reaches git only through its
  * environment.
  */

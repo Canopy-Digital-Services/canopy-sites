@@ -35,7 +35,7 @@ describe("a builder failure (Epic 46, H6)", () => {
     ]);
   });
 
-  it("mails the same fields as an alert (Epic 49)", () => {
+  it("mails the same fields as an alert", () => {
     builderFailure("publish", new BuilderError("git push exited with 128"), { slug: "demo", changeSetId: "c1" });
     expect(alerts).toEqual([
       { event: "builder_publish_failed", fields: { slug: "demo", changeSetId: "c1", message: "git push exited with 128" } },

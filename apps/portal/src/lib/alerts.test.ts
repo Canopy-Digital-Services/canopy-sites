@@ -20,7 +20,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-describe("alert mail (Epic 49)", () => {
+describe("alert mail", () => {
   it("mails the event, the site, and its fields to ALERT_EMAIL", () => {
     sendAlert("builder_publish_failed", { slug: "bramble-bakery", changeSetId: "c1", message: "git push exited with 128" }, T0);
     expect(sent).toHaveLength(1);

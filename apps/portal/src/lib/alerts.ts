@@ -2,9 +2,8 @@ import { hostname } from "node:os";
 import { sendEmail } from "@/lib/email";
 
 /**
- * Alert mail (Epic 49): a failure an owner hit, or a nightly rebuild the
- * builder reported, mailed to `ALERT_EMAIL`, the mailbox Michael's reader
- * watches. Unset, as on a local stack, it sends nothing.
+ * Alert mail: a failure an owner hit, or a nightly rebuild the
+ * builder reported, mailed to `ALERT_EMAIL`, Michael's mailbox. Unset, as on a local stack, it sends nothing.
  *
  * One mail for an event and a site in an hour: a failing builder fails every
  * owner request the same way, and the first mail is the news. The count is in

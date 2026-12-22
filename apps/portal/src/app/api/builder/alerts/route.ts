@@ -5,7 +5,7 @@ import { sendAlert } from "@/lib/alerts";
 
 /**
  * POST /api/builder/alerts: the builder reporting a failure only it sees, a
- * nightly rebuild (Epic 49). It answers to the token the portal and builder
+ * nightly rebuild. It answers to the token the portal and builder
  * already share, which already drives the builder, so the route adds nothing
  * to what the token is worth. Its one act is `sendAlert`, which holds a
  * second mail for the same event and site for an hour.

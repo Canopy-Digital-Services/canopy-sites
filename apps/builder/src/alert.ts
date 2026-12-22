@@ -1,6 +1,6 @@
 /**
  * Tells the portal about a failure only the builder sees, a nightly rebuild,
- * so it mails an alert (Epic 49). The builder holds no mail settings: it
+ * so it mails an alert. The builder holds no mail settings: it
  * posts to the portal's `/api/builder/alerts` with the token the two share.
  * `PORTAL_URL` unset, as on a local stack, means it only prints, as before.
  * One try: a portal that can't be reached prints its own line here.
