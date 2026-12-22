@@ -1,5 +1,6 @@
 import { hostname } from "node:os";
 import { sendEmail } from "@/lib/email";
+import { appUrlFor, senderFor } from "@/lib/product";
 
 /**
  * Alert mail: a failure an owner hit, or a nightly rebuild the
@@ -33,11 +34,12 @@ export function sendAlert(event: string, fields: AlertFields, now: number = Date
   const lines = Object.entries(fields)
     .filter((entry): entry is [string, string] => typeof entry[1] === "string")
     .map(([k, v]) => `${k}: ${v}`);
-  lines.push(`time: ${new Date(now).toISOString()}`, `portal: ${process.env.NEXT_PUBLIC_APP_URL ?? "unknown"} (${hostname()})`);
+  lines.push(`time: ${new Date(now).toISOString()}`, `portal: ${appUrlFor({ sitesEnabled: true })} (${hostname()})`);
   lines.push("", "Further alerts for this event and site are held for an hour.");
 
   sendEmail({
     to,
+    from: senderFor({ sitesEnabled: true }),
     subject: `[Canopy alert] ${event}${fields.slug ? ` on ${fields.slug}` : ""}`,
     text: lines.join("\n"),
   }).catch(() => undefined);
