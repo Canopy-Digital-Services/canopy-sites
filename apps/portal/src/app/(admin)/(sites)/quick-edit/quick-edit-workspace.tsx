@@ -156,8 +156,8 @@ function QuickEdit({
                 />
               </Suspense>
             </div>
-            {/* Stands on the message box until the conversation starts: the bottom margin takes up the
-                space above the box, and the right padding keeps his feet off Send. */}
+            {/* In the empty right side until the conversation starts. The negative top margin lets him
+                rise beside the heading instead of making the card taller. */}
             <Image
               src="/illustrations/canopy-boy.svg"
               alt=""
@@ -165,7 +165,7 @@ function QuickEdit({
               height={656}
               unoptimized
               priority
-              className="-mb-10 h-44 w-auto shrink-0 self-end pr-20 sm:-mb-7 sm:h-72 sm:pr-18"
+              className="-mb-4 h-44 w-auto shrink-0 self-end pr-2 sm:-mt-4 sm:mb-5 sm:h-72 sm:pr-3"
             />
           </>
         ) : null}
