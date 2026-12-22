@@ -1,23 +1,29 @@
-import { getCurrentAccountId } from "@/lib/auth-utils";
+import Link from "next/link";
+import { Pencil } from "lucide-react";
+import { canBuildForms, getCurrentAccountId } from "@/lib/auth-utils";
 import { getOwnedForm } from "@/lib/data-access/forms";
 import { getAccountOwnerEmail } from "@/lib/data-access/memberships";
 import { notFound } from "next/navigation";
 import { FormWorkspace } from "@/components/forms/form-workspace";
-import { prisma } from "@/lib/db";
-import { SubmissionStatus } from "@prisma/client";
-import { buildSubmissionPreview } from "@/lib/submission-preview";
+import { SubmissionsContent } from "@/components/forms/submissions-content";
+import { PageContent } from "@/components/patterns/page-content";
+import { PageHeader } from "@/components/patterns/page-header";
+import { Button } from "@/components/ui/button";
+import { listSubmissions } from "@/lib/data-access/submissions";
 import { getAccountEntitlements } from "@/lib/data-access/entitlements";
 import { formatPublishDisabledReason } from "@/lib/copy/plans";
+
+const PAGE_SIZE = 50;
 
 export default async function FormViewRoute({
   params,
   searchParams,
 }: {
   params: Promise<{ formId: string }>;
-  searchParams: Promise<{ mode?: string; status?: string }>;
+  searchParams: Promise<{ mode?: string; status?: string; q?: string; show?: string }>;
 }) {
   const { formId } = await params;
-  const { mode, status: statusParam } = await searchParams;
+  const { mode, status: statusParam, q: query, show } = await searchParams;
   const accountId = await getCurrentAccountId();
 
   let form;
@@ -35,54 +41,48 @@ export default async function FormViewRoute({
 
   const statusFilter = statusParam || "all";
 
-  let submissions: Array<{
-    id: string;
-    createdAt: string;
-    status: string;
-    preview: string;
-  }> = [];
+  const entitlements = await getAccountEntitlements(accountId);
 
-  if (mode === "submissions") {
-    const where: {
-      formId: string;
-      isSpam?: boolean;
-      status?: SubmissionStatus | { not: SubmissionStatus };
-    } = { formId };
-
-    if (statusFilter === "spam") {
-      where.isSpam = true;
-    } else if (statusFilter === "all") {
-      where.isSpam = false;
-      where.status = { not: "ARCHIVED" as SubmissionStatus };
-    } else {
-      where.isSpam = false;
-      where.status = statusFilter.toUpperCase() as SubmissionStatus;
+  // A Sites account's form is its submissions; the builder is the operator's,
+  // acting as the client.
+  if (entitlements.sitesEnabled) {
+    const canBuild = await canBuildForms();
+    if (!canBuild || (mode !== "edit" && mode !== "publish")) {
+      const take = Math.max(PAGE_SIZE, Number.parseInt(show ?? "", 10) || 0);
+      const { submissions, hasMore } = await listSubmissions(form, { status: statusFilter, query, take });
+      return (
+        <PageContent>
+          <div className="space-y-6">
+            <PageHeader
+              title={form.name}
+              backHref="/forms"
+              actions={
+                canBuild ? (
+                  <Button variant="outline" asChild>
+                    <Link href={`/forms/${form.id}?mode=edit`}>
+                      <Pencil className="h-4 w-4" />
+                      Edit form
+                    </Link>
+                  </Button>
+                ) : undefined
+              }
+            />
+            <SubmissionsContent
+              formId={form.id}
+              submissions={submissions}
+              statusFilter={statusFilter}
+              search={query ?? ""}
+              showMore={hasMore ? take + PAGE_SIZE : undefined}
+            />
+          </div>
+        </PageContent>
+      );
     }
-
-    const raw = await prisma.submission.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      take: 50,
-    });
-
-    const previewFields = form.fields.map((f) => ({
-      name: f.name,
-      type: f.type,
-      options: f.options,
-    }));
-
-    submissions = raw.map((s) => ({
-      id: s.id,
-      createdAt: s.createdAt.toISOString(),
-      status: s.status,
-      preview: buildSubmissionPreview(
-        previewFields,
-        s.data as Record<string, unknown>
-      ),
-    }));
   }
 
-  const entitlements = await getAccountEntitlements(accountId);
+  const submissions =
+    mode === "submissions" ? (await listSubmissions(form, { status: statusFilter })).submissions : [];
+
   // The account's owner, not the session user: an operator acting as a client (PRD D49) builds the client's form.
   const ownerEmail = await getAccountOwnerEmail(accountId);
   const publishDisabledReason =

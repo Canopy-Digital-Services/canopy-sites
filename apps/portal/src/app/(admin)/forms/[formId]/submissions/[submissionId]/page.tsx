@@ -1,4 +1,5 @@
-import { getCurrentAccountId } from "@/lib/auth-utils";
+import { Mail, Phone } from "lucide-react";
+import { getCurrentAccountId, getCurrentEntitlements } from "@/lib/auth-utils";
 import { getSession } from "@/lib/session";
 import { isActing } from "@/lib/act-as";
 import { markSubmissionRead } from "@/lib/data-access/notifications";
@@ -79,6 +80,9 @@ export default async function SubmissionDetailPage({
     origin?: string;
   };
 
+  // Set only for a Sites account, whose owner answers from here.
+  const { email, phone } = (await getCurrentEntitlements()).sitesEnabled ? submission : { email: null, phone: null };
+
   return (
     <PageContent>
     <div className="space-y-6">
@@ -86,6 +90,28 @@ export default async function SubmissionDetailPage({
         title="Submission Details"
         description={form.name}
         backHref={`/forms/${formId}?mode=submissions`}
+        actions={
+          email || phone ? (
+            <>
+              {email && (
+                <Button asChild>
+                  <a href={`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(`Re: ${form.name}`)}`}>
+                    <Mail className="h-4 w-4" />
+                    Reply by email
+                  </a>
+                </Button>
+              )}
+              {phone && (
+                <Button variant={email ? "outline" : "default"} asChild>
+                  <a href={`tel:${phone}`}>
+                    <Phone className="h-4 w-4" />
+                    Call
+                  </a>
+                </Button>
+              )}
+            </>
+          ) : undefined
+        }
       />
 
       <div className="flex items-center gap-3">

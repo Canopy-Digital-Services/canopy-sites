@@ -1,8 +1,10 @@
 "use client";
 
+import Form from "next/form";
 import Link from "next/link";
 import { useTransition } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ToggleLinkGroup, ToggleLinkItem } from "@/components/ui/toggle-group";
 import {
@@ -13,7 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { DataTable } from "@/components/patterns/data-table";
 import { EmptyState } from "@/components/patterns/empty-state";
-import { ArrowRight, Download, ChevronDown, FileText, CheckCheck } from "lucide-react";
+import { ArrowRight, Download, ChevronDown, FileText, CheckCheck, Search } from "lucide-react";
 import { markAllSubmissionsRead } from "@/actions/forms";
 import { LocalTime } from "@/components/local-time";
 
@@ -28,12 +30,22 @@ type SubmissionsContentProps = {
   formId: string;
   submissions: Submission[];
   statusFilter: string;
+  /**
+   * What the list is searched for, "" for nothing: a Sites account's list,
+   * whose rows also open from their first column, since it is read on a
+   * phone. Unset is the builder's tab.
+   */
+  search?: string;
+  /** How many Show more asks for, when there are more. */
+  showMore?: number;
 };
 
 export function SubmissionsContent({
   formId,
   submissions,
   statusFilter,
+  search,
+  showMore,
 }: SubmissionsContentProps) {
   const [isPending, startTransition] = useTransition();
   const hasNew = submissions.some((s) => s.status === "NEW");
@@ -44,7 +56,14 @@ export function SubmissionsContent({
     });
   }
 
-  const columns = [
+  const listHref = (status: string, show?: number) => {
+    const params = new URLSearchParams({ mode: "submissions", status });
+    if (search) params.set("q", search);
+    if (show) params.set("show", String(show));
+    return `?${params}`;
+  };
+
+  const builderColumns = [
     {
       key: "date",
       header: "Date",
@@ -88,8 +107,36 @@ export function SubmissionsContent({
     },
   ];
 
+  const [date, status, preview] = builderColumns;
+  const columns =
+    search === undefined
+      ? builderColumns
+      : [
+          {
+            ...preview,
+            cell: (s: Submission) => (
+              <Link href={`/forms/${formId}/submissions/${s.id}`} className="font-medium hover:underline">
+                {s.preview || "View"}
+              </Link>
+            ),
+          },
+          date,
+          status,
+        ];
+
   return (
     <div className="max-w-5xl mx-auto space-y-6">
+      {search !== undefined && (
+        <Form action={`/forms/${formId}`} role="search" className="flex gap-2 max-w-md">
+          <input type="hidden" name="mode" value="submissions" />
+          <input type="hidden" name="status" value={statusFilter} />
+          <Input key={search} type="search" name="q" defaultValue={search} aria-label="Search submissions" />
+          <Button type="submit" variant="outline">
+            <Search className="h-4 w-4" />
+            Search
+          </Button>
+        </Form>
+      )}
       <div className="flex gap-4 flex-wrap items-center">
         <ToggleLinkGroup aria-label="Status">
           {[
@@ -101,7 +148,7 @@ export function SubmissionsContent({
           ].map((option) => (
             <ToggleLinkItem
               key={option.value}
-              href={`?mode=submissions&status=${option.value}`}
+              href={listHref(option.value)}
               active={statusFilter === option.value}
             >
               {option.label}
@@ -148,6 +195,7 @@ export function SubmissionsContent({
         <EmptyState
           icon={<FileText className="h-9 w-9" />}
           title={
+            search ? `No submissions match “${search}”` :
             statusFilter === "all" ? "No submissions yet" :
             statusFilter === "NEW" ? "No new submissions" :
             statusFilter === "READ" ? "No read submissions" :
@@ -158,6 +206,15 @@ export function SubmissionsContent({
         />
       ) : (
         <DataTable columns={columns} data={submissions} />
+      )}
+      {showMore && (
+        <div className="flex justify-center">
+          <Button variant="outline" asChild>
+            <Link href={listHref(statusFilter, showMore)} scroll={false}>
+              Show more
+            </Link>
+          </Button>
+        </div>
       )}
     </div>
   );

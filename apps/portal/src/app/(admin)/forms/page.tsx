@@ -1,5 +1,5 @@
 import { getUserForms } from "@/lib/data-access/forms";
-import { getCurrentAccountId } from "@/lib/auth-utils";
+import { canBuildForms, getCurrentAccountId, getCurrentEntitlements } from "@/lib/auth-utils";
 import { PageHeader } from "@/components/patterns/page-header";
 import { DataTable } from "@/components/patterns/data-table";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/tooltip";
 import { DeleteFormIcon } from "@/components/delete-form-icon";
 import { FormCard } from "@/components/forms/form-card";
+import { SitesFormsList } from "@/components/forms/sites-forms-list";
 import { ViewToggle } from "@/components/forms/view-toggle";
 import Link from "next/link";
 import { FileText, Plus, ClipboardList } from "lucide-react";
@@ -29,6 +30,22 @@ export default async function FormsPage({
 
   const accountId = await getCurrentAccountId();
   const forms = await getUserForms(accountId);
+
+  if ((await getCurrentEntitlements()).sitesEnabled) {
+    const canBuild = await canBuildForms();
+    return (
+      <PageContent>
+        <div className="space-y-6">
+          <PageHeader title="Forms" actions={canBuild ? <CreateFormButton /> : undefined} />
+          {forms.length === 0 ? (
+            <EmptyState icon={<FileText className="h-9 w-9" />} title="No forms yet" />
+          ) : (
+            <SitesFormsList forms={forms} canBuild={canBuild} />
+          )}
+        </div>
+      </PageContent>
+    );
+  }
 
   const totalSubmissions = forms.reduce((sum, f) => sum + f._count.submissions, 0);
   const totalNew = forms.reduce((sum, f) => sum + f.newSubmissionsCount, 0);

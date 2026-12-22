@@ -34,6 +34,8 @@ const { changePassword, signOutAction } = await import("@/actions/auth");
 const { deleteSelfAccount, setAccountTimeZone } = await import("@/actions/accounts");
 const { saveCanvasEdits } = await import("@/actions/site-editor");
 const { default: FormPage } = await import("@/app/(admin)/forms/[formId]/page");
+const { default: NewFormPage } = await import("@/app/(admin)/forms/new/page");
+const { FormWorkspace } = await import("@/components/forms/form-workspace");
 
 beforeEach(async () => {
   resetRequest();
@@ -159,8 +161,38 @@ describe("acting as a client (PRD D49)", () => {
     const { client, owner, operator } = await acting();
     const form = await createForm(client.id, operator.id);
 
-    const page = await FormPage({ params: Promise.resolve({ formId: form.id }), searchParams: Promise.resolve({}) });
+    const page = await FormPage({ params: Promise.resolve({ formId: form.id }), searchParams: Promise.resolve({ mode: "edit" }) });
 
+    expect(page.type).toBe(FormWorkspace);
     expect(page.props.ownerEmail).toBe(owner.email);
+  });
+
+  it("reaches the form builder, which the client's own owner doesn't", async () => {
+    const { client, owner } = await acting();
+    const form = await createForm(client.id, owner.id);
+    const open = (mode?: string) =>
+      FormPage({ params: Promise.resolve({ formId: form.id }), searchParams: Promise.resolve({ mode }) });
+
+    expect((await open("edit")).type).toBe(FormWorkspace);
+    expect((await open("publish")).type).toBe(FormWorkspace);
+    expect((await open()).type).not.toBe(FormWorkspace);
+    await expect(NewFormPage()).resolves.toBeTruthy();
+
+    resetRequest();
+    await signInAs(owner.id);
+    for (const mode of [undefined, "submissions", "edit", "publish"]) {
+      expect((await open(mode)).type).not.toBe(FormWorkspace);
+    }
+    await expect(NewFormPage()).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
+  });
+
+  it("leaves a Forms account in its own builder", async () => {
+    const { account, user } = await createAccount();
+    const form = await createForm(account.id, user.id);
+    await signInAs(user.id);
+
+    const page = await FormPage({ params: Promise.resolve({ formId: form.id }), searchParams: Promise.resolve({}) });
+    expect(page.type).toBe(FormWorkspace);
+    await expect(NewFormPage()).resolves.toBeTruthy();
   });
 });

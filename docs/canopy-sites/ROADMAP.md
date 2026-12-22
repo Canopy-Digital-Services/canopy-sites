@@ -229,7 +229,7 @@ PRD D55. Waits for a client who needs it; requests for appointments are E55. Ope
 
 ### E55 · Requests (an appointment form)
 
-On the Nextcloud page "Client Sites". Step 1, Client 2's form from today's field types, built in its account, is in the MVP; then a Photos field type, an Approval with a document, and a Sites account's Forms tab opening on what came in.
+On the Nextcloud page "Client Sites". Step 1, Client 2's form from today's field types, built in its account, is in the MVP; then a Photos field type and an Approval with a document.
 
 ### E56 · Services
 

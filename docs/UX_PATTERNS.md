@@ -401,6 +401,8 @@ Baseline-aligned, since it's a parenthetical to the title rather than a chip bes
 
 `FormWorkspace` ([form-workspace.tsx](src/components/forms/form-workspace.tsx)) is the single surface for one form, its Editor, Publish, and Submissions tabs read from the `mode` search param, not local state, so a tab is linkable and survives reload.
 
+A Sites account's owner never reaches it: `/forms/<id>` is the form's submissions with a search box (`SubmissionsContent` with `search` set), and only an operator acting as the client (`canBuildForms` in [auth-utils.ts](src/lib/auth-utils.ts)) gets the workspace, at `?mode=edit` and `?mode=publish`, and `/forms/new`.
+
 Layout: on `lg+` the Editor tab is a 520px editor column beside a 768px preview, the width of a Wide hosted form, so every content width previews at its real size. Neither column may be `shrink-0`: the pair is centered, and a centered row wider than the window spills off its left edge, where it can't be scrolled to. The editor column's `overflow-x-hidden` is what contains the flow cards' sideways exit. Below `lg` the preview hides behind a right-edge handle opening a sheet. The preview's mode follows `form.type` (`HOSTED` page, `EMBEDDED` embed) and is never a user toggle.
 
 **What you click doesn't move.** Collapsing something near the bottom of the editor column would pull its scroll back and slide the panel under the pointer; `useScrollHold` ([use-scroll-hold.ts](src/hooks/use-scroll-hold.ts)) holds it still, and a fold closed from where the pointer is steers the scroll instead (the hook's comments say how). A new step, or opening appearance mode, starts at the column's top.
