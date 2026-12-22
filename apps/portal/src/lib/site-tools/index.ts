@@ -52,7 +52,7 @@ import { z } from "zod";
 import { Prisma, type Build, type ChangeSetSource, type Site } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { isRateLimited } from "@/lib/rate-limit";
-import { BuilderError, builderConfigured, fetchBuild, fetchContent, fetchSiteFile, requestPreview, requestPublish, sendMedia, type BuilderSite } from "@/lib/builder-client";
+import { BuilderError, builderConfigured, fetchBuild, fetchContent, requestPreview, requestPublish, sendMedia, type BuilderSite } from "@/lib/builder-client";
 import { liveSite, liveUrl, sitePath } from "@/lib/site-live";
 import { parseCrop } from "@/lib/site-media/framing";
 import { MediaError } from "@/lib/site-media/preflight";
