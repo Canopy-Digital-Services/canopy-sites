@@ -25,11 +25,11 @@ usage() {
 [ $# -ge 1 ] && [ $# -le 2 ] || usage
 case "$1" in
   dev)
-    url=https://forms-dev.canopyds.com/healthz
+    url=https://sites-dev.canopyds.com/healthz
     branch=dev
     ;;
   prod)
-    url=https://forms.canopyds.com/healthz
+    url=https://sites.canopyds.com/healthz
     branch=main
     ;;
   *) usage ;;
