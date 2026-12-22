@@ -2,7 +2,7 @@
 
 Guidance for Claude Code in this repo. This file holds what every task needs. The rules for each part of the code are in `.claude/rules/`, and each loads by itself when you read or edit a file its `paths:` cover: the database and Prisma, auth and sessions, the public routes, the embed and field types, the tool layer and Quick Edit, UI, Next.js, React, Tailwind, Docker and deploys, env vars, tests, the in-app help, and the docs themselves.
 
-This repo is the unified Canopy portal (npm workspaces): `apps/portal/` is the Next.js app serving Canopy Forms and the Canopy Sites portal, `apps/builder/` the site build service (its own README), and `packages/site-contract/` the content contract every site repo installs (its own README). Code paths here are relative to `apps/portal/`; `docs/`, `package.json`, `package-lock.json`, `CHANGELOG.md`, and `docker-compose.dev.yml` are at the repo root. Canopy Sites is specified in `docs/canopy-sites/PRD.md` (what and why) and sequenced in `docs/canopy-sites/ROADMAP.md` (order, epic briefs, known gaps).
+This repo is the unified Canopy portal (npm workspaces): `apps/portal/` is the Next.js app serving the Canopy Sites portal and Canopy Forms, `apps/builder/` the site build service (its own README), and `packages/site-contract/` the content contract every site repo installs (its own README). Code paths here are relative to `apps/portal/`; `docs/`, `package.json`, `package-lock.json`, `CHANGELOG.md`, and `docker-compose.dev.yml` are at the repo root. Canopy Sites is specified in `docs/canopy-sites/PRD.md` (what and why) and sequenced in `docs/canopy-sites/ROADMAP.md` (order, epic briefs, known gaps).
 
 **Code wins over docs.** Verify a claim against the file before relying on it: code > `prisma/schema.prisma` > `prisma/migrations/` > `CHANGELOG.md` > docs. When the code or a live system contradicts a doc or a rule, fix that doc in the same session.
 
@@ -17,7 +17,7 @@ This repo is the unified Canopy portal (npm workspaces): `apps/portal/` is the N
 
 ## Product and stack
 
-Canopy Forms: embedded forms for static websites, built in a visual editor, embedded with two lines of HTML, and managed in a dashboard with email notifications. The same app is the portal for Canopy Sites clients, who get Quick Edit, an Editor, and Stats beside Forms.
+Canopy Sites, the primary product (PRD D22): the portal where the owner of a website Canopy built changes it, with Quick Edit, an Editor, and Stats, beside Forms. The same app is Canopy Forms: embedded forms for static websites, built in a visual editor, embedded with two lines of HTML, and managed in a dashboard with email notifications.
 
 Next.js 16 · React 19 · Prisma 7 · TypeScript 5 · Tailwind v4 · Vitest 5 · Node 24. No auth library: sessions are ours (`src/lib/session.ts`, PRD D16). Each is a recent major with breaking changes from what older training data knows; its rule loads with the files that use it. When training data led you to a wrong command, flag, or API, correct that rule in the same session.
 
@@ -102,9 +102,9 @@ GitHub's merge commit lands on `main` only, so the branches diverge by exactly o
 
 | Environment | URL | Branch | Coolify app UUID |
 |-------------|-----|--------|------------------|
-| Local | `http://forms.localhost:3006`, `http://localhost:3006` (Sites) | working copy | none |
-| Dev | `https://forms-dev.canopyds.com`, `https://sites-dev.canopyds.com` | `dev` | `wogw0skcsgck80cs4gscs0c0` |
-| Prod | `https://forms.canopyds.com`, `https://sites.canopyds.com` | `main` | `j80s80ow8ss4444kk40cscsc` |
+| Local | `http://localhost:3006` (Sites), `http://forms.localhost:3006` | working copy | none |
+| Dev | `https://sites-dev.canopyds.com`, `https://forms-dev.canopyds.com` | `dev` | `wogw0skcsgck80cs4gscs0c0` |
+| Prod | `https://sites.canopyds.com`, `https://forms.canopyds.com` | `main` | `j80s80ow8ss4444kk40cscsc` |
 
 Deployment is Coolify's, not this repo's: no deploy commands here. On push it builds `apps/portal/Dockerfile` with the repo root as context and runs `scripts/start.sh` (migrations, then `node server.js`; why there is in its header comment), and it swaps containers only once the new one answers `/healthz` (the gate, and which environments have it: `.claude/rules/docker.md`, "The production image"). Coolify's own API and behavior are documented in the Nextcloud Engineering collective (below).
 
@@ -127,7 +127,7 @@ Runs on Coolify on **`webber`** (`ssh webber`, via Cloudflare Zero Trust); the b
 3. Fix at the right boundary: validation issues need the client *and* server layer; URL and env issues get fixed in a server component and passed down as props.
 4. Verify end to end: configure in admin → embed renders → submit → stored → email queued.
 
-**Works locally but fails on forms-dev or forms.canopyds.com: suspect infrastructure first, and fix it in Coolify config rather than in code.** Usual causes: wrong `Host` header from the proxy, `NEXTAUTH_URL` not matching the public URL, `NEXT_PUBLIC_APP_URL` missing or wrong at build time, or env vars visible in the Coolify UI but not reaching the Node process.
+**Works locally but fails on the dev or prod hosts (`sites-dev`, `forms-dev`, `sites`, `forms`): suspect infrastructure first, and fix it in Coolify config rather than in code.** Usual causes: wrong `Host` header from the proxy, `SITES_URL` or `NEXTAUTH_URL` not matching the public Sites or Forms URL, `NEXT_PUBLIC_APP_URL` missing or wrong at build time, or env vars visible in the Coolify UI but not reaching the Node process.
 
 ## Release checklist
 
