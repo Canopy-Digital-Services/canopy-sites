@@ -1,8 +1,9 @@
 import { AddressError, addressMatches, fieldInfo, parseAddress } from "./address.js";
 import { collections, isCollectionName, type RawContent } from "./collections.js";
+import type { SiteForm } from "./schemas.js";
 
 /**
- * The lane (PRD D50): what an owner's edit may change. Three rules, checked
+ * The lane (PRD D50): what an owner's edit may change. The rules, checked
  * between the published content and the content after an edit:
  *
  * - **Canopy's fields** (`canopy` in the contract's field metadata: ids, page
@@ -18,6 +19,8 @@ import { collections, isCollectionName, type RawContent } from "./collections.js
  *   shows an image is the template's, so an owner changes the image a place
  *   has and can't give one to a place without, or take one away. A card an
  *   owner adds or removes brings or takes its own.
+ * - **Canopy's forms** (`madeByCanopy`): an owner rewords one and changes
+ *   nothing else about it. A form without the mark is the owner's.
  */
 
 /** Where a page can hold an image (schemas.ts, `ImageSchema`). */
@@ -33,7 +36,7 @@ export interface LaneRules {
   fixed?: readonly string[];
 }
 
-export type LaneReason = "canopy" | "locked" | "fixed" | "place";
+export type LaneReason = "canopy" | "locked" | "fixed" | "place" | "form";
 
 export interface LaneViolation {
   address: string;
@@ -124,6 +127,28 @@ function entryRemoved(address: string, before: Walked, after: Walked): boolean {
   return false;
 }
 
+// The lane runs before the contract's own checks, so an edit's forms can be any shape.
+const objects = <T>(list: unknown): T[] => (Array.isArray(list) ? list.filter((e) => e !== null && typeof e === "object") : []) as T[];
+const formsOf = (content: RawContent) => objects<SiteForm>(content.forms);
+const canopyForms = (content: RawContent) => formsOf(content).filter((f) => f.madeByCanopy);
+
+/** What of a form isn't wording, by address inside it: which questions it asks and how each is answered. */
+function fixedParts(form: SiteForm): Map<string, string> {
+  const questions = objects<SiteForm["questions"][number]>(form.questions);
+  const parts = new Map<string, string>([
+    ["questions", JSON.stringify(questions.map((q) => q.id))],
+    ["closesOn", String(form.closesOn)],
+    ["places", String(form.places)],
+  ]);
+  for (const q of questions) {
+    parts.set(`questions/${q.id}/type`, String(q.type));
+    parts.set(`questions/${q.id}/required`, String(q.required ?? false));
+    parts.set(`questions/${q.id}/choices`, String(q.choices?.length));
+    parts.set(`questions/${q.id}/choicesFrom`, String(q.choicesFrom));
+  }
+  return parts;
+}
+
 /**
  * Every way the content after an owner's edit leaves the lane, compared with
  * the content before it (the published content, or the draft the edit
@@ -149,7 +174,9 @@ export function laneViolations(before: RawContent, after: RawContent, rules: Lan
           ? `${label} is locked: Canopy changes it`
           : reason === "place"
             ? "Only Canopy adds an image where the page has none, or takes one away. An image that is there can be replaced"
-            : `${label}: only Canopy adds, removes, or reorders these`;
+            : reason === "form"
+              ? `${label}: Canopy built this form, so only its wording can be edited`
+              : `${label}: only Canopy adds, removes, or reorders these`;
     out.push({ address, label, reason, message });
   };
 
@@ -187,6 +214,16 @@ export function laneViolations(before: RawContent, after: RawContent, rules: Lan
       if (!addressMatches(pattern, address) || a.nodes.has(address) === b.nodes.has(address)) continue;
       // It came or went with the entry that holds it.
       if (!entryRemoved(address, a, b) && !entryRemoved(address, b, a)) add(address, "place");
+    }
+  }
+
+  for (const form of canopyForms(before)) {
+    const now = formsOf(after).find((f) => f.id === form.id);
+    const address = `forms/${form.id}`;
+    if (!now) add(address, "form");
+    else {
+      const parts = fixedParts(now);
+      for (const [part, was] of fixedParts(form)) if (parts.get(part) !== was) add(`${address}/${part}`, "form");
     }
   }
 

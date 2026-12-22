@@ -473,6 +473,90 @@ export const TeamMemberSchema = z
   })
   .strict();
 
+// ---------------------------------------------------------------------------
+// forms: the forms on the site's pages, and what each asks. The portal keeps
+// a copy of each entry beside its responses (portal, site-forms/copy.ts).
+
+export const QUESTION_TYPES = [
+  "name",
+  "email",
+  "phone",
+  "short-text",
+  "long-text",
+  "choose-one",
+  "choose-several",
+  "date",
+  "number",
+  "approval",
+] as const;
+export type QuestionType = (typeof QUESTION_TYPES)[number];
+
+/**
+ * A question's id, which its answers are stored under. An underscore is
+ * allowed for a form that came from Canopy Forms, whose answers are already
+ * stored under names that have them.
+ */
+const QuestionId = field(z.string().regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/, "Lowercase letters, digits, hyphens, and underscores only").max(60), {
+  kind: "id",
+  label: "ID",
+  description: "Answers are stored under it, so it never changes, however the question is reworded. A new question gets one.",
+  canopy: true,
+});
+
+export const QuestionSchema = z
+  .object({
+    id: QuestionId,
+    type: field(z.enum(QUESTION_TYPES), {
+      kind: "choice",
+      label: "Kind of question",
+      description: "Stays as it is once the question is live: a different kind is a new question.",
+    }),
+    label: text(300, "Question", "What the visitor is asked. For approval, the statement they agree to, which is stored with each answer."),
+    help: text(200, "Help text", "A short line under the question.").optional(),
+    required: field(z.boolean(), { kind: "choice", label: "Required" }).optional(),
+    choices: field(z.array(text(120, "Choice")).min(1).max(30), { kind: "text", label: "Choices" }).optional(),
+    choicesFrom: field(z.literal("services"), {
+      kind: "choice",
+      label: "Choices from the site",
+      description: "Offers the services on the menu, by name, in place of choices of its own.",
+    }).optional(),
+  })
+  .strict()
+  .superRefine((q, ctx) => {
+    if (q.type === "choose-one" || q.type === "choose-several") {
+      if (Boolean(q.choices) === Boolean(q.choicesFrom)) {
+        ctx.addIssue({ code: "custom", message: "A choice question needs its choices, or choicesFrom, and not both", path: ["choices"] });
+      }
+      q.choices?.forEach((c, i) => {
+        if (q.choices!.findIndex((o) => o.toLowerCase() === c.toLowerCase()) !== i) {
+          ctx.addIssue({ code: "custom", message: `"${c}" is listed twice`, path: ["choices", i] });
+        }
+      });
+    } else if (q.choices || q.choicesFrom) {
+      ctx.addIssue({ code: "custom", message: "Only choose-one and choose-several have choices", path: [q.choices ? "choices" : "choicesFrom"] });
+    }
+  });
+
+export const FormSchema = z
+  .object({
+    id: Id,
+    /** Set on a form Canopy built, whose questions an owner rewords and never adds or removes (lane.ts). */
+    madeByCanopy: canopy(field(z.literal(true), { kind: "choice", label: "Made by Canopy" })).optional(),
+    title: text(120, "Form title"),
+    description: paragraph(600, "Form description").optional(),
+    questions: uniqueIds(QuestionSchema, 30).min(1, "A form needs a question"),
+    thanks: paragraph(400, "Thank-you message", "Shown once the form is sent.").optional(),
+    closesOn: field(IsoDate, { kind: "date", label: "Closes", description: "YYYY-MM-DD; the last day the form can be sent." }).optional(),
+    places: field(z.number().int().min(1).max(10_000), {
+      kind: "text",
+      label: "Places",
+      description: "The most responses the form takes before it closes.",
+    }).optional(),
+    /** Cloudflare Turnstile's site key, for a form that spam gets through to. The page shows its check and the portal expects its token. */
+    turnstile: canopy(field(z.string().regex(/^[A-Za-z0-9_-]{10,60}$/, "A Turnstile site key"), { kind: "text", label: "Turnstile key" })).optional(),
+  })
+  .strict();
+
 export const PagesSchema = uniqueIds(PageSchema, 30);
 export const FaqsSchema = uniqueIds(FaqSchema, 40);
 export const ServicesSchema = uniqueIds(CategorySchema, 30);
@@ -481,6 +565,7 @@ export const GallerySchema = field(uniqueIds(GalleryItemSchema, 60), { kind: "im
 export const AnnouncementsSchema = uniqueIds(AnnouncementSchema, 5);
 export const ClassesSchema = uniqueIds(ClassSchema, 40);
 export const TeamSchema = uniqueIds(TeamMemberSchema, 40);
+export const FormsSchema = uniqueIds(FormSchema, 40);
 
 export type Site = z.infer<typeof SiteSchema>;
 export type Social = z.infer<typeof SocialSchema>;
@@ -498,3 +583,5 @@ export type Announcement = z.infer<typeof AnnouncementSchema>;
 export type ClassInfo = z.infer<typeof ClassSchema>;
 export type Session = z.infer<typeof SessionSchema>;
 export type TeamMember = z.infer<typeof TeamMemberSchema>;
+export type Question = z.infer<typeof QuestionSchema>;
+export type SiteForm = z.infer<typeof FormSchema>;
