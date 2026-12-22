@@ -264,7 +264,7 @@ export async function runQuickEdit(
   const opening = scope
     ? `[The owner clicked "${scope.label.slice(0, 80)}" on their site in the Editor (field ${scope.address.slice(0, 300)}), which currently reads: "${scope.value.slice(0, 1200)}". Their request is about that field unless they say otherwise.]\n\n${said}`
     : input.newForm && history.length === 0
-      ? `[The owner pressed New form in the Forms tab and was asked: "${NEW_FORM_OPENING}" This is their answer.]\n\n${said}`
+      ? `[The owner pressed New form in the Forms tab and was asked: "${NEW_FORM_OPENING}" This is their answer. ${FORMS_ONLY}]\n\n${said}`
       : said;
   // A photo goes ahead of the words about it, each with the note that names it. The stored
   // conversation holds the photo's id, never its bytes.
@@ -325,7 +325,7 @@ export async function runQuickEdit(
     for (const use of toolUses) {
       results.push(
         await runTool(
-          ctx,
+          { ...ctx, formsOnly: input.newForm === true },
           use,
           existing?.id ?? null,
           (id) => (changeSetId = id),
@@ -437,8 +437,16 @@ export function pageResult(page: PageText & { path: string }): string {
   return lines.join("\n");
 }
 
+/** What the model is told, at the start and again if it tries, when the chat was opened to make a form. */
+export const FORMS_ONLY =
+  "This chat works on the site's forms and nothing else. If the owner asks for any other change to the site, tell them in a sentence that Quick Edit is the place for it.";
+
+/** Whether a change reaches past the site's forms. */
+export const reachesPastForms = (ops: unknown): boolean =>
+  !Array.isArray(ops) || ops.some((op) => (op as { collection?: unknown } | null)?.collection !== "forms");
+
 async function runTool(
-  ctx: ToolContext,
+  ctx: ToolContext & { formsOnly: boolean },
   use: Anthropic.ToolUseBlock,
   conversationId: string | null,
   onProposed: (id: string) => void,
@@ -463,6 +471,7 @@ async function runTool(
       return result(pageResult(await readPage(ctx.accountId, typeof input.path === "string" ? input.path : "/")));
     }
     if (use.name === "propose_change") {
+      if (ctx.formsOnly && reachesPastForms(input.ops)) return result(`Nothing was changed. ${FORMS_ONLY}`, true);
       const proposed = await proposeChange(ctx, {
         summary: String(input.summary ?? ""),
         ops: input.ops,

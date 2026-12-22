@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OUT_OF_LANE, pageResult, proposalResult, systemPrompt } from "./index";
+import { OUT_OF_LANE, pageResult, proposalResult, reachesPastForms, systemPrompt } from "./index";
 import { BASE_RUNBOOK, INJECTION_REPLY } from "./runbook";
 
 describe("the system prompt", () => {
@@ -61,6 +61,15 @@ describe("a proposal's result", () => {
     expect(text).toContain('- Conditioning (Mon 18:00 to 19:00): Starts: "18:00" to "18:30"');
     expect(text).toContain("Check this list against what the owner asked for.");
     expect(text).toContain("- Description has an em dash, which this site's copy avoids");
+  });
+});
+
+describe("a chat opened to make a form", () => {
+  it("takes a change to the forms, and none that touches anything else", () => {
+    const form = { collection: "forms", op: "add", path: "/-", value: {} };
+    expect(reachesPastForms([form])).toBe(false);
+    expect(reachesPastForms([form, { collection: "site", op: "replace", path: "/name", value: "x" }])).toBe(true);
+    expect(reachesPastForms("forms")).toBe(true);
   });
 });
 
