@@ -2,7 +2,7 @@
 
 // UI: see docs/UX_PATTERNS.md for layout and component conventions.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Crop as CropIcon, ImagePlus, Lightbulb, Loader2, Monitor, Send, Smartphone, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Crop as CropIcon, ImagePlus, Lightbulb, Loader2, Monitor, Plus, Send, Smartphone, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { fieldInfo, fieldLimit, shapeFor, type FieldInfo, type SpotShape } from "@canopy/site-contract";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { framePhoto, refreshPendingChange, saveCanvasEdits, sendQuickEdit } from "@/actions/site-editor";
+import { addCanvasLine, framePhoto, refreshPendingChange, removeCanvasLine, saveCanvasEdits, sendQuickEdit } from "@/actions/site-editor";
+import type { LineList } from "@/lib/site-tools/lines";
 import { browserEditStorage, clearUnsavedEdits, keepUnsavedEdits, outdatedEdits, unsavedEdits } from "@/lib/unsaved-edits";
 import { HelpRequestCard, type DraftedRequest } from "@/components/sites/help-request-card";
 import { announceDraft, DRAFT_PUBLISHED } from "@/components/sites/draft-status";
@@ -57,6 +58,23 @@ interface Selected {
   shape?: SpotShape;
   /** The picked image is under its place's recommended size: it is saved on the owner's yes. */
   low?: boolean;
+  /**
+   * A line on a list the canvas offers + and − on: the list, and the line's id, or null for a line the owner is
+   * typing in that isn't saved yet (`before`: the line it goes in front of, none at the end).
+   */
+  line?: { list: LineList; id: string | null; before?: string };
+  /** The owner asked to remove this line, and the panel asks first. */
+  removing?: boolean;
+}
+
+/** The line of a list that a field's address is, when the canvas offers + and − on its list. */
+function lineAt(lists: LineList[], address: string): { list: LineList; id: string } | null {
+  for (const list of lists) {
+    if (!address.startsWith(`${list.address}/`)) continue;
+    const [id, key, ...rest] = address.slice(list.address.length + 1).split("/");
+    if (!rest.length && key === list.key && list.ids.includes(id)) return { list, id };
+  }
+  return null;
 }
 
 /** A field with something in it that Done would save, or that is still on its way to being saved. */
@@ -110,6 +128,7 @@ export function CanvasEditor({
   pages,
   limits,
   shapes,
+  lines,
   announcements,
 }: {
   siteId: string;
@@ -118,6 +137,8 @@ export function CanvasEditor({
   limits: Record<string, number>;
   /** The photo spots' shapes the site's guide declares (ROADMAP E64). */
   shapes: Record<string, SpotShape>;
+  /** The lists the canvas offers + and − on (`src/lib/site-tools/lines.ts`), as the draft has them. */
+  lines: LineList[];
   announcements: AnnouncementDates[];
 }) {
   const { refused, begin, marker, wrote } = useSiteHold();
@@ -154,6 +175,11 @@ export function CanvasEditor({
   /** The frame the net loaded in place of one that was lost (`lost` below). */
   const putBackKey = useRef<number | null>(null);
   const saveChain = useRef<Promise<void>>(Promise.resolve());
+  const [lists, setLists] = useState(lines);
+  const listsRef = useRef(lines);
+  listsRef.current = lists;
+  /** New lines put in the page, each under an address no entry has ("+" isn't in an id). */
+  const newLines = useRef(0);
 
   selectedRef.current = selected;
   activeRef.current = active;
@@ -249,6 +275,8 @@ export function CanvasEditor({
     (restore: boolean, catchUp = true) => {
       if (restore) post({ type: "finish" });
       const s = selectedRef.current;
+      // A new line put back is taken out of the page: there was nothing there before it.
+      if (restore && s?.line && s.line.id === null) post({ type: "drop-line", address: s.address });
       if (restore && s?.picked) post({ type: "image", address: s.address, src: null });
       if (s?.picked?.whole) URL.revokeObjectURL(s.picked.whole.url);
       post({ type: "deselect" });
@@ -397,6 +425,48 @@ export function CanvasEditor({
     [refused, marker, refreshInPlace, reloadWhenBuilt, send, siteId, wrote],
   );
 
+  /**
+   * Adds or removes a line (`addCanvasLine`, `removeCanvasLine`), after any save already under way. The page shows the
+   * change at once; `undo` puts it back when the save is refused, and the canvas loads again once the draft's build
+   * has it. Not kept in the browser like a text edit: a line that didn't save says so, and is made again.
+   */
+  const saveLine = useCallback(
+    (run: () => ReturnType<typeof addCanvasLine>, undo: () => void, then?: (lines: LineList[]) => void) => {
+      setSaveState("saving");
+      saveChain.current = saveChain.current.then(async () => {
+        let r: Awaited<ReturnType<typeof addCanvasLine>>;
+        try {
+          r = await run();
+        } catch {
+          undo();
+          setSaveState("error");
+          toast.error("That change wasn't saved: this page is out of date. Reload it, then make the change again.", {
+            duration: Infinity,
+            action: { label: "Reload", onClick: () => window.location.reload() },
+          });
+          return;
+        }
+        if ("error" in r) {
+          undo();
+          toast.error(r.issues?.[0]?.message ?? r.error);
+          setSaveState("error");
+          refused(r);
+          return;
+        }
+        listsRef.current = r.lines;
+        setLists(r.lines);
+        wrote(r.marker);
+        announceDraft("changed");
+        setSaveState("saved");
+        if (r.buildError) toast.error(r.buildError);
+        then?.(r.lines);
+        if (r.changeSetId) reloadWhenBuilt(r.changeSetId);
+        else refreshInPlace();
+      });
+    },
+    [refused, refreshInPlace, reloadWhenBuilt, wrote],
+  );
+
   // Edits a save couldn't send before this page was loaded: save them now.
   const resumed = useRef(false);
   useEffect(() => {
@@ -508,6 +578,22 @@ export function CanvasEditor({
     }
     if (!s || s.mode !== "edit" || problemOf(s)) return false;
     const text = oneLine(s.value);
+    if (s.line && s.line.id === null) {
+      // A new line: the tool layer makes its entry from the text, and the canvas loads again once the draft's build has it.
+      const { list, before } = s.line;
+      post({ type: "finish", value: text });
+      refreshWaitingRef.current = false;
+      close(false, false);
+      saveLine(
+        () => addCanvasLine({ siteId, list: list.address, text, before }),
+        () => post({ type: "drop-line", address: s.address }),
+        (lines) => {
+          const id = lines.find((l) => l.address === list.address)?.ids.find((i) => !list.ids.includes(i));
+          if (id) post({ type: "rename-line", from: s.address, to: `${list.address}/${id}/${list.key}` });
+        },
+      );
+      return true;
+    }
     const edits: Edit[] = [];
     if (text !== oneLine(s.original)) edits.push({ address: s.address, value: text });
     const announcement = announcementOf(s.address);
@@ -528,7 +614,7 @@ export function CanvasEditor({
     close(false, !catchUp && !leaving);
     if (edits.length) save(edits, () => post({ type: "patch", address: s.address, value: s.original }), { catchUp });
     return true;
-  }, [announcementOf, close, dates, post, save]);
+  }, [announcementOf, close, dates, post, save, saveLine, siteId]);
 
   /**
    * The text the open field holds, as its page reports it. The ref takes it now, not at the next render: Enter, Done or
@@ -677,7 +763,8 @@ export function CanvasEditor({
       const limit = fieldLimit(address, limits);
       const mode = inPlace ? "edit" : info?.kind === "image" ? "image" : "ask";
       const shape = mode === "image" ? shapeFor(shapes, address) : undefined;
-      const next: Selected = { address, index, original: value, value, rect, info, limit, mode, ...(shape ? { shape } : {}) };
+      const line = mode === "edit" ? lineAt(listsRef.current, address) : null;
+      const next: Selected = { address, index, original: value, value, rect, info, limit, mode, ...(shape ? { shape } : {}), ...(line ? { line } : {}) };
       // Set now, not at the next render: a newer build about to swap in must see this field open ("restored" below).
       selectedRef.current = next;
       setSelected(next);
@@ -688,6 +775,40 @@ export function CanvasEditor({
     },
     [announcementOf, begin, limits, post, shapes],
   );
+
+  /** The new line asked for, until the page has put it in ("line-added"). */
+  const pendingLine = useRef<{ temp: string; list: LineList; before?: string } | null>(null);
+
+  /** + on a line: the line finishes as Done would, and a new one opens below it in the page, for the owner to type. */
+  const addLineBelow = useCallback(() => {
+    const s = selectedRef.current;
+    if (!s?.line || s.line.id === null) return;
+    const { list, id } = s.line;
+    if (list.ids.length >= list.max) return;
+    const at = { address: s.address, index: s.index };
+    if (!doneRef.current()) {
+      refuse();
+      return;
+    }
+    const temp = `${list.address}/+new-${++newLines.current}/${list.key}`;
+    pendingLine.current = { temp, list, before: list.ids[list.ids.indexOf(id) + 1] };
+    post({ type: "add-line", list: list.address, after: at.address, index: at.index, temp });
+  }, [post, refuse]);
+
+  /** − on a line, once the panel has asked: it leaves the page at once, and the draft. */
+  const removeLineNow = useCallback(() => {
+    const s = selectedRef.current;
+    if (!s?.line || s.line.id === null) return;
+    const { list, id } = s.line;
+    post({ type: "finish" });
+    refreshWaitingRef.current = false;
+    close(false, false);
+    post({ type: "hide-line", list: list.address, address: s.address });
+    saveLine(
+      () => removeCanvasLine({ siteId, entry: `${list.address}/${id}` }),
+      () => post({ type: "show-line", address: s.address }),
+    );
+  }, [close, post, saveLine, siteId]);
 
   useEffect(() => {
     function onMessage(e: MessageEvent) {
@@ -720,7 +841,34 @@ export function CanvasEditor({
           if (hashRef.current) post({ type: "scroll-hash", hash: hashRef.current });
           hashRef.current = null;
           break;
+        case "line-added": {
+          const p = pendingLine.current;
+          if (!p || p.temp !== m.address) break;
+          pendingLine.current = null;
+          begin();
+          // The new line is its list's: it takes the label and limit its other lines have.
+          const sample = `${p.list.address}/${p.list.ids[0]}/${p.list.key}`;
+          const limit = fieldLimit(sample, limits);
+          const next: Selected = {
+            address: p.temp,
+            index: 0,
+            original: "",
+            value: "",
+            rect: m.rect as Rect,
+            info: fieldInfo(sample),
+            limit,
+            mode: "edit",
+            line: { list: p.list, id: null, before: p.before },
+          };
+          selectedRef.current = next;
+          setSelected(next);
+          setDates(null);
+          post({ type: "edit", address: p.temp, limit });
+          break;
+        }
         case "select":
+          // A new line on its way to the draft has no address yet to edit.
+          if (String(m.address).includes("/+new-")) break;
           // Another field clicked while one is being edited: that one finishes as Done would, or stays open while Done is off.
           if (open(selectedRef.current) && !doneRef.current()) {
             refuse();
@@ -756,7 +904,7 @@ export function CanvasEditor({
     }
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [close, navigate, post, refreshInPlace, refuse, select, typed]);
+  }, [begin, close, limits, navigate, post, refreshInPlace, refuse, select, typed]);
 
   useEffect(() => {
     const refresh = () => refreshInPlace();
@@ -926,6 +1074,9 @@ export function CanvasEditor({
               setSelected({ ...selected, value: selected.original, mode: "ask" });
             }}
             onChanged={reloadWhenBuilt}
+            onAddLine={addLineBelow}
+            onRemoving={(removing) => setSelected((s) => (s ? { ...s, removing } : s))}
+            onRemoveLine={removeLineNow}
           />
         ) : null}
         {selected?.shape && selected.picked?.whole ? (
@@ -957,6 +1108,9 @@ function FieldPanel({
   onCancel,
   onAsk,
   onChanged,
+  onAddLine,
+  onRemoving,
+  onRemoveLine,
 }: {
   ref: React.Ref<HTMLDivElement>;
   style: React.CSSProperties;
@@ -969,12 +1123,17 @@ function FieldPanel({
   onCancel: () => void;
   onAsk: () => void;
   onChanged: (changeSetId: string) => void;
+  onAddLine: () => void;
+  onRemoving: (removing: boolean) => void;
+  onRemoveLine: () => void;
 }) {
   const label = selected.info?.label ?? "This part of your site";
   const length = oneLine(selected.value).length;
   const problem = problemOf(selected);
+  // A new line starts empty: Done waits for its text without calling the empty line a problem.
+  const fresh = selected.line?.id === null && !length;
   const fileInput = useRef<HTMLInputElement>(null);
-  const note = problem ?? (selected.limit && length >= selected.limit - COUNT_FROM ? `${length} of ${selected.limit} characters` : null);
+  const note = fresh ? null : (problem ?? (selected.limit && length >= selected.limit - COUNT_FROM ? `${length} of ${selected.limit} characters` : null));
   return (
     <div
       ref={ref}
@@ -1011,6 +1170,23 @@ function FieldPanel({
                 <Input id="canvas-ends" type="date" value={dates.endsOn} onChange={(e) => onDates({ ...dates, endsOn: e.target.value })} />
               </div>
             </div>
+          ) : null}
+          {selected.line && selected.line.id !== null ? (
+            selected.removing ? (
+              <div className="flex items-center justify-between gap-2 rounded-md bg-muted px-3 py-2">
+                <p className="text-sm">Remove this line?</p>
+                <div className="flex items-center gap-1">
+                  <Button variant="link" size="sm" className="text-destructive" onClick={onRemoveLine}>
+                    Remove
+                  </Button>
+                  <Button size="sm" onClick={() => onRemoving(false)}>
+                    Keep it
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <LineButtons list={selected.line.list} onAdd={onAddLine} onRemove={() => onRemoving(true)} />
+            )
           ) : null}
           <div className="flex items-center justify-between gap-2">
             <Button variant="ghost" size="sm" className="-ml-2" onClick={onAsk}>
@@ -1089,6 +1265,39 @@ function FieldPanel({
       ) : (
         <ScopedQuickEdit selected={selected} onChanged={onChanged} />
       )}
+    </div>
+  );
+}
+
+/** + and − for a line on a list (`src/lib/site-tools/lines.ts`); each says why it is off when it is. */
+function LineButtons({ list, onAdd, onRemove }: { list: LineList; onAdd: () => void; onRemove: () => void }) {
+  const full = list.ids.length >= list.max;
+  const last = list.ids.length <= 1;
+  const add = (
+    <Button variant="ghost" size="sm" disabled={full} onClick={onAdd}>
+      <Plus className="h-4 w-4" />
+      Add a line
+    </Button>
+  );
+  const remove = (
+    <Button variant="ghost" size="sm" disabled={last} onClick={onRemove}>
+      <Trash2 className="h-4 w-4" />
+      Remove line
+    </Button>
+  );
+  // A disabled button gets no pointer events: its tooltip hangs on a span round it.
+  const off = (button: React.ReactNode, why: string) => (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0}>{button}</span>
+      </TooltipTrigger>
+      <TooltipContent>{why}</TooltipContent>
+    </Tooltip>
+  );
+  return (
+    <div className="-ml-2 flex gap-1">
+      {full ? off(add, `This list holds up to ${list.max} lines.`) : add}
+      {last ? off(remove, "A list keeps at least one line.") : remove}
     </div>
   );
 }

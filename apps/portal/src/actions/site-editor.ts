@@ -17,9 +17,12 @@ import {
   publishChange,
   refreshChange,
   saveDraft,
+  addLine,
+  removeLine,
   cropMedia,
   ToolError,
   type FieldChange,
+  type LineList,
   type ToolContext,
 } from "@/lib/site-tools";
 import { QuickEditError, runQuickEdit, type QuickEditScope } from "@/lib/quick-edit";
@@ -225,6 +228,36 @@ export async function saveCanvasEdits(input: {
       warnings: result.warnings,
       marker: await getSiteMarker(ctx.accountId),
     };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+/**
+ * Adds a line to a list on the canvas (`src/lib/site-tools/lines.ts`), before the line `before` or at the end. The
+ * answer carries the lists as the draft now has them, so the canvas offers + and − on what is there.
+ */
+export async function addCanvasLine(input: { siteId: string; list: string; text: string; before?: string }): Promise<
+  Result<{ changeSetId: string | null; buildError: string | null; lines: LineList[]; marker: string }>
+> {
+  try {
+    const ctx = await context("EDITOR");
+    const before = input.before === undefined || input.before === null ? undefined : String(input.before);
+    const result = await addLine(ctx, String(input.siteId), { list: String(input.list), text: String(input.text), before });
+    return { success: true, changeSetId: result.changeSetId, buildError: result.buildError, lines: result.lines, marker: await getSiteMarker(ctx.accountId) };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+/** Removes a line from a list on the canvas, by its entry's address; a list keeps at least one. */
+export async function removeCanvasLine(input: { siteId: string; entry: string }): Promise<
+  Result<{ changeSetId: string | null; buildError: string | null; lines: LineList[]; marker: string }>
+> {
+  try {
+    const ctx = await context("EDITOR");
+    const result = await removeLine(ctx, String(input.siteId), { entry: String(input.entry) });
+    return { success: true, changeSetId: result.changeSetId, buildError: result.buildError, lines: result.lines, marker: await getSiteMarker(ctx.accountId) };
   } catch (err) {
     return failure(err);
   }

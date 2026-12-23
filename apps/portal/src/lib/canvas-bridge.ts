@@ -27,8 +27,14 @@
  * Editor finishes the open one as Done would, or leaves it open while Done
  * can't. A field that is an image is marked with a dotted outline, and shows
  * a picture the Editor sends in its place ("image") until the draft's build
- * has it, or puts back its own. In "view" mode (the preview page) nothing is
- * marked or selectable.
+ * has it, or puts back its own. On a list the Editor offers + and − on
+ * (`src/lib/site-tools/lines.ts`), it puts a new line in the page after the
+ * one the owner is on, a copy of that line's item emptied for typing under
+ * an address no entry has ("add-line"), takes it out again ("drop-line"),
+ * gives it its entry's address once saved ("rename-line"), and hides a line
+ * being removed until the draft's build has it gone ("hide-line",
+ * "show-line"). In "view" mode (the preview page) nothing is marked or
+ * selectable.
  *
  * Nothing the page sends can write: the portal saves and publishes through
  * server actions, which check everything again.
@@ -99,6 +105,63 @@ export function canvasBridge(mode: "edit" | "view"): string {
       } });
     });
   }
+  // Lines on a list (add-line and the rest): the item a field's line is, among its list's other lines. With two
+  // lines or more, the item is the child of their nearest shared ancestor that holds the field; with one, its <li>.
+  function itemOf(el, list) {
+    var seen = {};
+    var firsts = [];
+    document.querySelectorAll(FIELD).forEach(function (o) {
+      var a = o.getAttribute("data-canopy-field");
+      if (a.indexOf(list + "/") !== 0) return;
+      var id = a.slice(list.length + 1).split("/")[0];
+      if (seen[id]) return;
+      seen[id] = true;
+      firsts.push(o);
+    });
+    var shared = null;
+    if (firsts.length > 1) {
+      shared = firsts[0].parentElement;
+      while (shared && !firsts.every(function (o) { return shared.contains(o); })) shared = shared.parentElement;
+    }
+    if (!shared) return el.closest("li") || el;
+    var item = el;
+    while (item.parentElement && item.parentElement !== shared) item = item.parentElement;
+    return item.parentElement === shared ? item : el;
+  }
+  var added = {};
+  var hidden = {};
+  function addLine(list, after, index, temp) {
+    var el = fieldsAt(after)[index || 0] || fieldsAt(after)[0];
+    if (!el) return;
+    var item = itemOf(el, list);
+    var copy = item.cloneNode(true);
+    var fields = [];
+    if (copy.getAttribute && copy.getAttribute("data-canopy-field") === after) fields.push(copy);
+    copy.querySelectorAll('[data-canopy-field="' + CSS.escape(after) + '"]').forEach(function (o) { fields.push(o); });
+    copy.querySelectorAll("[id]").forEach(function (o) { o.removeAttribute("id"); });
+    if (copy.removeAttribute) copy.removeAttribute("id");
+    fields.forEach(function (o) {
+      o.setAttribute("data-canopy-field", temp);
+      o.classList.remove("canopy-selected", "canopy-editing");
+      o.textContent = "";
+      // An empty inline field has no width to put a caret in.
+      o.style.minWidth = "4em";
+      o.style.minHeight = "1lh";
+      if (getComputedStyle(el).display === "inline") o.style.display = "inline-block";
+    });
+    item.parentNode.insertBefore(copy, item.nextSibling);
+    added[temp] = copy;
+    var field = fieldsAt(temp)[0];
+    if (!field) return;
+    select(field);
+    post({ type: "line-added", address: temp, rect: rectOf(field) });
+  }
+  function dropLine(temp) {
+    var copy = added[temp];
+    delete added[temp];
+    if (copy && copy.parentNode) copy.parentNode.removeChild(copy);
+  }
+
   function finish(value) {
     if (!editing) return;
     var e = editing;
@@ -274,6 +337,26 @@ export function canvasBridge(mode: "edit" | "view"): string {
     } else if (m.type === "image" && !VIEW && typeof m.address === "string") {
       showImage(m.address, m.src);
       queue();
+    } else if (m.type === "add-line" && !VIEW && typeof m.list === "string" && typeof m.after === "string" && typeof m.temp === "string") {
+      addLine(m.list, m.after, m.index, m.temp);
+    } else if (m.type === "drop-line" && typeof m.address === "string") {
+      if (editing && editing.address === m.address) finish();
+      if (selected && selected.getAttribute("data-canopy-field") === m.address) select(null);
+      dropLine(m.address);
+    } else if (m.type === "rename-line" && typeof m.from === "string" && typeof m.to === "string") {
+      delete added[m.from];
+      fieldsAt(m.from).forEach(function (o) { o.setAttribute("data-canopy-field", m.to); });
+    } else if (m.type === "hide-line" && typeof m.list === "string" && typeof m.address === "string") {
+      var line = fieldsAt(m.address)[0];
+      if (line) {
+        var item = itemOf(line, m.list);
+        hidden[m.address] = { item: item, display: item.style.display };
+        item.style.display = "none";
+      }
+    } else if (m.type === "show-line" && typeof m.address === "string") {
+      var h = hidden[m.address];
+      delete hidden[m.address];
+      if (h) h.item.style.display = h.display;
     } else if (m.type === "patch" && typeof m.value === "string") {
       fieldsAt(m.address).forEach(function (o) { o.textContent = m.value; });
     } else if (m.type === "deselect") {

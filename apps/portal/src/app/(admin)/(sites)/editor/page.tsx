@@ -76,6 +76,7 @@ export default async function EditorPage() {
               pages={pages}
               limits={view.guide.limits}
               shapes={view.guide.shapes}
+              lines={view.lines}
               announcements={(content.announcements ?? []).map((a) => ({ id: a.id, startsOn: a.startsOn ?? "", endsOn: a.endsOn ?? "" }))}
             />
           </BehindGlass>
