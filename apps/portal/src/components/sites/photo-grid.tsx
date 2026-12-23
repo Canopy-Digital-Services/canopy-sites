@@ -8,7 +8,7 @@ import { GripVertical, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { addPhotos, adjustPhoto, describePhoto, movePhoto, removePhoto, replacePhoto } from "@/actions/site-editor";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SortableList } from "@/components/ui/sortable-list";
 import { turnedSize, type Size } from "@/lib/site-media/framing";
 import { sizeVerdict, slotFor } from "@/lib/site-media/slots";
@@ -379,13 +379,11 @@ export function PhotoGrid({
 
 /** Asked once for a batch: these are under the size their place looks good at. Closing it leaves them out. */
 function LowResolutionQuestion({ photos, onAnswer }: { photos: Asked[]; onAnswer: (use: boolean) => void }) {
-  const one = photos.length === 1;
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onAnswer(false))}>
-      <DialogContent>
+      <DialogContent aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>{one ? "Use this low resolution photo?" : `Use ${photos.length} low resolution photos?`}</DialogTitle>
-          <DialogDescription>{one ? "It will look blurry on the page." : "They will look blurry on the page."}</DialogDescription>
+          <DialogTitle>{photos.length === 1 ? "Use this low resolution photo?" : `Use ${photos.length} low resolution photos?`}</DialogTitle>
         </DialogHeader>
         <ul className="flex max-h-60 flex-wrap gap-2 overflow-y-auto">
           {photos.map((p) => (

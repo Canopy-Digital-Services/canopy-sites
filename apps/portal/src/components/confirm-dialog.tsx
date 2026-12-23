@@ -20,7 +20,8 @@ export function ConfirmDialog({
   destructive = false,
 }: {
   title: string;
-  description: string;
+  /** What the title doesn't say and the choice needs. */
+  description?: string;
   onConfirm: () => void;
   trigger?: React.ReactNode;
   destructive?: boolean;
@@ -41,10 +42,10 @@ export function ConfirmDialog({
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent {...(description ? {} : { "aria-describedby": undefined })}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          {description ? <DialogDescription>{description}</DialogDescription> : null}
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>

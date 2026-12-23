@@ -140,7 +140,6 @@ export function PhotoSheet({
           {onRemove ? (
             <ConfirmDialog
               title="Remove photo?"
-              description="It comes off your site when you publish."
               destructive
               onConfirm={onRemove}
               trigger={
