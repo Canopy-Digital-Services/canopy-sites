@@ -137,6 +137,12 @@ describe("the copy of a site's forms", () => {
     expect(await (await send("contact", ANSWERS)).json()).toMatchObject({ ok: false, code: "closed" });
   });
 
+  it("leaves a form open on a site whose content has no forms file", async () => {
+    const { site, form } = await siteWith([CONTACT]);
+    await copySiteForms(site, { services: SERVICES });
+    expect((await form("contact")).published).toBe(true);
+  });
+
   it("leaves the forms as they were when the content breaks the contract", async () => {
     const { form, publish } = await siteWith([CONTACT]);
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
