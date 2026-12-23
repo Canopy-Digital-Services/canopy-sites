@@ -42,7 +42,8 @@ async function siteAccount(planCode = "SITES") {
   return { account, user, site };
 }
 
-const get = (siteId: string, path: string) => GET(new Request(new URL(photoSrc({ id: siteId, commit: "a".repeat(40) }, path), "https://sites.example.com")));
+const get = (siteId: string, path: string, size?: "large") =>
+  GET(new Request(new URL(photoSrc({ id: siteId, commit: "a".repeat(40) }, path, size), "https://sites.example.com")));
 
 async function shown(res: Response) {
   expect(res.status).toBe(200);
@@ -75,6 +76,8 @@ describe("GET /site-photos", () => {
 
     await signInAs(user.id);
     expect(await shown(await get(site.id, path))).toEqual({ width: 360, height: 480, color: "blue" });
+    // Large enough to look at on its own: this one is shown as big as it is.
+    expect(await shown(await get(site.id, path, "large"))).toEqual({ width: 900, height: 1200, color: "blue" });
     expect(asked).toEqual([]);
 
     resetRequest();

@@ -21,6 +21,8 @@ const MASTER_BYTES = 1024 * 1024;
 const VIEW_EDGE = 1024;
 /** A photo in a grid of them, in the portal. */
 const SMALL_EDGE = 480;
+/** One photo on its own in the portal, as large as a screen shows it. */
+const LARGE_EDGE = 1600;
 
 /** A refusal worded for the owner. */
 export class MediaError extends Error {}
@@ -126,14 +128,16 @@ export async function modelView(master: Buffer): Promise<Buffer> {
 }
 
 /**
- * An image small enough for a grid of them, as WebP, or null for a file that
- * isn't an image. It may come straight from a site's repo, which never went
- * through preflight, so its orientation is applied and its size is held here.
+ * An image for a page of the portal to show, as WebP: `small` for a grid of
+ * them, or large enough to look at on its own. Null for a file that isn't an
+ * image. It may come straight from a site's repo, which never went through
+ * preflight, so its orientation is applied and its size is held here.
  */
-export async function smallView(image: Buffer): Promise<Buffer | null> {
+export async function portalView(image: Buffer, size: "small" | "large"): Promise<Buffer | null> {
+  const edge = size === "small" ? SMALL_EDGE : LARGE_EDGE;
   return sharp(image, { limitInputPixels: 100_000_000, pages: 1 })
     .rotate()
-    .resize({ width: SMALL_EDGE, height: SMALL_EDGE, fit: "inside", withoutEnlargement: true })
+    .resize({ width: edge, height: edge, fit: "inside", withoutEnlargement: true })
     .webp({ quality: 78 })
     .toBuffer()
     .catch(() => null);

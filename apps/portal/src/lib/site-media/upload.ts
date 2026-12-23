@@ -18,11 +18,13 @@ export const PHOTOS_PER_MESSAGE = 4;
 export const PHOTO_ACCEPT = "image/jpeg,image/png,image/webp,image/avif";
 
 /**
- * Where a small copy of a site's image is, for a page of the portal to show.
+ * Where a copy of a site's image is, for a page of the portal to show: small,
+ * for a grid of them, unless it is asked for large.
  * The site and its published commit are in the address so that a browser,
  * which keeps the photo, never shows it for another site's file at the same
  * path, or for this one's after Canopy replaced it.
  */
-export function photoSrc(site: { id: string; commit: string }, assetPath: string): string {
-  return `${PHOTO_UPLOAD_PATH}?${new URLSearchParams({ site: site.id, at: site.commit.slice(0, 8), path: assetPath })}`;
+export function photoSrc(site: { id: string; commit: string }, assetPath: string, size: "small" | "large" = "small"): string {
+  const query = new URLSearchParams({ site: site.id, at: site.commit.slice(0, 8), path: assetPath, ...(size === "large" ? { size } : {}) });
+  return `${PHOTO_UPLOAD_PATH}?${query}`;
 }

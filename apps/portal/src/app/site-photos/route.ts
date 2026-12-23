@@ -3,15 +3,15 @@ import { getCurrentAccountId } from "@/lib/auth-utils";
 import { getAccountEntitlements } from "@/lib/data-access/entitlements";
 import { hostFromHeaders } from "@/lib/product";
 import { getAccountSite } from "@/lib/data-access/sites";
-import { getSmallPhoto, ToolError, uploadMedia } from "@/lib/site-tools";
+import { getPhoto, ToolError, uploadMedia } from "@/lib/site-tools";
 import { MAX_UPLOAD_BYTES } from "@/lib/site-media/preflight";
 import { PHOTO_NAME_HEADER } from "@/lib/site-media/upload";
 
 const plain = (status: number, text: string) => new Response(text, { status, headers: { "Cache-Control": "no-store" } });
 
 /**
- * A small copy of an image the signed-in account's site names, for a page of
- * the portal (`photoSrc` writes the address). The site is the session's
+ * A copy of an image the signed-in account's site names, small or large, for a
+ * page of the portal (`photoSrc` writes the address). The site is the session's
  * account's, never the request's. `site` is there because two sites can have
  * a file at one path and a browser keeps a photo by its address: an operator
  * who acts as one client and then another would see the first one's photo.
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   if (!site || searchParams.get("site") !== site.id) return plain(404, "Not found");
 
   try {
-    const photo = await getSmallPhoto(accountId, searchParams.get("path") ?? "");
+    const photo = await getPhoto(accountId, searchParams.get("path") ?? "", searchParams.get("size") === "large" ? "large" : "small");
     if (!photo) return plain(404, "Not found");
     return new Response(new Uint8Array(photo), { headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=86400" } });
   } catch (err) {

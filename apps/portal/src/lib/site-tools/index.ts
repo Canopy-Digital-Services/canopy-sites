@@ -56,7 +56,7 @@ import { isRateLimited } from "@/lib/rate-limit";
 import { BuilderError, builderConfigured, fetchAsset, fetchBuild, fetchContent, requestPreview, requestPublish, sendMedia, type BuilderSite } from "@/lib/builder-client";
 import { liveSite, liveUrl, sitePath } from "@/lib/site-live";
 import { parseCrop } from "@/lib/site-media/framing";
-import { MediaError, smallView } from "@/lib/site-media/preflight";
+import { MediaError, portalView } from "@/lib/site-media/preflight";
 import { sessionCanUseAccount } from "@/lib/data-access/memberships";
 import { personName } from "@/lib/person";
 import { copySiteForms } from "@/lib/site-forms/copy";
@@ -897,12 +897,12 @@ export async function getDraftView(accountId: string, siteId: string) {
 }
 
 /**
- * A small copy of an image the site's content names, for a page of the
- * portal to show (`/site-photos`): the staged photo with that path, which a
+ * A copy of an image the site's content names, for a page of the portal to
+ * show, small or large (`/site-photos`): the staged photo with that path, which a
  * draft has before the repo does, or else the published file. Null when the
  * site has neither. A read, open to everyone on the account.
  */
-export async function getSmallPhoto(accountId: string, assetPath: string): Promise<Buffer | null> {
+export async function getPhoto(accountId: string, assetPath: string, size: "small" | "large"): Promise<Buffer | null> {
   if (!AssetPath.safeParse(assetPath).success) return null;
   const site = await siteFor(accountId);
   let image = await stagedAt(site.id, assetPath);
@@ -914,7 +914,7 @@ export async function getSmallPhoto(accountId: string, assetPath: string): Promi
       throw new ToolError(builderFailure("read", err, { slug: site.slug }));
     }
   }
-  return image && smallView(image);
+  return image && portalView(image, size);
 }
 
 export type PublishedGuideIssues =
