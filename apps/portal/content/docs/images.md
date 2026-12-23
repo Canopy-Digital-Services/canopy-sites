@@ -17,7 +17,9 @@ A photo that can't be used says why. Click the **x** to clear it, or **Try again
 
 If a photo is low resolution, you're asked whether to use it. **Leave out** drops it and adds the others.
 
-The number beside the gallery's name is how many photos it has and how many it holds. When it's full, remove one to add another. [Which photos work](./photos.md#which-photos-work) lists the kinds and sizes you can use.
+When the gallery is full, its count shows in place of **Add photos**. Remove a photo to add another.
+
+[Which photos work](./photos.md#which-photos-work) lists the kinds and sizes you can use.
 
 ## Changing the order
 

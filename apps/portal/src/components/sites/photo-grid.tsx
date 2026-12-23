@@ -196,6 +196,7 @@ export function PhotoGrid({
 
   const coming = incoming.filter((p) => !p.error).length;
   const room = list.max === null ? Infinity : list.max - photos.length - coming;
+  const full = !fixed && list.max !== null && photos.length >= list.max;
   const canAdd = !fixed && !blocked && room > 0;
 
   const add = (files: File[]) => {
@@ -366,7 +367,8 @@ export function PhotoGrid({
           <h2 id={heading} className="font-heading text-[1.375rem] font-semibold leading-tight">
             {list.label}
           </h2>
-          <span className="text-sm text-muted-foreground">{list.max === null ? photos.length : `${photos.length} of ${list.max}`}</span>
+          {/* Stands in for the missing Add photos. */}
+          {full ? <span className="text-sm text-muted-foreground">{`${photos.length} of ${list.max}`}</span> : null}
         </div>
         {canAdd ? (
           <>

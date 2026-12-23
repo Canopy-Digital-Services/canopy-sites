@@ -74,7 +74,7 @@ A new site's own gallery (its template, its guide's lines) is that site's build,
 
 - **Images** joins `SITES_TABS` with the id `images`. It sits after Editor; the nav is checked at 360 px now that it holds five.
 - It shows when the site's published content has something for it: a `gallery` collection, and from 4.6 any image place. The content is the signal, never a switch (Epic 38, 4.8). `sitesTabsFor` takes it as an input beside `hasForm`. The route is `src/app/(admin)/(sites)/images/` and 404s for a site with neither.
-- The page: Gallery as a heading, Add photos beside it with the count against the guide's (`counts`, or the contract's 60), and the photos as a grid in list order, two across at 390 px. No other copy.
+- The page: Gallery as a heading, Add photos beside it, and the photos as a grid in list order, two across at 390 px. No other copy.
 - **The grid is given a list**, by its address (`gallery`), and holds nothing that is true only of that one (section 9).
 - **It follows the hold** (PRD D64) as every editing page does: rendered from `getSiteEditing`, wrapped in `SiteHoldProvider`, taking the site only when the owner changes something (`begin()`). While someone else is editing or has left a draft, the page says who and nothing on it edits.
 - Unpublished changes, Preview, and Discard stay in the Sites chrome. The tab has no Publish (PRD D47).
@@ -97,7 +97,7 @@ Adding asks nothing of the owner but the photos.
 - A new entry's id is `photo-` and the first eight characters of the photo's hash.
 - **Reordering** is by dragging (`SortableList`), by touch as well as with a mouse.
 - **Removing** is in the photo's sheet, behind `ConfirmDialog`. The builder already takes a photo the content no longer names out of the commit.
-- A gallery at its count offers no Add and shows the count.
+- A gallery at its count offers no Add and shows the count in its place ("60 of 60", against the guide's `counts` or the contract's 60). With room left, no count shows (2026-12-23: it had to be asked about).
 - **Every write is `saveDraft`**, through server actions in `src/actions/site-editor.ts` that build address ops (`add` with `before`, `remove`, `move`, `replace`), so ownership, the hold, the lane, the contract, the guide's count, and the rate limit apply with no new guard. A refusal shows the tool layer's message as it is. The actions' ids go through `requireId`.
 - **One fix in `saveDraft`**: it sends ops through `placeUploads` only when an op's value is itself `upload:<id>` (the canvas replacing a photo). An added entry carries it inside (`{ id, src: "upload:<id>", alt }`), so the check looks inside an op's value. `placeUploads` and `photoPath` already handle a new entry: its file goes beside the gallery's other photos.
 - `UPLOADS_PER_HOUR` goes from 40 to 120. It was set for Quick Edit's four photos a message, and an owner filling a gallery in one sitting would meet it.
