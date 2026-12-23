@@ -58,6 +58,7 @@ npm run build          # Production build (must pass before committing)
 npm run lint           # ESLint (must pass before committing)
 npm test               # Vitest, unit + database tests (must pass; run in the dev container)
 npm run embed:build    # Rebuild public/embed.js from embed/src/* (required after embed changes)
+npm run staging-bar:build  # Rebuild the staged site's bar look (required after changing the preview bar, tokens, or ui button)
 npm run db:generate    # Regenerate Prisma client
 npm run db:migrate -- --name x  # prisma migrate dev (creates + applies migration), then prisma generate
 ```

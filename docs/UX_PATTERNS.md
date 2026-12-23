@@ -133,7 +133,7 @@ Passed, and why: "Domains allowed to embed and submit to this form. Localhost is
 
 Sizes are in [button.tsx](src/components/ui/button.tsx); `default` is deliberately compact, and action icons in lists take `icon-sm` (rule 37).
 
-**On a filled bar.** On a `bg-primary` surface (as of 2026-11 only the preview bar, [preview-view.tsx](src/app/preview/[siteId]/[[...path]]/preview-view.tsx)) a `default` button disappears into the bar, so the roles turn inside out: `inverse` (white, teal text) is the main action and `inverse-outline` (transparent, white outline and text) the secondary one, Cancel left of the main action as in a dialog footer. Each keeps its own disabled look, a faint white tint with dimmed text: the shared `disabled:opacity-50` turned a white button into a murky teal block. Bare text (`ghost`) doesn't read as a button there.
+**On a filled bar.** On a `bg-primary` surface (as of 2026-12 only the preview bar, [preview-bar.ts](src/components/sites/preview-bar.ts), on the preview page and on a staged site) a `default` button disappears into the bar, so the roles turn inside out: `inverse` (white, teal text) is the main action and `inverse-outline` (transparent, white outline and text) the secondary one, Cancel left of the main action as in a dialog footer. Each keeps its own disabled look, a faint white tint with dimmed text: the shared `disabled:opacity-50` turned a white button into a murky teal block. Bare text (`ghost`) doesn't read as a button there.
 
 ### Tooltips
 
