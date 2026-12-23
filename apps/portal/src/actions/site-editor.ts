@@ -378,41 +378,29 @@ export async function adjustPhoto(input: { siteId: string; list: string; id: str
   }
 }
 
-/** The owner's own alt text for a photo, on one line. */
-export async function describePhoto(input: { siteId: string; list: string; id: string; alt: string }): Promise<Result<SavedPhotos>> {
+/** One op on a photo of a list, named by its address. */
+async function changePhoto(input: { siteId: string; list: string; id: string }, op: (address: string) => AddressOp): Promise<Result<SavedPhotos>> {
   try {
     const ctx = await context("EDITOR");
     const list = requireId(input?.list, "list");
-    const alt = String(input.alt ?? "").replace(/\s+/g, " ").trim();
-    const ops: AddressOp[] = [{ op: "replace", address: `${list}/${requireId(input.id)}/alt`, value: alt }];
-    return { success: true, ...(await savePhotos(ctx, requireId(input.siteId, "siteId"), list, ops)) };
+    return { success: true, ...(await savePhotos(ctx, requireId(input.siteId, "siteId"), list, [op(`${list}/${requireId(input.id)}`)])) };
   } catch (err) {
     return failure(err);
   }
+}
+
+/** The owner's own alt text for a photo, on one line. */
+export async function describePhoto(input: { siteId: string; list: string; id: string; alt: string }): Promise<Result<SavedPhotos>> {
+  return changePhoto(input, (photo) => ({ op: "replace", address: `${photo}/alt`, value: String(input.alt ?? "").replace(/\s+/g, " ").trim() }));
 }
 
 /** Moves a photo to stand before another, or to the end of its list. */
 export async function movePhoto(input: { siteId: string; list: string; id: string; before: string | null }): Promise<Result<SavedPhotos>> {
-  try {
-    const ctx = await context("EDITOR");
-    const list = requireId(input?.list, "list");
-    const before = input.before === null ? {} : { before: requireId(input.before, "before") };
-    const ops: AddressOp[] = [{ op: "move", address: `${list}/${requireId(input.id)}`, ...before }];
-    return { success: true, ...(await savePhotos(ctx, requireId(input.siteId, "siteId"), list, ops)) };
-  } catch (err) {
-    return failure(err);
-  }
+  return changePhoto(input, (address) => ({ op: "move", address, ...(input.before === null ? {} : { before: requireId(input.before, "before") }) }));
 }
 
 export async function removePhoto(input: { siteId: string; list: string; id: string }): Promise<Result<SavedPhotos>> {
-  try {
-    const ctx = await context("EDITOR");
-    const list = requireId(input?.list, "list");
-    const ops: AddressOp[] = [{ op: "remove", address: `${list}/${requireId(input.id)}` }];
-    return { success: true, ...(await savePhotos(ctx, requireId(input.siteId, "siteId"), list, ops)) };
-  } catch (err) {
-    return failure(err);
-  }
+  return changePhoto(input, (address) => ({ op: "remove", address }));
 }
 
 /**
