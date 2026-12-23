@@ -12,9 +12,9 @@ Each change is saved as you make it. Click **Preview** to see it on your site. N
 
 1. On **Images**, click **Add photos**. It shows how many photos the gallery has and how many it can hold.
 2. Click **Choose photos** and pick one or more. On a computer you can also drag photos onto the page.
-3. Each photo opens to be cropped once it has uploaded. Click **Done** to go to the next, or **Cancel** to leave the rest as they are. [Cropping a photo](#cropping-a-photo) says how it works.
-4. Click a photo to crop it again, or the **x** on it to leave it out.
-5. Click **Add**. The photos go to the front of the gallery. **Cancel** adds none of them.
+3. To leave one out, click the **x** on it.
+4. Click **Add**. Each photo opens to be cropped. [Cropping a photo](#cropping-a-photo) says how it works.
+5. Click **Next** to go to the next photo, and **Done** on the last. The photos go to the front of the gallery. **Cancel** takes you back to the photos you chose, with nothing added.
 
 A photo that can't be used says why. Click **Try again** when it's offered.
 

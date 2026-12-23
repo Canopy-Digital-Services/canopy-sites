@@ -1,8 +1,8 @@
 "use client";
 
 // UI: see docs/UX_PATTERNS.md for layout and component conventions.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Minus, Plus, RotateCw } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Loader2, Minus, Plus, RotateCw } from "lucide-react";
 import type { SpotShape } from "@canopy/site-contract";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -23,6 +23,8 @@ import { cn } from "@/lib/utils";
 
 export interface PhotoToolResult {
   framing: Framing;
+  /** Which of `presets` it was framed in. */
+  preset: number;
   crop: Crop;
   /** The framed photo from the browser's copy, to show in its place until the server's is built. Null if it couldn't be drawn. */
   preview: string | null;
@@ -51,7 +53,10 @@ export function PhotoTool({
   size,
   floor,
   initial,
+  initialPreset,
   position,
+  more,
+  saving,
   onCancel,
   onDone,
 }: PhotoPlace & {
@@ -61,20 +66,25 @@ export function PhotoTool({
   /** The whole photo as the server keeps it: the floor is measured on it. */
   size: Size;
   initial?: Framing;
+  initialPreset?: number;
   /** Where this photo is among those being framed one after another, "2 of 5". */
   position?: string;
+  /** Another photo comes after this one. */
+  more?: boolean;
+  /** What was framed is being saved: the tool stays up, and still, until it is closed. */
+  saving?: boolean;
   onCancel: () => void;
   onDone: (result: PhotoToolResult) => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? null : onCancel())}>
+    <Dialog open={open} onOpenChange={(next) => (next || saving ? null : onCancel())}>
       <DialogContent
         aria-describedby={undefined}
         showCloseButton={false}
         className="flex h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:h-[min(760px,90dvh)] sm:w-[min(960px,92vw)] sm:max-w-none sm:rounded-lg sm:border"
       >
         <DialogTitle className="sr-only">Adjust photo</DialogTitle>
-        {open ? <Stage key={src} src={src} shape={shape} presets={presets} size={size} floor={floor} initial={initial} position={position} onCancel={onCancel} onDone={onDone} /> : null}
+        {open ? <Stage key={src} src={src} shape={shape} presets={presets} size={size} floor={floor} initial={initial} initialPreset={initialPreset} position={position} more={more} saving={saving} onCancel={onCancel} onDone={onDone} /> : null}
       </DialogContent>
     </Dialog>
   );
@@ -87,22 +97,33 @@ function Stage({
   size,
   floor,
   initial,
+  initialPreset = 0,
   position,
+  more,
+  saving,
   onCancel,
   onDone,
 }: PhotoPlace & {
   src: string;
   size: Size;
   initial?: Framing;
+  initialPreset?: number;
   position?: string;
+  more?: boolean;
+  saving?: boolean;
   onCancel: () => void;
   onDone: (result: PhotoToolResult) => void;
 }) {
-  const [preset, setPreset] = useState(0);
+  const [preset, setPreset] = useState(initialPreset);
   const frameShape: FrameShape = shape ?? presets?.[preset]?.shape ?? null;
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [image, setImage] = useState<HTMLImageElement | null>(null);
+  const [image, setImage] = useState<HTMLImageElement | null>(() => {
+    // One the browser has ready (`photoReady`) shows from the first frame.
+    const img = new Image();
+    img.src = src;
+    return img.complete && img.naturalWidth > 0 ? img : null;
+  });
   const [failed, setFailed] = useState(false);
   const [box, setBox] = useState<Size>({ width: 0, height: 0 });
   const [framing, setFraming] = useState<Framing>(() => {
@@ -138,9 +159,10 @@ function Stage({
     };
   }, [src]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = stageRef.current;
     if (!el) return;
+    setBox({ width: el.clientWidth, height: el.clientHeight });
     const ro = new ResizeObserver(([entry]) => setBox({ width: entry.contentRect.width, height: entry.contentRect.height }));
     ro.observe(el);
     return () => ro.disconnect();
@@ -163,7 +185,7 @@ function Stage({
   );
 
   // Drawn on a canvas: the photo turned and placed, the world outside the frame dimmed, the frame, and a phone's part.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !image || !box.width) return;
     const dpr = window.devicePixelRatio || 1;
@@ -291,12 +313,12 @@ function Stage({
   const done = () => {
     const f = framingRef.current;
     const crop = cropOf(size, ratio, f);
-    onDone({ framing: f, crop, preview: image ? previewOf(image, f, ratio) : null });
+    onDone({ framing: f, preset, crop, preview: image ? previewOf(image, f, ratio) : null });
   };
 
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col bg-foreground sm:flex-row">
+      <div inert={saving} className="flex min-h-0 flex-1 flex-col bg-foreground sm:flex-row">
         <div ref={stageRef} className="relative min-h-0 min-w-0 flex-1">
           <canvas
             ref={canvasRef}
@@ -333,7 +355,7 @@ function Stage({
       </div>
       <div className={cn("space-y-4 border-t bg-background px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4", presets && !shape && "max-sm:border-t-0")}>
         {position ? <p className="text-center text-sm text-muted-foreground">{position}</p> : null}
-        <div className="mx-auto flex max-w-md items-center gap-3">
+        <div inert={saving} className="mx-auto flex max-w-md items-center gap-3">
           <Tooltip>
             <TooltipTrigger asChild>
               <Button variant="outline" size="icon" className="size-11 shrink-0 rounded-full" aria-label="Turn a quarter turn" onClick={turn}>
@@ -360,17 +382,25 @@ function Stage({
           <Plus aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
         </div>
         <div className="mx-auto flex max-w-md gap-3">
-          <Button variant="outline" className="h-11 flex-1" onClick={onCancel}>
+          <Button variant="outline" className="h-11 flex-1" disabled={saving} onClick={onCancel}>
             Cancel
           </Button>
-          <Button className="h-11 flex-1" disabled={!image} onClick={done}>
-            Done
+          <Button className="h-11 flex-1" disabled={!image || saving} onClick={done}>
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-label="Saving" /> : null}
+            {more ? "Next" : "Done"}
           </Button>
         </div>
       </div>
     </>
   );
 }
+
+/** Has the browser get a photo ready, so the tool can swap to it without a blank frame between. One it can't read is the tool's to report. */
+export const photoReady = (src: string) => {
+  const img = new Image();
+  img.src = src;
+  return img.decode().catch(() => {});
+};
 
 /** A shape as an outline in its own proportions, with a picture in it for the photo's own. */
 function ShapeIcon({ ratio, picture }: { ratio: number; picture: boolean }) {
