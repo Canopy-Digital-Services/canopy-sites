@@ -6,7 +6,8 @@ import { ImagePlus, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { Size } from "@/lib/site-media/framing";
+import { framePhoto } from "@/actions/site-editor";
+import { isWhole, type Crop, type Size } from "@/lib/site-media/framing";
 import { cn } from "@/lib/utils";
 import { MAX_PHOTO_BYTES, PHOTO_ACCEPT, PHOTO_NAME_HEADER, PHOTO_SIZE_HEADER, PHOTO_UPLOAD_PATH } from "@/lib/site-media/upload";
 
@@ -17,13 +18,17 @@ import { MAX_PHOTO_BYTES, PHOTO_ACCEPT, PHOTO_NAME_HEADER, PHOTO_SIZE_HEADER, PH
  * for then names it by its id. Nothing on the site changes until that is saved.
  */
 
+type Sent = Size & { id: string };
+
 export interface AttachedPhoto {
   key: number;
   file: File;
   /** The picked file, shown from the browser's own copy. */
   url: string;
   /** Set once the portal has it, with its size. */
-  sent?: Size & { id: string };
+  sent?: Sent;
+  /** Cut from it with the photo tool, and what goes in its place: `sent` once the portal has cut it. */
+  framed?: { url: string; sent?: Sent };
   /** Why it can't be used. */
   error?: string;
   /** The same photo sent again may be fine. */
@@ -33,7 +38,7 @@ export interface AttachedPhoto {
 type Refusal = { heldBy?: string; draftBy?: string };
 
 /** Sends one picked file to the portal (`/site-photos`). The refusal carries the sentence to show, when the portal gave one. */
-export async function uploadPhoto(file: File): Promise<(Size & { id: string }) | { refusal: Refusal & { error?: string } }> {
+export async function uploadPhoto(file: File): Promise<Sent | { refusal: Refusal & { error?: string } }> {
   if (file.size > MAX_PHOTO_BYTES) return { refusal: { error: "That photo is over 25 MB. Send a smaller one." } };
   try {
     const res = await fetch(PHOTO_UPLOAD_PATH, {
@@ -46,6 +51,12 @@ export async function uploadPhoto(file: File): Promise<(Size & { id: string }) |
   } catch {
     return { refusal: {} };
   }
+}
+
+/** Cuts a photo the portal was sent, as the photo tool framed it, into one of its own. Refused as `uploadPhoto` is. */
+export async function cutPhoto(id: string, crop: Crop): Promise<Sent | { refusal: Refusal & { error?: string } }> {
+  const result = await framePhoto({ id, crop }).catch(() => ({ error: undefined }));
+  return "photo" in result ? result.photo : { refusal: result };
 }
 
 /** A photo the portal shows (`photoSrc`), as an address the browser holds itself, and the size the site keeps it at. Null when it couldn't be had. */
@@ -109,8 +120,8 @@ export function usePhotos({
       void uploadPhoto(file).then((answer) => {
         inFlight.current -= 1;
         const refusal = "refusal" in answer ? answer.refusal : null;
-        const error = refusal ? (refusal.error ?? "That photo didn't send. Try again.") : check?.(answer as Size);
-        if (!error) change(key, { sent: answer as Size & { id: string } });
+        const error = refusal ? (refusal.error ?? "That photo didn't send. Try again.") : check?.(answer as Sent);
+        if (!error) change(key, { sent: answer as Sent });
         else if (keepRefused) change(key, { error, retry: refusal !== null && !refusal.error });
         else {
           drop(key);
@@ -134,15 +145,35 @@ export function usePhotos({
     change(key, { error: undefined, retry: undefined });
   };
 
+  /** Puts what the photo tool framed in a photo's place. It is always cut from the whole photo, which comes back when it can't be. */
+  const frame = async (key: number, { crop, preview }: { crop: Crop; preview: string | null }) => {
+    const photo = picked.find((p) => p.key === key);
+    if (!photo?.sent) return;
+    if (isWhole(crop)) return change(key, { framed: undefined });
+    const framed = { url: preview ?? photo.url };
+    change(key, { framed });
+    const answer = await cutPhoto(photo.sent.id, crop);
+    const refusal = "refusal" in answer ? answer.refusal : null;
+    const error = refusal ? (refusal.error ?? "That didn't save. Try again.") : check?.(answer as Sent);
+    // Framed again meanwhile, it has another cut coming.
+    setPicked((list) => list.map((p) => (p.framed === framed ? { ...p, framed: error ? undefined : { ...framed, sent: answer as Sent } } : p)));
+    if (error) toast.error(error);
+    if (refusal) onRefused(refusal);
+  };
+
   const going = withinLimit(picked, limit);
   return {
     photos: picked.map((p) => (p.error || going.includes(p) ? p : { ...p, error: overLimit })),
-    /** The ones that can be used now. */
-    ready: going.filter((p): p is AttachedPhoto & { sent: NonNullable<AttachedPhoto["sent"]> } => p.sent !== undefined),
-    sending: going.some((p) => !p.sent),
+    /** The ones that can be used now, each as it was framed. */
+    ready: going.flatMap((p) => {
+      const { url, sent } = p.framed ?? p;
+      return sent ? [{ ...p, url, sent }] : [];
+    }),
+    sending: going.some((p) => !(p.framed ?? p).sent),
     add,
     drop,
     retry,
+    frame,
     /** Changes the photos picked, once some have gone where they were going. The browser's copies stay good. */
     settle: setPicked,
   };
@@ -192,6 +223,7 @@ export function AttachedPhotos({
   className,
   onRemove,
   onRetry,
+  onOpen,
 }: {
   photos: AttachedPhoto[];
   large?: boolean;
@@ -199,19 +231,31 @@ export function AttachedPhotos({
   /** Left out while they are being saved. */
   onRemove?: (key: number) => void;
   onRetry?: (key: number) => void;
+  /** A photo the portal has was pressed. */
+  onOpen?: (key: number) => void;
 }) {
   if (photos.length === 0) return null;
+  const has = (p: AttachedPhoto) => (p.framed ?? p).sent !== undefined;
+  const image = (p: AttachedPhoto) => (
+    // The browser's own copy of a file the owner just picked: nothing for next/image to optimize.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={p.framed?.url ?? p.url}
+      alt={p.file.name}
+      className={cn("rounded-md border", p.framed ? "bg-muted object-contain" : "object-cover", large ? "aspect-square w-full" : "h-16 w-16", p.error ? "opacity-20" : has(p) && onRemove ? "" : "opacity-50")}
+    />
+  );
   return (
     <ul className={cn("flex flex-wrap gap-2", className)}>
       {photos.map((p) => (
         <li key={p.key} className="relative">
-          {/* The browser's own copy of a file the owner just picked: nothing for next/image to optimize. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={p.url}
-            alt={p.file.name}
-            className={cn("rounded-md border object-cover", large ? "aspect-square w-full" : "h-16 w-16", p.error ? "opacity-20" : p.sent && onRemove ? "" : "opacity-50")}
-          />
+          {onOpen && p.sent && !p.error ? (
+            <button type="button" aria-label={`Adjust ${p.file.name}`} className="block w-full cursor-pointer rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" onClick={() => onOpen(p.key)}>
+              {image(p)}
+            </button>
+          ) : (
+            image(p)
+          )}
           {p.error ? (
             <div role="alert" className="absolute inset-0 flex flex-col items-start justify-end gap-2 overflow-y-auto p-3 text-xs">
               <p>{p.error}</p>
@@ -221,8 +265,8 @@ export function AttachedPhotos({
                 </Button>
               ) : null}
             </div>
-          ) : p.sent ? null : (
-            <Loader2 className="absolute inset-0 m-auto h-4 w-4 animate-spin text-foreground" aria-label="Sending" />
+          ) : has(p) ? null : (
+            <Loader2 className="pointer-events-none absolute inset-0 m-auto h-4 w-4 animate-spin text-foreground" aria-label="Sending" />
           )}
           {onRemove ? (
             <Tooltip>

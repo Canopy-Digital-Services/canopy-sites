@@ -33,6 +33,16 @@ const MARGIN = 20;
 const DIM = "rgba(0, 0, 0, 0.6)";
 const PREVIEW_EDGE = 1600;
 
+/** What a photo's place asks of it. */
+export interface PhotoPlace {
+  /** The shape the place shows it in. Left out where it has none, with `presets` in its place. */
+  shape?: SpotShape;
+  /** Shapes for the owner to pick from; the tool opens on the first. */
+  presets?: ReadonlyArray<{ label: string; shape: FrameShape }>;
+  /** The spot's floor, on the long edge (`slots.ts`). */
+  floor: number;
+}
+
 export function PhotoTool({
   open,
   src,
@@ -41,21 +51,18 @@ export function PhotoTool({
   size,
   floor,
   initial,
+  position,
   onCancel,
   onDone,
-}: {
+}: PhotoPlace & {
   open: boolean;
   /** The whole photo, as the browser has it. */
   src: string;
-  /** The shape the photo's place shows it in. Left out where it has none, with `presets` in its place. */
-  shape?: SpotShape;
-  /** Shapes for the owner to pick from; the tool opens on the first. */
-  presets?: ReadonlyArray<{ label: string; shape: FrameShape }>;
   /** The whole photo as the server keeps it: the floor is measured on it. */
   size: Size;
-  /** The spot's floor, on the long edge (`slots.ts`). */
-  floor: number;
   initial?: Framing;
+  /** Where this photo is among those being framed one after another, "2 of 5". */
+  position?: string;
   onCancel: () => void;
   onDone: (result: PhotoToolResult) => void;
 }) {
@@ -67,7 +74,7 @@ export function PhotoTool({
         className="flex h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:h-[min(760px,90dvh)] sm:w-[min(960px,92vw)] sm:max-w-none sm:rounded-lg sm:border"
       >
         <DialogTitle className="sr-only">Adjust photo</DialogTitle>
-        {open ? <Stage src={src} shape={shape} presets={presets} size={size} floor={floor} initial={initial} onCancel={onCancel} onDone={onDone} /> : null}
+        {open ? <Stage key={src} src={src} shape={shape} presets={presets} size={size} floor={floor} initial={initial} position={position} onCancel={onCancel} onDone={onDone} /> : null}
       </DialogContent>
     </Dialog>
   );
@@ -80,15 +87,14 @@ function Stage({
   size,
   floor,
   initial,
+  position,
   onCancel,
   onDone,
-}: {
+}: PhotoPlace & {
   src: string;
-  shape?: SpotShape;
-  presets?: ReadonlyArray<{ label: string; shape: FrameShape }>;
   size: Size;
-  floor: number;
   initial?: Framing;
+  position?: string;
   onCancel: () => void;
   onDone: (result: PhotoToolResult) => void;
 }) {
@@ -326,6 +332,7 @@ function Stage({
         ) : null}
       </div>
       <div className={cn("space-y-4 border-t bg-background px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4", presets && !shape && "max-sm:border-t-0")}>
+        {position ? <p className="text-center text-sm text-muted-foreground">{position}</p> : null}
         <div className="mx-auto flex max-w-md items-center gap-3">
           <Tooltip>
             <TooltipTrigger asChild>

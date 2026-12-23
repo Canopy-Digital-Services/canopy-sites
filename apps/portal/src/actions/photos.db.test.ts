@@ -19,7 +19,7 @@ const writeAltText = vi.hoisted(() => vi.fn<(accountId: string, address: string,
 vi.mock("@/lib/quick-edit/alt-text", () => ({ writeAltText }));
 
 const { uploadMedia } = await import("@/lib/site-tools");
-const { addPhotos, adjustPhoto, describePhoto, movePhoto, removePhoto, replacePhoto } = await import("./site-editor");
+const { addPhotos, adjustPhoto, describePhoto, framePhoto, movePhoto, removePhoto, replacePhoto } = await import("./site-editor");
 
 /** A quarter turn, and all of the photo. */
 const TURNED = { turns: 1, x: 0, y: 0, width: 1, height: 1 };
@@ -68,6 +68,23 @@ describe("addPhotos", () => {
     expect(draft).toMatchObject({ version: 1, source: "EDITOR" });
     expect(draft.ops).toHaveLength(3);
     expect(JSON.stringify(draft.ops)).not.toContain("upload:");
+  });
+
+  it("adds a photo as it was framed, and one framed twice as it was framed last, each cut from the whole of it", async () => {
+    const { upload, siteId, list } = await owner();
+    const whole = await upload(2000);
+    const frame = async (width: number) => {
+      const cut = await framePhoto({ id: whole, crop: { turns: 0, x: 0, y: 0, width, height: 1 } });
+      if ("error" in cut) throw new Error(cut.error);
+      return cut.photo;
+    };
+    expect(await frame(0.7)).toMatchObject({ width: 1400, height: 2000 });
+    const last = await frame(0.9);
+    expect(last).toMatchObject({ width: 1800, height: 2000 });
+    const result = await addPhotos({ siteId, list, photoIds: [last.id] });
+    if ("error" in result) throw new Error(result.error);
+    expect(result.photos[0].src).toContain((await row(last.id)).sha256.slice(0, 8));
+    expect(result.photos).toHaveLength(4);
   });
 
   it("fills an empty gallery", async () => {

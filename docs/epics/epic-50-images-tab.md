@@ -93,7 +93,8 @@ The content names an image by its path in the repo (`images/gallery/one.jpg`), w
 Adding asks nothing of the owner but the photos.
 
 - **Add photos** opens a modal, the whole screen on a phone (`add-photos.tsx`). Beside its title is the count, "6 of 60", against the guide's `counts` or the contract's 60. **Choose photos** opens the file picker for several (`PHOTO_ACCEPT`, `multiple`), and photos dropped anywhere on the page open the modal with them in it (`imageFiles`).
-- Each photo goes up through `uploadPhoto` as soon as it is picked, its tile in the modal while it does. One can be taken back out. **Add** puts the ready ones at the front of the list in one save, and the modal closes once they are in. **Cancel** adds nothing. No crop step, no form.
+- Each photo goes up through `uploadPhoto` as soon as it is picked, its tile in the modal while it does. One can be taken back out. **Add** puts the ready ones at the front of the list in one save, and the modal closes once they are in. **Cancel** adds nothing. No form.
+- **The photo tool opens by itself** (4.5) once the photos picked together are up: on the first, then each in the order picked, with "2 of 5" when there are several. A refused photo is passed over. Done keeps the framing and goes on; Cancel ends the run and leaves the rest whole. The tiles show each photo as framed, and pressing one opens the tool on the whole photo again. Done on an untouched Original makes no new file.
 - A photo the preflight refuses says why on its tile and the rest go on. The low-resolution question is asked once, on Add, for the ones it applies to.
 - One past the room left is refused on its tile in the tool layer's words, and isn't sent unless another is taken out.
 - A new entry's id is `photo-` and the first eight characters of the photo's hash.
@@ -113,7 +114,7 @@ The contract requires alt text on every image. An owner adding ten photos from a
 - If the call fails, that photo isn't added and its tile says to try again. No placeholder is ever saved as alt text.
 - The call's cost is logged as Quick Edit's is.
 - **The sheet.** A tap on a tile opens the photo large (a full-screen sheet on a phone, a dialog on a desktop) with, under it: Adjust (4.5), Replace, the alt text in one field held to the contract's 200 with a counter, and for a gallery photo Remove. This is where an owner who wants control finds it, and the only place.
-- Replace picks one photo, which takes the entry's place with alt text written for it, as the canvas replaces an image today.
+- Replace picks one photo, opens the photo tool on it once it is up (Cancel there keeps the photo that was there), and then it takes the entry's place with alt text written for it, as the canvas replaces an image today.
 
 ### 4.5 Adjust
 
@@ -203,6 +204,7 @@ After it:
 ### Michael (2026-12-23)
 
 - **The count sits in the Add photos modal, not beside the gallery's name.** Context goes as close as possible to the decision it is for.
+- **The adjustment step opens by itself on upload,** in the Add photos modal and for Replace (4.3, 4.4). Until then adding had no crop step.
 - **The photo tool's shapes are icons that show each one's proportions,** not words (4.5).
 
 ### Michael's to make
@@ -278,4 +280,4 @@ Each lands with the change that causes it, never in a later pass.
 - 2026-12-22 (job 2): 4.3 and 4.4 built. What the code settled: the builder did not take a photo the draft added and then removed or replaced (it refuses a file the content doesn't name), so `draftMedia` now sends only what the draft ends with. One save takes 60 ops, a full gallery. Alt text is asked for at about ten words, since asked for 125 characters the model ran over, and an account gets 240 an hour (`ALT_TEXTS_PER_HOUR`). A photo already in the gallery is refused on its tile. The sheet shows a copy of up to 1600 px, and its Done saves the alt text while closing it drops the change. A finger drags a tile after resting on it, or at once from its handle. Checked in headless Chromium and WebKit; a real iPhone and a real Android phone are still to do.
 - 2026-12-22 (job 3): 4.5 built. What the code settled: a published photo's cut is made straight from its file, and the whole photo isn't staged beside it (`cropPublished`), since nothing opens it again. A site may hold 120 photos waiting, up from 60: a full gallery added and framed in one draft is 120. The photo route says the size the site keeps a photo at, because the tool's copy is smaller and its zoom stops by the real size. A preset that would leave less than the gallery's floor is off for that photo. Done with nothing changed saves nothing. The low resolution question is asked after a cut only when the photo was above that size before it. A tap that answered that question on a phone closed the photo's sheet too, since job 2; the question now renders inside the sheet. A real publish, to a local bare copy of the demo's repo, put a cut and a replaced photo in the repo and took the two they replaced out.
 - 2026-12-22 (later): the help page for 4.3 to 4.5, `content/docs/images.md`, with the lines it changes in `photos.md`, `sites-index.md`, and `editing-together.md`. 4.6 and 4.7 change it again: a page's pictures in the tab, and HEIC in the photo kinds `photos.md` lists.
-- 2026-12-23: Michael saw the tab. The count beside the gallery's name moved into a modal behind Add photos, and choosing photos moved there with it (4.3). How photos are saved is unchanged.
+- 2026-12-23: Michael saw the tab. The count beside the gallery's name moved into a modal behind Add photos, and choosing photos moved there with it (4.3). How photos are saved is unchanged. Later that day: the tool's shapes as icons beside the photo, and the tool opening by itself on each photo picked.

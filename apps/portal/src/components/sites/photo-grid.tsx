@@ -10,16 +10,16 @@ import { addPhotos, adjustPhoto, describePhoto, movePhoto, removePhoto, replaceP
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SortableList } from "@/components/ui/sortable-list";
-import { turnedSize, type Size } from "@/lib/site-media/framing";
+import { isWhole, PRESETS, turnedSize, type Size } from "@/lib/site-media/framing";
 import { sizeVerdict, slotFor } from "@/lib/site-media/slots";
 import { photoSrc } from "@/lib/site-media/upload";
 import type { ListPhoto, PhotoList } from "@/lib/site-tools/photo-lists";
 import { moveBetween } from "@/lib/site-tools/photo-order";
 import { AddPhotos } from "./add-photos";
 import { announceDraft } from "./draft-status";
-import { imageFiles, uploadPhoto, usePhotos } from "./photo-attach";
+import { cutPhoto, imageFiles, uploadPhoto, usePhotos } from "./photo-attach";
 import { PhotoSheet } from "./photo-sheet";
-import type { PhotoToolResult } from "./photo-tool";
+import { PhotoTool, type PhotoPlace, type PhotoToolResult } from "./photo-tool";
 import { blockedNotice, useSiteHold } from "./site-hold";
 
 /** A photo the owner is asked about. */
@@ -117,6 +117,7 @@ export function PhotoGrid({
     return use;
   }, []);
   const slot = slotFor(`${list.address}/photo/src`);
+  const place: PhotoPlace = { shape, presets: PRESETS, floor: slot.floor };
   const verdictOn = (size: Size) => sizeVerdict(slot, size.width, size.height, false);
   /** Whether a photo of this size goes in: refused with a message, or the owner's word on a low resolution one, which `asked` says they have given. */
   const allow = async (size: Size, photo: Asked, asked = false): Promise<{ allowLowResolution: boolean } | null> => {
@@ -124,6 +125,14 @@ export function PhotoGrid({
     if (verdict.ok) return { allowLowResolution: false };
     if (!verdict.low) toast.error(verdict.message);
     return verdict.low && (asked || (await ask([photo]))) ? { allowLowResolution: true } : null;
+  };
+
+  /** The photo that is to take another's place, in the photo tool. */
+  const [tool, setTool] = useState<{ src: string; size: Size; answer: (result: PhotoToolResult | null) => void } | null>(null);
+  const frame = async (src: string, size: Size) => {
+    const result = await new Promise<PhotoToolResult | null>((answer) => setTool({ src, size, answer }));
+    setTool(null);
+    return result;
   };
 
   const attached = usePhotos({
@@ -173,7 +182,10 @@ export function PhotoGrid({
       return src && url ? [[src, url]] : [];
     });
     setLocal((all) => ({ ...all, ...Object.fromEntries(urls) }));
-    const left = result.leftOut.flatMap(({ photoId, error, retry }) => going.filter((p) => p.sent.id === photoId).map((p) => ({ ...p, error, retry })));
+    const left = attached.photos.flatMap((p) => {
+      const id = going.find((g) => g.key === p.key)?.sent.id;
+      return result.leftOut.filter((l) => l.photoId === id).map(({ error, retry }) => ({ ...p, error, retry }));
+    });
     attached.settle(left);
     setChoosing(left.length > 0);
   };
@@ -270,15 +282,21 @@ export function PhotoGrid({
     if (src && preview) show(src, preview);
   };
 
+  /** Cancel in the photo tool leaves the photo that was there. */
   const replace = async (id: string, file: File) => {
     begin();
-    const url = URL.createObjectURL(file);
-    const answer = await uploadPhoto(file);
+    const picked = URL.createObjectURL(file);
+    const whole = await uploadPhoto(file);
+    const framed = "refusal" in whole ? null : await frame(picked, whole);
+    if (!("refusal" in whole) && !framed) return;
+    const cut = framed && !isWhole(framed.crop) ? framed : null;
+    const answer = cut && "id" in whole ? await cutPhoto(whole.id, cut.crop) : whole;
     if ("refusal" in answer) {
       toast.error(answer.refusal.error ?? `${NOT_SENT} Try again.`);
       refused(answer.refusal);
       return;
     }
+    const url = cut?.preview ?? picked;
     const allowed = await allow(answer, { url, name: file.name });
     if (!allowed) return;
     const result = await write(() => replacePhoto({ siteId: site.id, list: list.address, id, photoId: answer.id, ...allowed }));
@@ -290,7 +308,11 @@ export function PhotoGrid({
     if (src) setLocal((all) => ({ ...all, [src]: url }));
   };
 
-  const asking = question ? <LowResolutionQuestion photos={question.photos} onAnswer={question.answer} /> : null;
+  const asking = question ? (
+    <LowResolutionQuestion photos={question.photos} onAnswer={question.answer} />
+  ) : tool ? (
+    <PhotoTool open {...place} src={tool.src} size={tool.size} onCancel={() => tool.answer(null)} onDone={tool.answer} />
+  ) : null;
   const heading = `photos-${list.address.replaceAll("/", "-")}`;
   const image = (photo: ListPhoto) => (
     // eslint-disable-next-line @next/next/no-img-element -- Behind the session, already the size it shows at
@@ -353,8 +375,7 @@ export function PhotoGrid({
           photo={open}
           src={local[open.src] ?? photoSrc(site, open.src, "large")}
           whole={photoSrc(site, open.src, "large")}
-          shape={shape}
-          floor={slot.floor}
+          place={place}
           altMax={altMax}
           busy={busy.includes(open.id)}
           onClose={() => setOpenId(null)}
@@ -367,7 +388,7 @@ export function PhotoGrid({
           {asking}
         </PhotoSheet>
       ) : choosing && canAdd ? (
-        <AddPhotos attached={attached} count={photos.length} max={list.max} over={over} onFiles={pick} adding={adding} onAdd={add} onClose={stopChoosing}>
+        <AddPhotos attached={attached} count={photos.length} max={list.max} place={place} over={over} onFiles={pick} adding={adding} onAdd={add} onClose={stopChoosing}>
           {asking}
         </AddPhotos>
       ) : (

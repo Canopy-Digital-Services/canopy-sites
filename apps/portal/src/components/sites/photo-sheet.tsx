@@ -2,7 +2,6 @@
 // UI: see docs/UX_PATTERNS.md for layout and component conventions.
 
 import { useEffect, useRef, useState } from "react";
-import type { SpotShape } from "@canopy/site-contract";
 import { Crop, ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -10,10 +9,10 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { isWhole, PRESETS, type Size } from "@/lib/site-media/framing";
+import { isWhole, type Size } from "@/lib/site-media/framing";
 import type { ListPhoto } from "@/lib/site-tools/photo-lists";
 import { loadPhoto, PhotoInput } from "./photo-attach";
-import { PhotoTool, type PhotoToolResult } from "./photo-tool";
+import { PhotoTool, type PhotoPlace, type PhotoToolResult } from "./photo-tool";
 
 /**
  * One photo of a list, large, with what its owner can do to it: the whole
@@ -24,8 +23,7 @@ export function PhotoSheet({
   photo,
   src,
   whole,
-  shape,
-  floor,
+  place,
   altMax,
   busy,
   onClose,
@@ -41,10 +39,7 @@ export function PhotoSheet({
   src: string;
   /** The photo as the portal has it, for the photo tool. */
   whole: string;
-  /** The shape the site shows the list's photos in, when it has one; the owner picks among `PRESETS` when it doesn't. */
-  shape?: SpotShape;
-  /** The least a photo here may keep of its long edge, in pixels. */
-  floor: number;
+  place: PhotoPlace;
   altMax?: number;
   /** Another photo is on its way into this one's place. */
   busy: boolean;
@@ -157,11 +152,9 @@ export function PhotoSheet({
         {tool && tool !== "loading" ? (
           <PhotoTool
             open
+            {...place}
             src={tool.src}
-            shape={shape}
-            presets={PRESETS}
             size={tool.size}
-            floor={floor}
             onCancel={() => setTool(null)}
             onDone={(result) => {
               setTool(null);
