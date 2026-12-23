@@ -1,16 +1,27 @@
 ---
 title: Editing with other people
-description: Who can edit your site, why only one person edits at a time, and what happens to changes someone left unpublished.
+description: Who can edit your site, who publishes, why only one person edits at a time, and what happens to changes someone left unpublished.
 icon: Users
 ---
 
-More than one person can sign in to your Canopy Sites account, each with their own email and password. Everyone on the account can edit the site, preview changes, and publish them.
+More than one person can sign in to your Canopy Sites account, each with their own email and password. Everyone on the account can edit the site and preview changes. One person is the account's admin: the admin adds and removes people, and is the only one who publishes.
 
 ## Adding or removing someone
 
-Canopy adds people to your account. Send Michael the person's name and email address, and they'll get a link to set their own password. The link works once and lasts a week.
+The admin does this from **People** on the Account page (click your avatar, then **Manage Account**).
 
-To take someone off the account, ask the same way. They're signed out and can no longer sign in. What they published stays on the site.
+1. Click **Add person** and enter their name and email address.
+2. Copy their link and send it to them, or click **Email it** to have it emailed. They use it to set their own password. The link works once and lasts a week.
+
+Until they've set a password, their row has **Copy claim link** and **Email claim link** to send a new one. The pencil changes the name other people see.
+
+To take someone off the account, click the trash can on their row. They're signed out and can no longer sign in. What they changed stays on the site.
+
+Canopy can do any of this for you, and is who to ask to change the admin.
+
+## Publishing
+
+Only the admin publishes. If you aren't the admin, **Preview** has **Send to** with the admin's name where Publish would be. It emails them a link to your changes, and they publish or discard them from there.
 
 ## One person edits at a time
 
@@ -20,7 +31,7 @@ While you're editing, everyone else sees who has the site, for example "Jane Doe
 
 The site is free for the next person when you:
 
-- **Publish** or **Discard** your changes
+- **Publish** or **Discard** your changes, or send them to the admin
 - leave Quick Edit, the Editor, and Preview for about a minute and a half
 - go ten minutes without typing or clicking on those pages
 
@@ -33,7 +44,7 @@ If someone made changes and didn't publish them, nobody else can edit until thos
 From there you can:
 
 - Message her and ask.
-- Click **Preview**, look the changes over, and **Publish** them.
+- Click **Preview** and look the changes over. The admin can **Publish** them from there.
 - Click **Discard** to remove them. It asks first, and names whose changes they are.
 
 After that the site is yours to edit. This keeps one person's unfinished changes from going live along with someone else's.
