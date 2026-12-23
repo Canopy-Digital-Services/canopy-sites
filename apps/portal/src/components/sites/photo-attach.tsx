@@ -6,7 +6,8 @@ import { ImagePlus, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { MAX_PHOTO_BYTES, PHOTO_ACCEPT, PHOTO_NAME_HEADER, PHOTO_UPLOAD_PATH, PHOTOS_PER_MESSAGE } from "@/lib/site-media/upload";
+import type { Size } from "@/lib/site-media/framing";
+import { MAX_PHOTO_BYTES, PHOTO_ACCEPT, PHOTO_NAME_HEADER, PHOTO_SIZE_HEADER, PHOTO_UPLOAD_PATH, PHOTOS_PER_MESSAGE } from "@/lib/site-media/upload";
 
 /**
  * Photos attached to a Quick Edit message (ROADMAP E50). A photo is sent to
@@ -39,6 +40,18 @@ export async function uploadPhoto(file: File): Promise<{ id: string; width: numb
     return res.ok && body.photo ? { id: body.photo.id, width: body.photo.width, height: body.photo.height } : { refusal: body };
   } catch {
     return { refusal: {} };
+  }
+}
+
+/** A photo the portal shows (`photoSrc`), as an address the browser holds itself, and the size the site keeps it at. Null when it couldn't be had. */
+export async function loadPhoto(src: string): Promise<{ src: string; size: Size } | null> {
+  try {
+    const res = await fetch(src);
+    const size = /^(\d+)x(\d+)$/.exec(res.headers.get(PHOTO_SIZE_HEADER) ?? "");
+    if (!res.ok || !size) return null;
+    return { src: URL.createObjectURL(await res.blob()), size: { width: Number(size[1]), height: Number(size[2]) } };
+  } catch {
+    return null;
   }
 }
 

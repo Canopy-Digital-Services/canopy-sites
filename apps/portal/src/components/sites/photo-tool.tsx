@@ -7,7 +7,8 @@ import type { SpotShape } from "@canopy/site-contract";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { CENTERED, clampFraming, cropOf, maxZoom, type Crop, type Framing, type Size, type Turns } from "@/lib/site-media/framing";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { CENTERED, clampFraming, cropOf, longEdge, maxZoom, ratioOf, type Crop, type Framing, type FrameShape, type Size, type Turns } from "@/lib/site-media/framing";
 
 /**
  * The photo tool (ROADMAP E64): the owner moves and zooms a photo inside a frame the shape of its spot, and can
@@ -35,6 +36,7 @@ export function PhotoTool({
   open,
   src,
   shape,
+  presets,
   size,
   floor,
   initial,
@@ -44,7 +46,10 @@ export function PhotoTool({
   open: boolean;
   /** The whole photo, as the browser has it. */
   src: string;
-  shape: SpotShape;
+  /** The shape the photo's place shows it in. Left out where it has none, with `presets` in its place. */
+  shape?: SpotShape;
+  /** Shapes for the owner to pick from; the tool opens on the first. */
+  presets?: ReadonlyArray<{ label: string; shape: FrameShape }>;
   /** The whole photo as the server keeps it: the floor is measured on it. */
   size: Size;
   /** The spot's floor, on the long edge (`slots.ts`). */
@@ -61,7 +66,7 @@ export function PhotoTool({
         className="flex h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:h-[min(760px,90dvh)] sm:w-[min(960px,92vw)] sm:max-w-none sm:rounded-lg sm:border"
       >
         <DialogTitle className="sr-only">Adjust photo</DialogTitle>
-        {open ? <Stage src={src} shape={shape} size={size} floor={floor} initial={initial} onCancel={onCancel} onDone={onDone} /> : null}
+        {open ? <Stage src={src} shape={shape} presets={presets} size={size} floor={floor} initial={initial} onCancel={onCancel} onDone={onDone} /> : null}
       </DialogContent>
     </Dialog>
   );
@@ -70,6 +75,7 @@ export function PhotoTool({
 function Stage({
   src,
   shape,
+  presets,
   size,
   floor,
   initial,
@@ -77,32 +83,39 @@ function Stage({
   onDone,
 }: {
   src: string;
-  shape: SpotShape;
+  shape?: SpotShape;
+  presets?: ReadonlyArray<{ label: string; shape: FrameShape }>;
   size: Size;
   floor: number;
   initial?: Framing;
   onCancel: () => void;
   onDone: (result: PhotoToolResult) => void;
 }) {
-  const ratio = shape.w / shape.h;
+  const [preset, setPreset] = useState(0);
+  const frameShape: FrameShape = shape ?? presets?.[preset]?.shape ?? null;
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [failed, setFailed] = useState(false);
   const [box, setBox] = useState<Size>({ width: 0, height: 0 });
-  const max = maxZoom(size, ratio, (initial ?? CENTERED).turns, floor);
-  const [framing, setFraming] = useState<Framing>(() => clampFraming(size, ratio, initial ?? CENTERED, max));
+  const [framing, setFraming] = useState<Framing>(() => {
+    const f = initial ?? CENTERED;
+    const r = ratioOf(size, frameShape, f.turns);
+    return clampFraming(size, r, f, maxZoom(size, r, f.turns, floor));
+  });
+  const { turns } = framing;
+  const ratio = useMemo(() => ratioOf(size, frameShape, turns), [size, frameShape, turns]);
   // Pointer moves land faster than renders: each works from the framing the last one left.
   const framingRef = useRef(framing);
   const apply = useCallback(
-    (next: (f: Framing) => Framing) => {
-      const f = framingRef.current;
-      const n = next(f);
-      const clamped = clampFraming(size, ratio, n, maxZoom(size, ratio, n.turns, floor));
+    (next: (f: Framing) => Framing, to: FrameShape = frameShape) => {
+      const n = next(framingRef.current);
+      const r = ratioOf(size, to, n.turns);
+      const clamped = clampFraming(size, r, n, maxZoom(size, r, n.turns, floor));
       framingRef.current = clamped;
       setFraming(clamped);
     },
-    [floor, ratio, size],
+    [floor, frameShape, size],
   );
   const zoomMax = maxZoom(size, ratio, framing.turns, floor);
 
@@ -174,14 +187,14 @@ function Stage({
     ctx.fillStyle = DIM;
     ctx.beginPath();
     ctx.rect(0, 0, box.width, box.height);
-    outline(ctx, frame, shape.round);
+    outline(ctx, frame, shape?.round ?? false);
     ctx.fill("evenodd");
     ctx.strokeStyle = "#fff";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    outline(ctx, frame, shape.round);
+    outline(ctx, frame, shape?.round ?? false);
     ctx.stroke();
-    if (shape.phone) {
+    if (shape?.phone) {
       // The part a phone shows: the same height, centered (the guide's rule for a spot with two shapes).
       const w = frame.height * (shape.phone.w / shape.phone.h);
       ctx.setLineDash([6, 5]);
@@ -256,6 +269,14 @@ function Stage({
   // A quarter turn re-fits the photo: whole and centered in the frame again.
   const turn = () => apply((f) => ({ ...CENTERED, turns: ((f.turns + 1) % 4) as Turns }));
 
+  // Another shape shows as much of the photo as it holds, round the same middle.
+  const reshape = (value: string) => {
+    // The one that is on, pressed again, stays on.
+    if (!value || !presets) return;
+    setPreset(Number(value));
+    apply((f) => ({ ...f, zoom: 1 }), presets[Number(value)].shape);
+  };
+
   // The slider runs on a log scale, so each step looks the same size.
   const canZoom = zoomMax > 1.001;
   const sliderValue = canZoom ? Math.round((Math.log(framing.zoom) / Math.log(zoomMax)) * 100) : 0;
@@ -284,6 +305,16 @@ function Stage({
         {failed ? <p className="absolute inset-0 flex items-center justify-center text-sm text-background">This photo couldn&apos;t be shown.</p> : null}
       </div>
       <div className="space-y-4 border-t bg-background px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
+        {presets && !shape ? (
+          <ToggleGroup type="single" aria-label="Shape" className="mx-auto flex w-fit" value={String(preset)} onValueChange={reshape}>
+            {presets.map((p, i) => (
+              // A shape that would leave less of this photo than its place needs isn't one it can take.
+              <ToggleGroupItem key={p.label} value={String(i)} className="h-11 px-3" disabled={p.shape !== null && longEdge(size, ratioOf(size, p.shape, framing.turns), framing.turns) < floor}>
+                {p.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        ) : null}
         <div className="mx-auto flex max-w-md items-center gap-3">
           <Tooltip>
             <TooltipTrigger asChild>

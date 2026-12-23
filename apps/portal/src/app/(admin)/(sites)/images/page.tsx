@@ -1,6 +1,6 @@
 // UI: see docs/UX_PATTERNS.md for layout and component conventions.
 import { notFound } from "next/navigation";
-import { addressMatches, fieldLimit } from "@canopy/site-contract";
+import { addressMatches, fieldLimit, shapeFor } from "@canopy/site-contract";
 import { getCurrentAccountId, requireAuth } from "@/lib/auth-utils";
 import { getAccountSite } from "@/lib/data-access/sites";
 import { builderConfigured } from "@/lib/builder-client";
@@ -54,6 +54,7 @@ export default async function ImagesPage() {
               <PhotoGrid
                 list={gallery}
                 fixed={view.site.fixedLists.some((pattern) => addressMatches(pattern, gallery.address))}
+                shape={shapeFor(view.guide.shapes, `${gallery.address}/photo/src`)}
                 altMax={fieldLimit(`${gallery.address}/photo/alt`, view.guide.limits)}
                 site={{ id: site.id, commit: view.commit }}
               />
