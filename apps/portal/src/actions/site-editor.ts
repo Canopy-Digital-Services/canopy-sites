@@ -17,6 +17,7 @@ import {
   publishChange,
   refreshChange,
   saveDraft,
+  sendToAdmin,
   cropMedia,
   ToolError,
   type FieldChange,
@@ -137,6 +138,16 @@ export async function refreshPendingChange(
     const ctx = await context();
     const { status, buildStatus, buildVersion, error } = await refreshChange(ctx.accountId, String(changeSetId));
     return { success: true, status, buildStatus, buildVersion: buildVersion ?? null, reason: error };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+/** Sends the draft the preview page shows to the account's admin, for someone who can't publish it (PRD D63). */
+export async function sendPreviewToAdmin(input: { changeSetId: string; buildId: string }): Promise<Result<{ to: string }>> {
+  try {
+    const result = await sendToAdmin(await context(), String(input.changeSetId), String(input.buildId));
+    return { success: true, ...result };
   } catch (err) {
     return failure(err);
   }

@@ -58,6 +58,7 @@ vi.mock("@/lib/builder-client", async () => {
 });
 
 const tools = await import("./index");
+const { sendEmail } = await import("@/lib/email");
 const hold = await import("./hold");
 const { BUILDER_FAILED } = await import("./builder-failure");
 
@@ -905,6 +906,87 @@ describe("one person edits at a time (PRD D64)", () => {
   /** The hold as it is once its holder has left the editing pages for long enough. */
   const lapse = (siteId: string) => prisma.siteHold.update({ where: { siteId }, data: { expiresAt: new Date(Date.now() - 1000) } });
 
+  describe("only the admin publishes (PRD D63)", () => {
+    /** Bob's draft, previewed, with Bob still holding the site. */
+    async function bobsDraft() {
+      const people = await twoPeople();
+      const { changeSetId, buildId } = await tools.proposeChange(people.bob, { summary: "Haircut to $90", ops: PRICE });
+      await tools.refreshChange(people.bob.accountId, changeSetId);
+      return { ...people, changeSetId, buildId };
+    }
+
+    it("refuses anyone else's publish, naming the admin, and takes nothing from whoever is editing", async () => {
+      const { site, jane, bob, changeSetId, buildId } = await bobsDraft();
+      await expect(tools.publishChange(bob, changeSetId, buildId, author)).rejects.toThrow("Only Jane Doe can publish.");
+      expect(builder.publishes).toHaveLength(0);
+      expect(await prisma.changeSet.findUniqueOrThrow({ where: { id: changeSetId } })).toMatchObject({ status: "PREVIEWED" });
+
+      // While Bob is still editing, the draft isn't the admin's to publish either (PRD D64).
+      await expect(tools.publishChange(jane, changeSetId, buildId, author)).rejects.toMatchObject({ heldBy: expect.stringContaining("@test.invalid") });
+      // A refused publish from someone with no hold takes none.
+      await lapse(site.id);
+      await expect(tools.publishChange(bob, changeSetId, buildId, author)).rejects.toThrow("Only Jane Doe can publish.");
+      expect(await hold.currentHold(site.id)).toBeNull();
+    });
+
+    it("lets an operator acting as the client publish", async () => {
+      const { jane } = await twoPeople();
+      const { user: operator } = await createAccount({ roleCode: "GLOBAL_ADMIN" });
+      const actAs = await prisma.actAs.create({ data: { operatorUserId: operator.id, accountId: jane.accountId } });
+      const acting = { ...jane, userId: operator.id, actAsId: actAs.id };
+      const { changeSetId, buildId } = await tools.proposeChange(acting, { summary: "Haircut to $90", ops: PRICE });
+      await tools.refreshChange(acting.accountId, changeSetId);
+      await tools.publishChange(acting, changeSetId, buildId, author);
+      expect(builder.publishes).toHaveLength(1);
+    });
+
+    it("sends the draft to the admin by email with a link to its preview, and frees the site for them to publish", async () => {
+      const { site, jane, bob, bobId, changeSetId, buildId } = await bobsDraft();
+      const admin = await prisma.user.findUniqueOrThrow({ where: { id: jane.userId } });
+      const sender = await prisma.user.findUniqueOrThrow({ where: { id: bobId } });
+      vi.mocked(sendEmail).mockClear();
+
+      expect(await tools.sendToAdmin(bob, changeSetId, buildId)).toEqual({ to: "Jane Doe" });
+
+      expect(sendEmail).toHaveBeenCalledTimes(1);
+      const mail = vi.mocked(sendEmail).mock.calls[0][0];
+      expect(mail).toMatchObject({ to: admin.email, replyTo: sender.email, subject: `${sender.email} has changes to publish on ${site.name}` });
+      expect(mail.text).toContain("Haircut to $90");
+      expect(mail.text).toMatch(new RegExp(`/preview/${site.id}\\b`));
+      // Nothing went live, the draft is still Bob's, and the admin publishes it at once.
+      expect(builder.publishes).toHaveLength(0);
+      expect(await hold.currentHold(site.id)).toBeNull();
+      await tools.publishChange(jane, changeSetId, buildId, author);
+      expect(await prisma.changeSet.findUniqueOrThrow({ where: { id: changeSetId } })).toMatchObject({
+        status: "PUBLISHED",
+        updatedByUserId: bobId,
+        publishedByUserId: jane.userId,
+      });
+    });
+
+    it("sends only the build the page showed, never for the admin, never another account's, and not while someone else is editing", async () => {
+      const { site, account, jane, bob, changeSetId, buildId } = await bobsDraft();
+      const carol = { ...bob, userId: (await createMember(account.id)).id };
+      const other = await siteAccount();
+      vi.mocked(sendEmail).mockClear();
+
+      await expect(tools.sendToAdmin(carol, changeSetId, buildId)).rejects.toMatchObject({ heldBy: expect.stringContaining("@test.invalid") });
+      await expect(tools.sendToAdmin(bob, changeSetId, "an-older-build")).rejects.toThrow(/changed since this page loaded/);
+      await expect(tools.sendToAdmin({ ...other.ctx, userId: other.user.id }, changeSetId, buildId)).rejects.toThrow("No such change.");
+      await lapse(site.id);
+      await expect(tools.sendToAdmin({ ...jane, userId: jane.userId! }, changeSetId, buildId)).rejects.toThrow("You can publish this yourself.");
+      expect(sendEmail).not.toHaveBeenCalled();
+
+      // An email that didn't go out says so, and the hour's emails to the admin have a limit.
+      vi.mocked(sendEmail).mockResolvedValueOnce(false);
+      await expect(tools.sendToAdmin(bob, changeSetId, buildId)).rejects.toThrow("The email to Jane Doe didn't go out. Tell them yourself.");
+      vi.mocked(sendEmail).mockClear();
+      for (let i = 1; i < tools.SENDS_TO_ADMIN_PER_HOUR; i++) await tools.sendToAdmin(bob, changeSetId, buildId);
+      await expect(tools.sendToAdmin(bob, changeSetId, buildId)).rejects.toThrow(/a lot of emails to Jane Doe/);
+      expect(sendEmail).toHaveBeenCalledTimes(tools.SENDS_TO_ADMIN_PER_HOUR - 1);
+    });
+  });
+
   it("gives the site to whoever writes first, and refuses everyone else's save, naming who is editing", async () => {
     const { site, jane, bob } = await twoPeople();
     await tools.saveDraft(jane, site.id, { ops: price("$90") });
@@ -919,13 +1001,12 @@ describe("one person edits at a time (PRD D64)", () => {
     expect(view.pending).toMatchObject({ version: 1 });
   });
 
-  it("refuses the second person's proposal, publish, and discard, and changes nothing", async () => {
+  it("refuses the second person's proposal and discard, and changes nothing", async () => {
     const { jane, bob } = await twoPeople();
     const { changeSetId, buildId } = await tools.proposeChange(jane, { summary: "Haircut to $90", ops: PRICE });
     await tools.refreshChange(jane.accountId, changeSetId);
 
     await expect(tools.proposeChange(bob, { summary: "Closed Monday", ops: ANNOUNCE })).rejects.toMatchObject({ heldBy: "Jane Doe" });
-    await expect(tools.publishChange(bob, changeSetId, buildId, author)).rejects.toMatchObject({ heldBy: "Jane Doe" });
     await expect(tools.discardChange(bob, changeSetId)).rejects.toMatchObject({ heldBy: "Jane Doe" });
     await expect(tools.holdSite(bob)).rejects.toMatchObject({ heldBy: "Jane Doe" });
 
@@ -988,29 +1069,29 @@ describe("one person edits at a time (PRD D64)", () => {
     expect((await tools.saveDraft(jane, site.id, { ops: price("$95") })).version).toBe(2);
   });
 
-  it("lets anyone on the account publish or discard a draft its author left, and edit once it is gone", async () => {
-    const { site, jane, bob, bobId } = await twoPeople();
-    const first = await tools.saveDraft(jane, site.id, { ops: price("$90") });
-    await tools.refreshChange(jane.accountId, first.changeSetId!);
+  it("lets the admin publish, and anyone discard, a draft its author left, and edit once it is gone", async () => {
+    const { site, jane, bob } = await twoPeople();
+    const first = await tools.saveDraft(bob, site.id, { ops: price("$90") });
+    await tools.refreshChange(bob.accountId, first.changeSetId!);
     await lapse(site.id);
 
-    // Bob looks it over and publishes it: recorded as hers to edit, his to publish.
-    await tools.publishChange(bob, first.changeSetId!, first.buildId!, author);
+    // Jane looks it over and publishes it: recorded as his to edit, hers to publish.
+    await tools.publishChange(jane, first.changeSetId!, first.buildId!, author);
     expect(await prisma.changeSet.findUniqueOrThrow({ where: { id: first.changeSetId! } })).toMatchObject({
       status: "PUBLISHED",
-      updatedByUserId: jane.userId,
-      publishedByUserId: bobId,
+      updatedByUserId: bob.userId,
+      publishedByUserId: jane.userId,
     });
     expect(await hold.currentHold(site.id)).toBeNull();
-    // With no draft left, the site is his to edit.
-    const second = await tools.saveDraft(bob, site.id, { ops: [{ op: "replace", address: "site/name", value: "Demo Salon & Spa" }] });
-    expect(await prisma.changeSet.findUniqueOrThrow({ where: { id: second.changeSetId! } })).toMatchObject({ updatedByUserId: bobId });
+    // With no draft left, the site is hers to edit.
+    const second = await tools.saveDraft(jane, site.id, { ops: [{ op: "replace", address: "site/name", value: "Demo Salon & Spa" }] });
+    expect(await prisma.changeSet.findUniqueOrThrow({ where: { id: second.changeSetId! } })).toMatchObject({ updatedByUserId: jane.userId });
 
-    // And Jane, finding his, discards it and starts her own.
+    // And Bob, finding hers, discards it and starts his own.
     await lapse(site.id);
-    await expect(tools.saveDraft(jane, site.id, { ops: price("$95") })).rejects.toMatchObject({ draftBy: expect.stringContaining("@test.invalid") });
-    await tools.discardChange(jane, second.changeSetId!);
-    expect((await tools.saveDraft(jane, site.id, { ops: price("$95") })).changeSetId).not.toBe(second.changeSetId);
+    await expect(tools.saveDraft(bob, site.id, { ops: price("$95") })).rejects.toMatchObject({ draftBy: "Jane Doe" });
+    await tools.discardChange(bob, second.changeSetId!);
+    expect((await tools.saveDraft(bob, site.id, { ops: price("$95") })).changeSetId).not.toBe(second.changeSetId);
   });
 
   it("names the person still at work, not their draft, while they are editing", async () => {
@@ -1147,20 +1228,20 @@ describe("one person edits at a time (PRD D64)", () => {
   });
 
   it("gives a page a marker that moves when the site does, so a page that wasn't there knows to load it again", async () => {
-    const { site, jane, bob, bobId } = await twoPeople();
-    const before = await tools.keepSiteHold(jane);
+    const { site, jane, bob } = await twoPeople();
+    const before = await tools.keepSiteHold(bob);
     expect(before).toMatchObject({ marker: "", hasDraft: false });
 
-    // Bob edits and publishes while Jane's page isn't asking.
-    const { changeSetId, buildId } = await tools.proposeChange(bob, { summary: "Haircut to $90", ops: PRICE });
-    const drafted = await tools.keepSiteHold({ ...bob, userId: bobId });
+    // Jane edits and publishes while Bob's page isn't asking.
+    const { changeSetId, buildId } = await tools.proposeChange(jane, { summary: "Haircut to $90", ops: PRICE });
+    const drafted = await tools.keepSiteHold(jane);
     expect(drafted).toMatchObject({ by: null, mine: true, hasDraft: true });
-    await tools.refreshChange(bob.accountId, changeSetId);
+    await tools.refreshChange(jane.accountId, changeSetId);
     // The preview finishing is not the site moving.
-    expect((await tools.keepSiteHold({ ...bob, userId: bobId })).marker).toBe(drafted.marker);
-    await tools.publishChange(bob, changeSetId, buildId, author);
+    expect((await tools.keepSiteHold(jane)).marker).toBe(drafted.marker);
+    await tools.publishChange(jane, changeSetId, buildId, author);
 
-    const back = await tools.keepSiteHold(jane);
+    const back = await tools.keepSiteHold(bob);
     expect(back).toMatchObject({ by: null, mine: false, hasDraft: false });
     expect(back.marker).not.toBe(before.marker);
     expect(back.marker).not.toBe(drafted.marker);
@@ -1169,20 +1250,20 @@ describe("one person edits at a time (PRD D64)", () => {
 
   it("records whose a draft is and who published it, and names a draft to everyone but its author (PRD D64)", async () => {
     const { site, jane, bob, bobId } = await twoPeople();
-    const first = await tools.saveDraft(jane, site.id, { ops: price("$90") });
-    expect(await prisma.changeSet.findUniqueOrThrow({ where: { id: first.changeSetId! } })).toMatchObject({ createdByUserId: jane.userId, updatedByUserId: jane.userId });
-    // To Jane it is her own; to Bob it is Jane's.
-    expect((await tools.getEditorChanges(jane.accountId, jane.userId)).pending).toMatchObject({ by: null });
-    expect((await tools.getEditorChanges(bob.accountId, bobId)).pending).toMatchObject({ by: "Jane Doe" });
+    await prisma.user.update({ where: { id: bobId }, data: { name: "Bob Ray" } });
+    const first = await tools.saveDraft(bob, site.id, { ops: price("$90") });
+    expect(await prisma.changeSet.findUniqueOrThrow({ where: { id: first.changeSetId! } })).toMatchObject({ createdByUserId: bobId, updatedByUserId: bobId });
+    // To Bob it is his own; to Jane it is Bob's.
+    expect((await tools.getEditorChanges(bob.accountId, bobId)).pending).toMatchObject({ by: null });
+    expect((await tools.getEditorChanges(jane.accountId, jane.userId)).pending).toMatchObject({ by: "Bob Ray" });
 
-    // Jane goes quiet; Bob publishes her draft.
-    await tools.refreshChange(jane.accountId, first.changeSetId!);
+    // Bob goes quiet; Jane publishes his draft.
+    await tools.refreshChange(bob.accountId, first.changeSetId!);
     await lapse(site.id);
-    await tools.publishChange(bob, first.changeSetId!, first.buildId!, author);
+    await tools.publishChange(jane, first.changeSetId!, first.buildId!, author);
     // The published list names who published, not whose draft it was.
-    const { recent } = await tools.getEditorChanges(jane.accountId, jane.userId);
-    expect(recent[0].by).toEqual(expect.stringContaining("@test.invalid"));
-    expect(recent[0].by).not.toBe("Jane Doe");
+    const { recent } = await tools.getEditorChanges(bob.accountId, bobId);
+    expect(recent[0].by).toBe("Jane Doe");
   });
 
   it("gives an edit saved during someone's publish to the person who saved it", async () => {

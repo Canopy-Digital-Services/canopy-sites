@@ -56,7 +56,10 @@ import { BuilderError, builderConfigured, fetchBuild, fetchContent, requestPrevi
 import { liveSite, liveUrl, sitePath } from "@/lib/site-live";
 import { parseCrop } from "@/lib/site-media/framing";
 import { MediaError } from "@/lib/site-media/preflight";
-import { sessionCanUseAccount } from "@/lib/data-access/memberships";
+import { getAccountOwner, sessionCanUseAccount } from "@/lib/data-access/memberships";
+import { sendEmail } from "@/lib/email";
+import { emailCardHtml, emailCardText } from "@/lib/email-card";
+import { appUrlFor, senderFor } from "@/lib/product";
 import { personName } from "@/lib/person";
 import { copySiteForms } from "@/lib/site-forms/copy";
 import { dateIn } from "@/lib/stats/range";
@@ -114,6 +117,8 @@ export const SAVES_PER_HOUR = 600;
 export const UPLOADS_PER_HOUR = 40;
 /** Framings from the photo tool: each Done in it is one. */
 export const CROPS_PER_HOUR = 120;
+/** Drafts sent to the admin to publish: each is an email. */
+export const SENDS_TO_ADMIN_PER_HOUR = 10;
 const MAX_DRAFT_OPS = 200;
 const HOUR = 60 * 60 * 1000;
 
@@ -1094,6 +1099,65 @@ async function rebuildLost(changeSet: Awaited<ReturnType<typeof ownedChange>>, l
 }
 
 /**
+ * Who publishes in the caller's place (PRD D63), or null when the caller
+ * does: the account's admin, and an operator acting as the client. Everyone
+ * else on the account sends the draft to the admin (`sendToAdmin`).
+ */
+export async function publisher(ctx: Pick<ToolContext, "accountId" | "userId" | "actAsId">): Promise<{ name: string; email: string } | null> {
+  if (ctx.actAsId) return null;
+  const admin = await getAccountOwner(ctx.accountId);
+  if (!admin) throw new ToolError("This account has no admin to publish. Text Michael.");
+  return admin.id === ctx.userId ? null : { name: personName(admin), email: admin.email };
+}
+
+/** The change's build when it is the one the preview page showed and can go live: its latest, succeeded, of the draft's current version. */
+function shownBuild(changeSet: Awaited<ReturnType<typeof ownedChange>>, buildId: string, to: "publish" | "send"): Build {
+  const build = changeSet.builds[0];
+  const current = build && (build.draftVersion === null || build.draftVersion === changeSet.version);
+  if (changeSet.status !== "PREVIEWED" || build?.status !== "SUCCEEDED" || !current) {
+    throw new ToolError(to === "publish" ? "Only a change with a finished preview can be published." : "Only a change with a finished preview can be sent.");
+  }
+  if (build.id !== buildId) throw new ToolError(`The preview changed since this page loaded. Look it over again, then ${to}.`);
+  return build;
+}
+
+/**
+ * Sends the draft to the account's admin to publish (PRD D63), from the
+ * preview page of someone who can't: an email with a link to the preview,
+ * which is where the admin publishes or discards it. The sender is done
+ * editing, so the site is free for the admin at once.
+ */
+export async function sendToAdmin(ctx: ToolContext & { userId: string }, changeSetId: string, buildId: string): Promise<{ to: string }> {
+  const changeSet = await ownedChange(ctx.accountId, changeSetId);
+  const admin = await publisher(ctx);
+  if (!admin) throw new ToolError("You can publish this yourself.");
+  await requireHold(changeSet.siteId, ctx);
+  shownBuild(changeSet, buildId, "send");
+  if (isRateLimited(`send-to-admin:${changeSet.siteId}`, SENDS_TO_ADMIN_PER_HOUR, HOUR)) {
+    throw new ToolError(`That's a lot of emails to ${admin.name} in an hour. Tell them yourself.`);
+  }
+  const sender = await prisma.user.findUniqueOrThrow({ where: { id: ctx.userId }, select: { name: true, email: true } });
+  const card = {
+    heading: `${personName(sender)} has changes to publish on ${changeSet.site.name}`,
+    body: changeSet.summary,
+    button: { label: "Look them over", url: `${appUrlFor({ sitesEnabled: true })}/preview/${changeSet.siteId}` },
+    note: "They go live when you publish them.",
+    footer: "Canopy Sites",
+  };
+  const emailed = await sendEmail({
+    to: admin.email,
+    from: senderFor({ sitesEnabled: true }),
+    replyTo: sender.email,
+    subject: card.heading,
+    text: emailCardText({ ...card, lead: card.body }),
+    html: emailCardHtml(card),
+  });
+  if (!emailed) throw new ToolError(`The email to ${admin.name} didn't go out. Tell them yourself.`);
+  await releaseHold(changeSet.siteId, ctx.userId);
+  return { to: admin.name };
+}
+
+/**
  * Publishes a previewed change from the preview page, the only place Publish
  * lives (PRD D3, D47). `buildId` is the build the page showed: only that
  * build, when it is the change's latest, succeeded, and of the draft's
@@ -1102,13 +1166,11 @@ async function rebuildLost(changeSet: Awaited<ReturnType<typeof ownedChange>>, l
  */
 export async function publishChange(ctx: ToolContext, changeSetId: string, buildId: string, author: { name: string; email: string }) {
   const changeSet = await ownedChange(ctx.accountId, changeSetId);
+  // Before the hold, so someone who can't publish doesn't take the site by trying.
+  const admin = await publisher(ctx);
+  if (admin) throw new ToolError(`Only ${admin.name} can publish.`);
   await requireHold(changeSet.siteId, ctx);
-  const build = changeSet.builds[0];
-  const current = build && (build.draftVersion === null || build.draftVersion === changeSet.version);
-  if (changeSet.status !== "PREVIEWED" || build?.status !== "SUCCEEDED" || !current) {
-    throw new ToolError("Only a change with a finished preview can be published.");
-  }
-  if (build.id !== buildId) throw new ToolError("The preview changed since this page loaded. Look it over again, then publish.");
+  const build = shownBuild(changeSet, buildId, "publish");
   const sent = asOps(changeSet.ops);
   // The site's rules as they are now: a lock, fixed list, or guide rule added
   // since the draft was saved applies to it. A branch that has moved is the
