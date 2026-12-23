@@ -8,6 +8,7 @@ Canopy Sites is where you look after your website.
 
 - **Quick Edit**: ask for a change in your own words.
 - **Editor**: click the text or picture on the page and change it there.
+- **Images**: add photos to your site's gallery and put them in order. It shows when your site has a gallery.
 - **Forms**: read what visitors sent through the forms on your site. It shows once your site has a form.
 - **Stats**: see how many people visit and where they come from.
 
