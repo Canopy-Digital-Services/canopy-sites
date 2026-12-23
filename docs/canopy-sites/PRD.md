@@ -256,7 +256,7 @@ The schema is `apps/portal/prisma/schema.prisma`; what it doesn't show is in `.c
 
 ## 6. Portal UX (sites chrome)
 
-Nav: **Quick Edit · Editor · Forms · Stats** (+ Account) (D28). Forms shows once the account has a form, and always to the operator acting as the client (D49). Branding patterned on Canopy Forms (`docs/UX_PATTERNS.md` applies).
+Nav: **Quick Edit · Editor · Images · Forms · Stats** (+ Account) (D28). Images shows while the site's published content has a gallery (Epic 50). Forms shows once the account has a form, and always to the operator acting as the client (D49). Branding patterned on Canopy Forms (`docs/UX_PATTERNS.md` applies).
 
 | Screen | Content |
 |---|---|

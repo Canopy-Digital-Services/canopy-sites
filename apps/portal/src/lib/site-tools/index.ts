@@ -359,7 +359,38 @@ async function readSite(site: ToolSite): Promise<SiteRead> {
     await prisma.site.update({ where: { id: site.id }, data: { contractVersion } });
   }
   await copySiteForms(site, content);
+  galleries.set(site.id, { has: Array.isArray(content.gallery), at: Date.now() });
   return { commit, published: content, guide: guideOf(guide, site.slug) };
+}
+
+/** Whether each site's published content has a gallery, from its last read: the nav asks on every page. */
+const galleries = new Map<string, { has: boolean; at: number }>();
+const GALLERY_KNOWN_MS = 5 * 60_000;
+const NAV_WAIT_MS = 3_000;
+
+/**
+ * Whether the account's site has a gallery, for its Images tab. Every read
+ * of the site answers it, so the nav reads the site itself only when nothing
+ * has for a while. A builder that is slow or down never holds the page up or
+ * takes the tab away: the last answer stands, or no tab where there is none.
+ */
+export async function accountHasGallery(accountId: string): Promise<boolean> {
+  if (!builderConfigured()) return false;
+  const site = await prisma.site.findUnique({ where: { accountId }, include: withZone });
+  if (!site?.repoUrl) return false;
+  const known = galleries.get(site.id);
+  if (known && Date.now() - known.at < GALLERY_KNOWN_MS) return known.has;
+  let timer: NodeJS.Timeout | undefined;
+  const read = readSite(site).then(
+    () => undefined,
+    (err: unknown) => {
+      // A failed builder call is logged where it failed.
+      if (!(err instanceof ToolError)) console.error(JSON.stringify({ event: "gallery_check_failed", slug: site.slug, message: (err as Error).message }));
+    },
+  );
+  await Promise.race([read, new Promise<void>((done) => (timer = setTimeout(done, NAV_WAIT_MS)))]);
+  clearTimeout(timer);
+  return galleries.get(site.id)?.has ?? false;
 }
 
 async function pendingChange(siteId: string) {

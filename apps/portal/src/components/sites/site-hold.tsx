@@ -261,6 +261,13 @@ export function SiteNotice({ title, previewHref }: { title: string; previewHref?
   );
 }
 
+/** The same line above a page's content that stays in view, for a page longer than a screen. Nothing when this person can edit. */
+export function BlockedNotice({ previewHref }: { previewHref: string }) {
+  const hold = useSiteHold();
+  const title = blockedNotice(hold);
+  return title ? <SiteNotice title={title} previewHref={hold.hasDraft ? previewHref : undefined} /> : null;
+}
+
 /**
  * The Editor's canvas, with the site behind frosted glass while this person
  * can't edit it: someone else is making edits, or someone else's draft waits

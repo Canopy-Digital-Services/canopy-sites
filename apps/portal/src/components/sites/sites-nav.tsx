@@ -3,13 +3,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChartLine, ClipboardList, LayoutTemplate, Lightbulb, type LucideIcon } from "lucide-react";
+import { ChartLine, ClipboardList, Images, LayoutTemplate, Lightbulb, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SITES_TABS, sitesTabOf, type SitesTabId } from "@/lib/sites-tabs";
 
 const ICONS: Record<SitesTabId, LucideIcon> = {
   "quick-edit": Lightbulb,
   editor: LayoutTemplate,
+  images: Images,
   forms: ClipboardList,
   stats: ChartLine,
 };
@@ -29,7 +30,8 @@ export function SitesNav({ tabs }: { tabs: readonly SitesTabId[] }) {
         size="sm"
       >
         <Link href={href} aria-current={active ? "page" : undefined}>
-          <Icon className="mr-2 h-4 w-4" />
+          {/* On a tablet's bar the labels need the icons' room; the phone's drawer has both. */}
+          <Icon className="mr-2 h-4 w-4 md:hidden lg:block" />
           {label}
         </Link>
       </Button>

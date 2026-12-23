@@ -6,6 +6,7 @@ describe("the Sites portal's tabs", () => {
     expect(sitesTabOf("/quick-edit")).toBe("quick-edit");
     expect(sitesTabOf("/editor")).toBe("editor");
     expect(sitesTabOf("/forms/abc123/submissions")).toBe("forms");
+    expect(sitesTabOf("/images")).toBe("images");
     expect(sitesTabOf("/stats")).toBe("stats");
   });
 
@@ -27,16 +28,23 @@ describe("the Sites portal's tabs", () => {
 });
 
 describe("sitesTabsFor", () => {
-  it("leaves Forms out for an account with no form", () => {
-    expect(sitesTabsFor({ hasForm: false, acting: false })).toEqual(["quick-edit", "editor", "stats"]);
+  const none = { hasGallery: false, hasForm: false, acting: false };
+
+  it("leaves Images and Forms out for an account whose site has no gallery and no form", () => {
+    expect(sitesTabsFor(none)).toEqual(["quick-edit", "editor", "stats"]);
   });
 
   it("shows Forms once the account has a form", () => {
-    expect(sitesTabsFor({ hasForm: true, acting: false })).toEqual(["quick-edit", "editor", "forms", "stats"]);
+    expect(sitesTabsFor({ ...none, hasForm: true })).toEqual(["quick-edit", "editor", "forms", "stats"]);
   });
 
   it("shows Forms to an operator acting as the client, form or no form", () => {
-    expect(sitesTabsFor({ hasForm: false, acting: true })).toEqual(["quick-edit", "editor", "forms", "stats"]);
-    expect(sitesTabsFor({ hasForm: true, acting: true })).toEqual(["quick-edit", "editor", "forms", "stats"]);
+    expect(sitesTabsFor({ ...none, acting: true })).toEqual(["quick-edit", "editor", "forms", "stats"]);
+    expect(sitesTabsFor({ ...none, hasForm: true, acting: true })).toEqual(["quick-edit", "editor", "forms", "stats"]);
+  });
+
+  it("shows Images after the Editor when the site has a gallery, and never for acting alone", () => {
+    expect(sitesTabsFor({ ...none, hasGallery: true })).toEqual(["quick-edit", "editor", "images", "stats"]);
+    expect(sitesTabsFor({ hasGallery: true, hasForm: true, acting: true })).toEqual(["quick-edit", "editor", "images", "forms", "stats"]);
   });
 });

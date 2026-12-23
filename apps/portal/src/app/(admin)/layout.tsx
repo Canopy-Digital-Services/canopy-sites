@@ -18,6 +18,7 @@ import { welcomeVideosFor } from "@/lib/welcome-video";
 import { accountHasForm } from "@/lib/data-access/forms";
 import { isActing } from "@/lib/act-as";
 import { sitesTabsFor } from "@/lib/sites-tabs";
+import { accountHasGallery } from "@/lib/site-tools";
 import { listNotificationsForAccount } from "@/lib/data-access/notifications";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -38,8 +39,8 @@ export default async function AdminLayout({
   const product = productFor(entitlements);
   const welcome = product === "sites" ? await welcomeVideosFor(session, accountId) : [];
   const notifications = await listNotificationsForAccount(accountId);
-  const sitesTabs =
-    product === "sites" ? sitesTabsFor({ hasForm: await accountHasForm(accountId), acting: isActing(session) }) : [];
+  const [hasGallery, hasForm] = product === "sites" ? await Promise.all([accountHasGallery(accountId), accountHasForm(accountId)]) : [false, false];
+  const sitesTabs = product === "sites" ? sitesTabsFor({ hasGallery, hasForm, acting: isActing(session) }) : [];
 
   // When a downgrade has unpublished all of the account's forms, block every
   // admin route with the resolution dialog. The user picks which forms stay

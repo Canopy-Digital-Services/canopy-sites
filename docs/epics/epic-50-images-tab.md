@@ -1,6 +1,6 @@
 # Epic 50: The Images tab
 
-**Status:** Draft (2026-12-22), with Michael's review of that day in section 6. The gallery ships by 2026-12-28. Nothing is built.
+**Status:** Draft (2026-12-22), with Michael's review of that day in section 6. The gallery ships by 2026-12-28. Job 1's tab and photo route (4.1, 4.2) are built, for Michael's check; 4.8 is not written.
 **Phase:** 9, The suite (`docs/canopy-sites/ROADMAP.md`, E50)
 **Predecessor:** E50's media pipeline (built 2026-12-11), which stages, places, and publishes a photo; Epic 64's photo tool (its job 1, released in 5.29.0); Epic 54 (one editor at a time), which the tab stands on
 **Successor:** Epic 56 (Services) and E51 (Events), which reuse the tab's nav rule; several galleries on a site (section 9)
@@ -84,7 +84,7 @@ A new site's own gallery (its template, its guide's lines) is that site's build,
 
 The content names an image by its path in the repo (`images/gallery/one.jpg`), which no browser can load, and the portal has never shown a site's image outside the site's own pages. This is the one new piece of plumbing.
 
-- **The builder** serves a file under `src/assets` at the site's published commit: `GET /v1/sites/:slug/assets/<path>`, read with `showFile`, the path held to the contract's `AssetPath`, images only.
+- **The builder** serves a file under `src/assets` at the site's published commit: `GET /v1/sites/:slug/assets/<path>`, read as bytes from git (`showFile` reads text), the path held to the contract's `AssetPath`, images only.
 - **The portal** serves a small copy: a route under `/site-photos`, behind the session, the site resolved from the session's account and never from the request. Given a path the content names, it takes the staged photo with that path from `site_media` (through `media.ts`, the only code that touches it), or else the builder's file; resizes it with `sharp` to 480 px on the long edge; and answers with a private cache. The same route, asked for the whole photo, is what the sheet and the photo tool show.
 - Tests: another account's session gets nothing; a path outside `src/assets` or with `..` is refused by both; a staged photo is served before it is published.
 
@@ -267,3 +267,4 @@ Each lands with the change that causes it, never in a later pass.
 - 2026-12-22 (later): Michael asked that a gallery be defined in the content layer and in the site build book. 4.8 added, and section 8 made its checklist.
 - 2026-12-22 (later): Michael: the Invisible CMS is how a site's code is marked up to work with the platform. 4.8 rewritten as a gallery's four-part definition, with the mark on each photo part of it.
 - 2026-12-22 (later): Checked again against `dev` at `dabaab5`, which had gained the Forms in Sites work and contract 0.10.0: the nav's four tabs, `sitesTabsFor`, `saveDraft`'s upload check, and the builder's routes are as the first entry found them.
+- 2026-12-22 (later): 4.1 and 4.2 built, read only. What the code settled: the builder's endpoint takes the branch as `?branch=`, since it keeps no record of a site's branch that every site has. The address of a photo names the site and its commit (`photoSrc`), because a browser keeps a photo by its address and an operator acts as sites that share a path. The route has no whole photo yet: nothing asks for one until the sheet (4.4). The nav learns of a gallery from each read of the site and keeps the answer in memory (`accountHasGallery`), so a slow builder holds no page up for more than three seconds. Who has the site is said above the photos, not over them as on the canvas, since a long gallery would put it off the screen. Tiles are square. From `md` to `lg` the nav shows labels without icons: with five tabs and a draft, the bar ran past a tablet's edge.
