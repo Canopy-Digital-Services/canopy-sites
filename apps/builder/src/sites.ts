@@ -37,13 +37,14 @@ export interface SiteRef {
   timeZone?: string;
 }
 
-/** superseded: a newer preview of the same site arrived before this one started. */
+/** superseded: a newer build for the same view of the site took its place, or staging was turned off. */
 export type BuildStatus = "queued" | "running" | "succeeded" | "failed" | "superseded";
 
 export interface BuildRecord {
   id: string;
   slug: string;
   status: BuildStatus;
+  /** The commit it was built from. */
   baseCommit?: string;
   error?: string;
   issues?: ContentIssue[];
@@ -63,6 +64,7 @@ const dirs = (slug: string) => {
     meta: path.join(root, "meta"),
     preview: path.join(root, "preview"),
     current: path.join(root, "current"),
+    staging: path.join(root, "staging"),
     lockHash: path.join(root, "lockhash"),
     /** Photos the portal sent for drafts, each named by its sha256 (media.ts). */
     media: path.join(root, "media"),
@@ -117,7 +119,7 @@ const FETCH_TTL_MS = Number(process.env.FETCH_TTL_SECONDS ?? 60) * 1000;
 
 // ---------------------------------------------------------------------------
 
-async function prepare(site: SiteRef, log: Log): Promise<{ ref: RepoRef; env: Record<string, string>; head: string }> {
+async function prepare(site: SiteRef, log: Log, opts: { aside?: boolean } = {}): Promise<{ ref: RepoRef; env: Record<string, string>; head: string }> {
   if (!SLUG.test(site.slug) || site.slug.length > 40) throw new StepError(`"${site.slug}" is not a site slug`);
   const d = dirs(site.slug);
   await mkdir(d.root, { recursive: true });
@@ -125,9 +127,10 @@ async function prepare(site: SiteRef, log: Log): Promise<{ ref: RepoRef; env: Re
   await keepPrivate(d.meta);
   const ref = await resolveRepo(site.slug, site.repoUrl, site.branch);
   const env = gitEnv(ref, cloneOf(site.slug));
-  const head = await withGitLock(site.slug, () => syncClone(cloneOf(site.slug), ref, env, log));
+  const head = await withGitLock(site.slug, () => syncClone(cloneOf(site.slug), ref, env, log, opts));
   await keepPrivate(d.git);
-  lastFetch.set(site.slug, Date.now());
+  // A build of another branch says nothing about how fresh the site's own branch is.
+  if (!opts.aside) lastFetch.set(site.slug, Date.now());
   return { ref, env, head };
 }
 
@@ -282,6 +285,8 @@ async function npmCiIfNeeded(slug: string, repoDir: string, user: SiteUser, log:
     return;
   }
   log.add("Installing dependencies (npm ci)");
+  // An install that fails partway leaves a tree that no lockfile describes, and the site's other branch may still have the old one.
+  await rm(d.lockHash, { force: true });
   // No install scripts: a site's build doesn't need one.
   await run("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: repoDir, env: buildEnv(d.home), log, timeoutMs: 600_000, user });
   await writeFile(d.lockHash, hash);
@@ -332,6 +337,8 @@ async function linkTarget(link: string): Promise<string | null> {
 }
 
 async function saveRecord(rec: BuildRecord) {
+  // A build overtaken before the site's first one ran is recorded before anything made the directory.
+  await keepPrivate(dirs(rec.slug).meta);
   await writeFile(path.join(dirs(rec.slug).meta, `${rec.id}.json`), JSON.stringify(rec, null, 2));
 }
 
@@ -347,58 +354,48 @@ export async function getBuild(slug: string, id: string): Promise<BuildRecord | 
   }
 }
 
-/**
- * Queues a preview build: the branch's HEAD plus `ops`, validated, built, and
- * made the site's preview. Returns at once; poll getBuild for the outcome.
- * A failed build never moves `preview`.
- */
-const latestPreview = new Map<string, string>();
+/** The newest build asked for, per site, of each view that builds are queued for. */
+const latest = { preview: new Map<string, string>(), staging: new Map<string, string>() };
 
-export function startPreview(site: SiteRef, id: string, ops: ChangeOp[], baseCommit?: string, media: MediaRef[] = []): BuildRecord {
-  const rec: BuildRecord = { id, slug: site.slug, status: "queued", baseCommit, log: "" };
+/**
+ * Queues a build of one of a site's views and points the view at it once it
+ * succeeds; a failed build never moves the view. Returns at once; poll
+ * getBuild for the outcome. Newest wins (PRD D38): a build that a newer one
+ * for the same view overtook in the queue never runs.
+ */
+function queueBuild(rec: BuildRecord, view: "preview" | "staging", work: (log: Log) => Promise<void>): BuildRecord {
+  const { id, slug } = rec;
   records.set(id, rec);
-  latestPreview.set(site.slug, id);
+  latest[view].set(slug, id);
   const log = new Log();
-  enqueue(site.slug, async () => {
-    // Newest wins (PRD D38): a preview that a newer one overtook in the queue never runs.
-    if (latestPreview.get(site.slug) !== id) {
-      rec.status = "superseded";
-      rec.finishedAt = new Date().toISOString();
-      rec.log = "A newer preview of this site arrived before this one started.";
-      await saveRecord(rec).catch(() => undefined);
-      records.delete(id);
-      return;
-    }
-    rec.status = "running";
-    rec.startedAt = new Date().toISOString();
-    const d = dirs(site.slug);
+  const label = view === "preview" ? "Preview" : "Staging";
+  const supersede = (why: string) => {
+    rec.status = "superseded";
+    log.add(why);
+  };
+  enqueue(slug, async () => {
     const started = Date.now();
     try {
-      const { env, head } = await prepare(site, log);
-      if (baseCommit && head !== baseCommit) {
-        throw new StepError("The site changed since this change was proposed. Propose it again.");
+      if (latest[view].get(slug) !== id) {
+        return supersede(`A newer ${label.toLowerCase()} of this site arrived before this one started.`);
       }
-      rec.baseCommit = head;
-      try {
-        const { touched, assets } = await applyDraft(site.slug, d.repo, ops, media);
-        log.add(touched.length ? `Applied changes to ${touched.join(", ")}` : "No content changes");
-        if (assets.length) log.add(`Photos added or removed: ${assets.join(", ")}`);
-        const check = await validateSite(d.repo);
-        if (!check.ok) throw new ContentError(check.issues);
-        await buildAs(site, id, log);
-      } finally {
-        await resetTree(d.repo, env).catch(() => undefined);
+      rec.status = "running";
+      rec.startedAt = new Date(started).toISOString();
+      await work(log);
+      // Staging can be turned off, or moved to another branch, while its build runs.
+      if (view === "staging" && latest.staging.get(slug) !== id) {
+        return supersede("Staging was turned off or built again before this build finished.");
       }
-      await pointAt(d.preview, path.join("builds", id));
+      await pointAt(dirs(slug)[view], path.join("builds", id));
       rec.status = "succeeded";
-      log.add(`Preview ready in ${Math.round((Date.now() - started) / 1000)} s`);
-      await prune(site.slug);
+      log.add(`${label} ready in ${Math.round((Date.now() - started) / 1000)} s`);
+      await prune(slug);
     } catch (err) {
       rec.status = "failed";
       rec.error = err instanceof StepError ? err.message : `Unexpected error: ${(err as Error).message}`;
       if (err instanceof ContentError) rec.issues = err.issues;
       log.add(rec.error);
-      console.warn(JSON.stringify({ event: "preview_build_failed", slug: site.slug, build: id, ...failureFields(err), message: rec.error }));
+      console.warn(JSON.stringify({ event: `${view}_build_failed`, slug, build: id, ...failureFields(err), message: rec.error }));
     } finally {
       rec.finishedAt = new Date().toISOString();
       rec.log = log.toString();
@@ -407,6 +404,54 @@ export function startPreview(site: SiteRef, id: string, ops: ChangeOp[], baseCom
     }
   }).catch(() => undefined);
   return rec;
+}
+
+/** Queues a preview build: the branch's HEAD plus `ops`, validated, built, and made the site's preview. */
+export function startPreview(site: SiteRef, id: string, ops: ChangeOp[], baseCommit?: string, media: MediaRef[] = []): BuildRecord {
+  const rec: BuildRecord = { id, slug: site.slug, status: "queued", baseCommit, log: "" };
+  return queueBuild(rec, "preview", async (log) => {
+    const d = dirs(site.slug);
+    const { env, head } = await prepare(site, log);
+    if (baseCommit && head !== baseCommit) {
+      throw new StepError("The site changed since this change was proposed. Propose it again.");
+    }
+    rec.baseCommit = head;
+    try {
+      const { touched, assets } = await applyDraft(site.slug, d.repo, ops, media);
+      log.add(touched.length ? `Applied changes to ${touched.join(", ")}` : "No content changes");
+      if (assets.length) log.add(`Photos added or removed: ${assets.join(", ")}`);
+      const check = await validateSite(d.repo);
+      if (!check.ok) throw new ContentError(check.issues);
+      await buildAs(site, id, log);
+    } finally {
+      await resetTree(d.repo, env).catch(() => undefined);
+    }
+  });
+}
+
+/**
+ * Queues a staging build (ROADMAP E43): the tip of `site.branch`, which is
+ * the site's in-progress branch and not the one it publishes from, as it
+ * stands. The builder doesn't check its content first: that branch may be on
+ * a newer contract than the builder has, and its own build checks it.
+ */
+export function startStaging(site: SiteRef, id: string): BuildRecord {
+  const rec: BuildRecord = { id, slug: site.slug, status: "queued", log: "" };
+  return queueBuild(rec, "staging", async (log) => {
+    const { env, head } = await prepare(site, log, { aside: true });
+    rec.baseCommit = head;
+    try {
+      await buildAs(site, id, log);
+    } finally {
+      await resetTree(dirs(site.slug).repo, env).catch(() => undefined);
+    }
+  });
+}
+
+/** Staging turned off: nothing is served from it, and a build under way won't bring it back. Its files go with the next prune. */
+export async function dropStaging(slug: string): Promise<void> {
+  latest.staging.delete(slug);
+  await rm(dirs(slug).staging, { force: true });
 }
 
 /**
@@ -482,23 +527,32 @@ export function resetToTag(site: SiteRef, tag: string): Promise<{ commit: string
   });
 }
 
-/** Which builds the site's live and preview views point at. */
+/** Which builds the site's views point at. */
 export async function siteStatus(slug: string) {
   const d = dirs(slug);
-  return { current: await linkTarget(d.current), preview: await linkTarget(d.preview), contractVersion: CONTRACT_VERSION };
+  return {
+    current: await linkTarget(d.current),
+    preview: await linkTarget(d.preview),
+    staging: await linkTarget(d.staging),
+    contractVersion: CONTRACT_VERSION,
+  };
 }
 
+/** What a site's files are served from: what's live, the draft's newest build, and the in-progress branch's. */
+export type View = "current" | "preview" | "staging";
+export const isView = (value: string | undefined): value is View => value === "current" || value === "preview" || value === "staging";
+
 /** The directory a view serves from, or null if that view has no build yet. */
-export async function viewRoot(slug: string, view: "current" | "preview"): Promise<string | null> {
+export async function viewRoot(slug: string, view: View): Promise<string | null> {
   const d = dirs(slug);
-  const target = await linkTarget(view === "current" ? d.current : d.preview);
+  const target = await linkTarget(d[view]);
   return target ? insideBuilds(d.builds, path.join(d.builds, target)) : null;
 }
 
-/** Keeps the newest builds plus whatever current and preview point at. */
+/** Keeps the newest builds plus whatever the views point at. */
 async function prune(slug: string) {
   const d = dirs(slug);
-  const keep = new Set([await linkTarget(d.current), await linkTarget(d.preview)].filter(Boolean) as string[]);
+  const keep = new Set((await Promise.all([d.current, d.preview, d.staging].map(linkTarget))).filter(Boolean) as string[]);
   const entries = await readdir(d.builds);
   const dated = await Promise.all(entries.map(async (e) => ({ e, t: (await stat(path.join(d.builds, e))).mtimeMs })));
   dated.sort((a, b) => b.t - a.t);

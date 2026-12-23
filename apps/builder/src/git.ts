@@ -89,12 +89,20 @@ export function git(repoDir: string, env: Record<string, string>, args: string[]
   return run("git", args, { cwd: repoDir, env, log, timeoutMs: 120_000 });
 }
 
+/** Where a staging build's branch is fetched to: a ref of its own, so what the clone holds of the site's branch never moves with it. */
+const STAGING_REF = "refs/canopy/staging";
+
 /**
  * Makes the working clone match the remote branch exactly, discarding any
  * leftover edits. Ignored files (node_modules) survive, which is what keeps
  * repeat builds fast.
+ *
+ * `aside` is for a branch that isn't the one the site publishes from (a
+ * staging build): the tree is put at its tip, detached, and `origin/<branch>`
+ * and the local branches stay as they were for the next content read,
+ * preview, or publish.
  */
-export async function syncClone(clone: Clone, ref: RepoRef, env: Record<string, string>, log: Log): Promise<string> {
+export async function syncClone(clone: Clone, ref: RepoRef, env: Record<string, string>, log: Log, opts: { aside?: boolean } = {}): Promise<string> {
   const parent = path.dirname(clone.workTree);
   await mkdir(parent, { recursive: true });
   const fresh = !(await access(path.join(clone.gitDir, "HEAD")).then(
@@ -109,10 +117,12 @@ export async function syncClone(clone: Clone, ref: RepoRef, env: Record<string, 
     await git(parent, cloneEnv, ["clone", "--separate-git-dir", clone.gitDir, "--branch", ref.branch, "--single-branch", ref.remote, clone.workTree], log);
     await rm(path.join(clone.workTree, ".git"), { force: true });
   } else {
+    const tip = opts.aside ? STAGING_REF : `refs/remotes/origin/${ref.branch}`;
     await git(clone.workTree, env, ["remote", "set-url", "origin", ref.remote]);
-    await git(clone.workTree, env, ["fetch", "--prune", "origin", `+refs/heads/${ref.branch}:refs/remotes/origin/${ref.branch}`], log);
-    await git(clone.workTree, env, ["checkout", "-q", "-B", ref.branch, `origin/${ref.branch}`], log);
-    await git(clone.workTree, env, ["reset", "-q", "--hard", `origin/${ref.branch}`], log);
+    await git(clone.workTree, env, ["fetch", "--prune", "origin", `+refs/heads/${ref.branch}:${tip}`], log);
+    // --force: edits left by a job that was cut off would stop a move to another branch's files.
+    await git(clone.workTree, env, ["checkout", "-q", "--force", ...(opts.aside ? ["--detach"] : ["-B", ref.branch]), tip], log);
+    await git(clone.workTree, env, ["reset", "-q", "--hard", tip], log);
     await git(clone.workTree, env, ["clean", "-q", "-fd"], log);
   }
   return (await git(clone.workTree, env, ["rev-parse", "HEAD"])).trim();

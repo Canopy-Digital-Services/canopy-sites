@@ -5,7 +5,9 @@ import type { ChangeOp } from "@canopy/site-contract";
 import { resolveFile, sendFile, TYPES } from "./serve.ts";
 import {
   BUILD_ID,
+  dropStaging,
   getBuild,
+  isView,
   keepMedia,
   mediaToSend,
   publish,
@@ -16,6 +18,7 @@ import {
   SLUG,
   startNightlyRebuilds,
   startPreview,
+  startStaging,
   viewRoot,
   type SiteRef,
 } from "./sites.ts";
@@ -131,8 +134,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return rec ? json(res, 200, rec) : json(res, 404, { error: "No such build" });
   }
 
-  // GET /v1/sites/:slug/files/(current|preview)/<path>
-  if (req.method === "GET" && action === "files" && (parts[4] === "current" || parts[4] === "preview")) {
+  // GET /v1/sites/:slug/files/(current|preview|staging)/<path>
+  if (req.method === "GET" && action === "files" && isView(parts[4])) {
     const root = await viewRoot(slug, parts[4]);
     if (!root) return json(res, 404, { error: "Nothing built yet" });
     const rest = "/" + url.pathname.split("/").slice(6).join("/");
@@ -162,6 +165,12 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return json(res, 200, { ok: true });
   }
 
+  // DELETE /v1/sites/:slug/staging  (staging turned off)
+  if (req.method === "DELETE" && action === "staging") {
+    await dropStaging(slug);
+    return json(res, 200, { ok: true });
+  }
+
   if (req.method !== "POST") return json(res, 404, { error: "Not found" });
   const body = await readJson(req);
 
@@ -182,6 +191,13 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     if (typeof buildId !== "string" || !BUILD_ID.test(buildId)) throw new StepError("buildId is required");
     const base = typeof body.baseCommit === "string" ? body.baseCommit : undefined;
     const rec = startPreview(siteRef(slug, body), buildId, parseOps(body.ops), base, media);
+    return json(res, 202, { id: rec.id, status: rec.status });
+  }
+
+  // POST /v1/sites/:slug/staging  { repoUrl, branch, timeZone?, buildId }
+  if (action === "staging") {
+    if (typeof body.buildId !== "string" || !BUILD_ID.test(body.buildId)) throw new StepError("buildId is required");
+    const rec = startStaging(siteRef(slug, body), body.buildId);
     return json(res, 202, { id: rec.id, status: rec.status });
   }
 
