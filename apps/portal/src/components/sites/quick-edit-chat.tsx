@@ -20,6 +20,21 @@ type ChatMessage = { id: number; role: "owner" | "assistant"; text: string; phot
 
 const SAID = "max-w-[85%] whitespace-pre-wrap rounded-lg bg-muted px-3 py-2 text-sm";
 
+/** A conversation's state. New form holds it above its dialog, so closing the dialog keeps the conversation and a reply still arrives. */
+export function useChat() {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [isPending, startTransition] = useTransition();
+  const seq = useRef(0);
+  const reset = () => {
+    setMessages([]);
+    setConversationId(null);
+    setDraft("");
+  };
+  return { messages, setMessages, conversationId, setConversationId, draft, setDraft, isPending, startTransition, seq, reset };
+}
+
 /**
  * The conversation with Quick Edit, to go inside a card or a dialog under a
  * title of its own: Quick Edit's page, and New form in the Forms tab.
@@ -33,6 +48,7 @@ export function QuickEditChat({
   pendingId,
   previewReady,
   previewClassName,
+  chat,
 }: {
   examples?: Promise<string[]>;
   /** What Quick Edit says first, before the owner has written anything. */
@@ -47,14 +63,13 @@ export function QuickEditChat({
   /** Whether the draft's preview has finished building; until then that Preview is disabled. */
   previewReady: boolean;
   previewClassName?: string;
+  /** The conversation, when something above this holds it (`useChat`); its own otherwise. */
+  chat?: ReturnType<typeof useChat>;
 }) {
   const router = useRouter();
   const { refused } = useSiteHold();
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [conversationId, setConversationId] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const [isPending, startTransition] = useTransition();
-  const seq = useRef(0);
+  const own = useChat();
+  const { messages, setMessages, conversationId, setConversationId, draft, setDraft, isPending, startTransition, seq } = chat ?? own;
   const endRef = useRef<HTMLDivElement>(null);
   const attached = usePhotos(refused);
   // Quick Edit's own page before the first message: examples and the illustration.
