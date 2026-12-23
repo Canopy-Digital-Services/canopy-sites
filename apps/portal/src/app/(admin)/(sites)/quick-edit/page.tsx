@@ -40,7 +40,7 @@ export default async function QuickEditPage() {
 
   // Where the site is live: /demo for the demo, a client site's production hostname (PRD D47).
   const live = liveSite(site);
-  if (!live) return <NotLiveYet title="Quick Edit" />;
+  if (!live) return <NotLiveYet title="Quick Edit" siteId={site.id} />;
   const liveUrl = liveAddress(live, "/").replace(/\/$/, "");
   const [changes, requests, editing] = await Promise.all([
     getEditorChanges(accountId, session.user.id),

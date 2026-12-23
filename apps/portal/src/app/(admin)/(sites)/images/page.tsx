@@ -41,7 +41,7 @@ export default async function ImagesPage() {
   }
 
   if (!photoListAt(view.published, view.guide, "gallery")) notFound();
-  if (!liveSite(site)) return <NotLiveYet title="Images" />;
+  if (!liveSite(site)) return <NotLiveYet title="Images" siteId={site.id} />;
   const gallery = photoListAt(view.content, view.guide, "gallery");
   // Who has the site as the page renders (PRD D64). Opening the page takes nothing.
   const editing = await getSiteEditing(accountId, session.user.id);

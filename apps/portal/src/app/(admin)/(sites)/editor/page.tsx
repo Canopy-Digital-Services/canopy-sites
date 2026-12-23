@@ -29,7 +29,7 @@ export default async function EditorPage() {
   const header = <PageHeader title="Editor" />;
 
   const live = site ? liveSite(site) : null;
-  if (site && !live) return <NotLiveYet title="Editor" />;
+  if (site && !live) return <NotLiveYet title="Editor" siteId={site.id} />;
   if (!site || !live || !builderConfigured()) {
     return (
       <PageContent width="wide">
