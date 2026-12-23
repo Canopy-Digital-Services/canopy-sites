@@ -1,4 +1,5 @@
 // UI: see docs/UX_PATTERNS.md for layout and component conventions.
+import { stripVTControlCharacters } from "node:util";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -11,13 +12,16 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { AssignSiteButton } from "./assign-site-button";
 import { SiteSettingsForm } from "./site-settings-form";
 import { SiteBuildsCard } from "./site-builds-card";
+import { StagingCard } from "./staging-card";
 import { PeopleCard, type PersonRow } from "./people-card";
 import { WelcomeVideoCard } from "./welcome-video-card";
 import { StatsCard, StatsCardShell } from "./stats-card";
 import { SiteGuideCard, SiteGuideCardShell } from "./site-guide-card";
 import { listPeopleAccess } from "@/lib/claim";
-import { countOpenHelpRequests } from "@/lib/site-tools/help-requests";
+import { personName } from "@/lib/person";
+import { countOpenHelpRequests, latestApproval } from "@/lib/site-tools/help-requests";
 import { SITES_TABS } from "@/lib/sites-tabs";
+import { getStaging, stagingLink, stagingOrigin } from "@/lib/staging";
 import { welcomeVideoStates } from "@/lib/welcome-video";
 import { clock } from "@/lib/welcome-video-limits";
 
@@ -29,17 +33,24 @@ function watchedLine(watched: { tab: string; seconds: number; of: number }[]): s
   return parts.length ? `Watched ${parts.join(" · ")}` : null;
 }
 
+/** The last lines of a build's log, without its color codes, or null when it said nothing. */
+function logEnd(log: string | null): string | null {
+  return stripVTControlCharacters(log ?? "").trim().split("\n").slice(-15).join("\n") || null;
+}
+
 export default async function SitePage({ params }: { params: Promise<{ siteId: string }> }) {
   await requireGlobalAdmin();
   const { siteId } = await params;
 
   const site = await getSiteForOperator(siteId);
   if (!site) notFound();
-  const [accounts, access, openRequests, welcome] = await Promise.all([
+  const [accounts, access, openRequests, welcome, staging, approval] = await Promise.all([
     listAccountsAvailableForSite(),
     listPeopleAccess(site.accountId),
     countOpenHelpRequests(site.id),
     welcomeVideoStates(site.id),
+    getStaging(site.id),
+    latestApproval(site.id),
   ]);
   const when = (d: Date) => d.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: site.timeZone });
   const people: PersonRow[] = access.map((person) => ({
@@ -83,6 +94,23 @@ export default async function SitePage({ params }: { params: Promise<{ siteId: s
             </Link>
           </CardContent>
         </Card>
+
+        <StagingCard
+          siteId={site.id}
+          configured={stagingOrigin() !== null}
+          hasRepo={Boolean(site.repoUrl)}
+          staging={
+            staging && {
+              branch: staging.branch,
+              link: stagingLink(staging.token),
+              build: staging.buildStatus === "SUCCEEDED" ? "ready" : staging.buildStatus === "FAILED" ? "failed" : "building",
+              error: staging.buildError,
+              logEnd: staging.buildStatus === "FAILED" ? logEnd(staging.buildLog) : null,
+              shown: staging.shownCommit && staging.shownAt ? { commit: staging.shownCommit.slice(0, 7), when: when(staging.shownAt) } : null,
+              approved: approval?.sentAt ? { commit: approval.stagedCommit?.slice(0, 7) ?? null, by: approval.createdBy ? personName(approval.createdBy) : "someone since removed", when: when(approval.sentAt) } : null,
+            }
+          }
+        />
 
         <Card>
           <CardHeader>

@@ -243,7 +243,7 @@ After v1 (D59). Streamable HTTP at `sites.canopyds.com/mcp`. Per-account API key
 
 ### 4.8 Hostnames and DNS
 
-- No preview hostnames (D47). A `canopyds.com` name a site uses sits one level under the zone (D25). The tunnel's ingress already wildcards `*.canopyds.com`; each name needs a proxied CNAME to the tunnel (there is no wildcard DNS record, per `deploy-to-webber.md`)
+- No preview hostnames for an owner's drafts (D47). Canopy's own work in progress on any site shows on one staging hostname per environment, by private link (ROADMAP E43). A `canopyds.com` name a site uses sits one level under the zone (D25). The tunnel's ingress already wildcards `*.canopyds.com`; each name needs a proxied CNAME to the tunnel (there is no wildcard DNS record, per `deploy-to-webber.md`)
 - Client production domains: per-client zones as today (Cloudflare registrar + nameservers), CNAME to tunnel
 
 ---
