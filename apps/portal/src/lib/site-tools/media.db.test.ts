@@ -206,7 +206,8 @@ describe("cropMedia (E64)", () => {
   it("is rate limited per account", async () => {
     const { ctx } = await siteAccount();
     const photo = await tools.uploadMedia(ctx, { bytes: await jpeg(800, 800), name: "a.jpg" });
-    for (let i = 0; i < tools.CROPS_PER_HOUR; i++) await tools.cropMedia(ctx, { id: photo.id, crop: WIDE });
+    // Numbers that are no part of a photo count, and are refused without the work of a cut.
+    for (let i = 0; i < tools.CROPS_PER_HOUR; i++) await tools.cropMedia(ctx, { id: photo.id, crop: null }).catch(() => {});
     await expect(tools.cropMedia(ctx, { id: photo.id, crop: WIDE })).rejects.toThrow(/a lot of framing/);
   });
 });
