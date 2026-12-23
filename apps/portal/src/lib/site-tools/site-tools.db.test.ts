@@ -1003,7 +1003,7 @@ describe("one person edits at a time (PRD D64)", () => {
 
   it("refuses the second person's proposal and discard, and changes nothing", async () => {
     const { jane, bob } = await twoPeople();
-    const { changeSetId, buildId } = await tools.proposeChange(jane, { summary: "Haircut to $90", ops: PRICE });
+    const { changeSetId } = await tools.proposeChange(jane, { summary: "Haircut to $90", ops: PRICE });
     await tools.refreshChange(jane.accountId, changeSetId);
 
     await expect(tools.proposeChange(bob, { summary: "Closed Monday", ops: ANNOUNCE })).rejects.toMatchObject({ heldBy: "Jane Doe" });
