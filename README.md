@@ -13,7 +13,7 @@ docker compose -f docker-compose.dev.yml up -d
 docker logs canopy-portal -f
 ```
 
-Forms is at http://localhost:3006 and Sites at http://sites.localhost:3006.
+Sites is at http://localhost:3006 and Forms at http://forms.localhost:3006.
 
 Version history is in [CHANGELOG.md](CHANGELOG.md).
 

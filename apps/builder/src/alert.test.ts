@@ -7,7 +7,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("a failure only the builder sees (Epic 49)", () => {
+describe("a failure only the builder sees", () => {
   it("is posted to the portal's alert route with the shared token", async () => {
     vi.stubEnv("PORTAL_URL", "https://sites.example.com");
     vi.stubEnv("BUILDER_TOKEN", "t".repeat(32));

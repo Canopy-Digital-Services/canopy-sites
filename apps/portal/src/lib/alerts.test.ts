@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const sent = vi.hoisted(() => [] as { to: string | string[]; subject: string; text: string }[]);
+const sent = vi.hoisted(() => [] as { to: string | string[]; from?: string; subject: string; text: string }[]);
 vi.mock("@/lib/email", () => ({
   sendEmail: async (options: { to: string; subject: string; text: string }) => {
     sent.push(options);
@@ -20,7 +20,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-describe("alert mail (Epic 49)", () => {
+describe("alert mail", () => {
   it("mails the event, the site, and its fields to ALERT_EMAIL", () => {
     sendAlert("builder_publish_failed", { slug: "bramble-bakery", changeSetId: "c1", message: "git push exited with 128" }, T0);
     expect(sent).toHaveLength(1);
@@ -29,6 +29,15 @@ describe("alert mail (Epic 49)", () => {
     expect(sent[0].text).toContain("message: git push exited with 128");
     expect(sent[0].text).toContain("changeSetId: c1");
     expect(sent[0].text).toContain("time: 2026-12-17T20:00:00.000Z");
+  });
+
+  it("comes from the Sites sender and names the Sites address", () => {
+    vi.stubEnv("SMTP_FROM_SITES", "Canopy Sites <sites@example.com>");
+    vi.stubEnv("SITES_URL", "https://sites.example.com");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://forms.example.com");
+    sendAlert("nightly_tick_failed", {}, T0);
+    expect(sent[0].from).toBe("Canopy Sites <sites@example.com>");
+    expect(sent[0].text).toContain("portal: https://sites.example.com (");
   });
 
   it("sends one mail for an event and a site in an hour", () => {

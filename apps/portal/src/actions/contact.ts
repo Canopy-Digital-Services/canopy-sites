@@ -1,5 +1,7 @@
 "use server";
 
+import { getCurrentEntitlements } from "@/lib/auth-utils";
+import { appUrlFor, productNameFor, senderFor } from "@/lib/product";
 import { getSession } from "@/lib/session";
 import { sendEmail } from "@/lib/email";
 import { isRateLimited } from "@/lib/rate-limit";
@@ -30,10 +32,7 @@ export type ContactResult = { success: true } | { error: string };
 
 const MAX_MESSAGE_LENGTH = 5000;
 
-const KIND_META: Record<ContactKind, { subjectTag: string; noun: string }> = {
-  feedback: { subjectTag: "[Canopy Forms feedback]", noun: "Feedback" },
-  support: { subjectTag: "[Canopy Forms support]", noun: "Support" },
-};
+const NOUNS: Record<ContactKind, string> = { feedback: "Feedback", support: "Support" };
 
 /**
  * Support falls back to the feedback recipient so existing deployments keep
@@ -74,7 +73,7 @@ export async function submitContactMessage(
 
   // `kind` crosses the client boundary, so don't trust it as an index.
   const kind: ContactKind = payload.kind === "support" ? "support" : "feedback";
-  const meta = KIND_META[kind];
+  const noun = NOUNS[kind];
 
   const message = (payload.message ?? "").trim();
   if (message.length === 0) {
@@ -105,13 +104,14 @@ export async function submitContactMessage(
     console.warn(
       `No recipient configured for ${kind} messages; nothing can be delivered`
     );
-    return { error: `${meta.noun} is not configured on this server.` };
+    return { error: `${noun} is not configured on this server.` };
   }
 
-  const appUrl = process.env.NEXTAUTH_URL || "";
-  const fullUrl = appUrl
-    ? `${appUrl}${payload.pathname}${payload.search ? `?${payload.search}` : ""}`
-    : payload.pathname;
+  // The product and home host of the account the page was open on, which is
+  // the client's while an operator acts as one.
+  const entitlements = await getCurrentEntitlements();
+  const appUrl = appUrlFor(entitlements);
+  const fullUrl = `${appUrl}${payload.pathname}${payload.search ? `?${payload.search}` : ""}`;
 
   const lines = [
     // Account email is the verified identity; the reply address is user-supplied,
@@ -129,12 +129,13 @@ export async function submitContactMessage(
   lines.push(message);
 
   const subjectPreview = message.slice(0, 60).replace(/\s+/g, " ").trim();
-  const subject = subjectPreview
-    ? `${meta.subjectTag} ${subjectPreview}`
-    : meta.subjectTag;
+  const subjectTag = `[${productNameFor(entitlements)} ${kind}]`;
+  const subject = subjectPreview ? `${subjectTag} ${subjectPreview}` : subjectTag;
 
   const sent = await sendEmail({
     to: recipient,
+    // Addressed to Canopy, so from the Sites sender whichever product it is about.
+    from: senderFor({ sitesEnabled: true }),
     subject,
     text: lines.join("\n"),
     // Reply goes straight back to the sender rather than the SMTP identity.

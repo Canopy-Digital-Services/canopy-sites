@@ -80,13 +80,13 @@ async function requestHost(): Promise<string> {
 }
 
 /**
- * The product a request's hostname brands: `sites` for `sites.*` and
- * `sites-*.*` (sites.canopyds.com, sites-dev.canopyds.com, sites.localhost),
- * `forms` for everything else. Only logged-out pages use this. It is
- * branding, not access control.
+ * The product a request's hostname brands: `forms` for `forms.*` and
+ * `forms-*.*` (forms.canopyds.com, forms-dev.canopyds.com, forms.localhost),
+ * `sites` for everything else, plain localhost included. Only logged-out
+ * pages use this. It is branding, not access control.
  */
 export async function getHostProduct(): Promise<Product> {
-  return /^sites(-[a-z0-9-]+)?\./.test(await requestHost()) ? "sites" : "forms";
+  return /^forms(-[a-z0-9-]+)?\./.test(await requestHost()) ? "forms" : "sites";
 }
 
 function hostOf(url: string | undefined): string | null {
