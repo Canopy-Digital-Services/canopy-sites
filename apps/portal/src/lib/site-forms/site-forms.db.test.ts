@@ -14,7 +14,9 @@ vi.mock("@/lib/email", () => ({
 }));
 
 const { copySiteForms } = await import("./copy");
-const { handleSiteForm } = await import("./submit");
+const { handleSiteForm, siteFormState } = await import("./submit");
+const { siteFormFacts } = await import("./tab");
+const { getUserForms } = await import("@/lib/data-access/forms");
 const { formPicture } = await import("./picture");
 const { deleteOldSpam } = await import("./spam");
 const { sendDueEmails } = await import("@/lib/email-queue");
@@ -251,6 +253,39 @@ describe("a response to a site's form", () => {
     await publish([{ ...CONTACT, places: 1 }]);
     expect((await send("contact", ANSWERS)).status).toBe(200);
     expect(await (await send("contact", ANSWERS)).json()).toMatchObject({ code: "full" });
+  });
+
+  it("tells the form's page, and the Forms tab, when it takes no more", async () => {
+    const { account, publish, form } = await siteWith([{ ...CONTACT, madeByCanopy: undefined, places: 1 }]);
+    const ask = async (key: string, origin = "https://www.shop.example") => {
+      const res = await siteFormState(new Request(`https://sites.example/api/site-forms/v1/${key}`, { headers: { origin, "x-forwarded-for": "203.0.113.1" } }), key);
+      return { status: res.status, allowed: res.headers.get("access-control-allow-origin"), ...((await res.json()) as object) };
+    };
+    const state = async () => (await getUserForms(account.id)).map((f) => f.state);
+    expect(await ask("contact")).toEqual({ status: 200, allowed: "https://www.shop.example", ok: true });
+    expect(await state()).toEqual([null]);
+    // One the portal has no copy of yet is the page's to show.
+    expect(await ask("just-pushed")).toMatchObject({ ok: true });
+    expect(await ask("contact", "https://elsewhere.example")).toMatchObject({ status: 404, allowed: null, ok: false });
+
+    await send("contact", ANSWERS);
+    expect(await ask("contact")).toMatchObject({ status: 200, ok: false, code: "full", message: "This form is full." });
+    expect(await state()).toEqual(["full"]);
+    expect(await siteFormFacts(await form("contact"))).toMatchObject({
+      state: "full",
+      link: "https://www.shop.example/forms/contact",
+      limit: { counted: 1, max: 1 },
+      timeZone: "America/Los_Angeles",
+    });
+
+    await publish([{ ...CONTACT, madeByCanopy: undefined, closesOn: "2020-06-01" }]);
+    expect(await ask("contact")).toMatchObject({ ok: false, code: "closed" });
+    expect(await state()).toEqual(["closed"]);
+
+    await publish([]);
+    expect(await ask("contact")).toMatchObject({ ok: false, code: "closed" });
+    expect(await state()).toEqual(["removed"]);
+    expect(await siteFormFacts(await form("contact"))).toMatchObject({ state: "removed", link: null });
   });
 
   it("holds one sender to ten a minute", async () => {

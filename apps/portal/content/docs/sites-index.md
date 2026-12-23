@@ -8,7 +8,7 @@ Canopy Sites is where you look after your website.
 
 - **Quick Edit**: ask for a change in your own words.
 - **Editor**: click the text or picture on the page and change it there.
-- **Forms**: read what visitors sent through the forms on your site. It shows once your site has a form.
+- **Forms**: read what visitors sent through the forms on your site, and make forms of your own.
 - **Stats**: see how many people visit and where they come from.
 
 Nothing you change is live until you click **Publish** in **Preview**.

@@ -32,6 +32,12 @@ export function questionType(type: FieldType): Question["type"] | undefined {
   return (Object.keys(FIELD_TYPES) as Question["type"][]).find((q) => FIELD_TYPES[q] === type);
 }
 
+/** A form's questions as its card draws them (sites-form-card.tsx), for a form still in the draft, which has no rows. */
+export function drawnQuestions(entry: SiteForm, content: RawContent) {
+  const services = [...serviceIndex((content.services ?? []) as Category[]).values()].map((s) => s.name);
+  return entry.questions.slice(0, 5).map((q) => ({ id: q.id, type: FIELD_TYPES[q.type], label: q.label, options: optionsOf(q, services) }));
+}
+
 type FormSite = { id: string; accountId: string };
 type CopiedSite = FormSite & { slug: string; account: { timeZone: string } };
 
