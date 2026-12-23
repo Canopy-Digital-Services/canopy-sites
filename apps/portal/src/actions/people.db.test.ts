@@ -1,16 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/db";
 import { createSession } from "@/lib/session";
-import { createAccount, createMember, createSite, resetDatabase } from "../../../test/db";
-import { resetRequest, signInAs } from "../../../test/next-request";
+import { createAccount, createMember, createSite, resetDatabase } from "../../test/db";
+import { resetRequest, signInAs } from "../../test/next-request";
 
-vi.mock("next/headers", () => import("../../../test/next-request"));
+vi.mock("next/headers", () => import("../../test/next-request"));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.spyOn(console, "log").mockImplementation(() => {});
 
-const { addAccountMember, removeAccountMember, setPersonName } = await import("./members");
+const { addAccountMember, removeAccountMember, setPersonName } = await import("./people");
 const { getCurrentAccountId } = await import("@/lib/auth-utils");
-const { deleteSelfAccount } = await import("../accounts");
+const { deleteSelfAccount } = await import("./accounts");
+
+const NOT_ADMIN = "Only the account's admin can do that.";
 
 beforeEach(async () => {
   resetRequest();
@@ -45,11 +47,22 @@ describe("addAccountMember", () => {
     expect(await getCurrentAccountId()).toBe(account.id);
   });
 
-  it("refuses anyone who is not a Global Admin", async () => {
-    const { account, user } = await createAccount({ planCode: "SITES" });
-    await signInAs(user.id);
-    await expect(addAccountMember(account.id, "partner@example.com")).rejects.toThrow();
+  it("is the account's admin's too, and nobody else's: not a member, not another account's admin", async () => {
+    const { account, user: owner } = await createAccount({ planCode: "SITES" });
+    const member = await createMember(account.id);
+    const { user: stranger } = await createAccount({ planCode: "SITES" });
+
+    for (const user of [member, stranger]) {
+      resetRequest();
+      await signInAs(user.id);
+      expect(await addAccountMember(account.id, "partner@example.com")).toEqual({ error: NOT_ADMIN });
+    }
     expect(await prisma.user.count({ where: { email: "partner@example.com" } })).toBe(0);
+
+    resetRequest();
+    await signInAs(owner.id);
+    expect(await addAccountMember(account.id, "partner@example.com", "Pat")).toMatchObject({ success: true });
+    expect(await prisma.membership.count({ where: { accountId: account.id, role: "MEMBER" } })).toBe(2);
   });
 
   it("refuses an email that already has a user, so nobody gets a second membership", async () => {
@@ -90,17 +103,23 @@ describe("setPersonName (PRD D63)", () => {
     expect((await prisma.user.findUniqueOrThrow({ where: { id: owner.id } })).name).toBeNull();
   });
 
-  it("refuses a person named from another account, and anyone who is not a Global Admin", async () => {
+  it("refuses a person named from another account, and anyone but the account's admin and the operator", async () => {
     const { account, user: owner } = await createAccount({ planCode: "SITES" });
+    const member = await createMember(account.id);
     const { user: stranger } = await createAccount();
     await signInAsAdmin();
     expect(await setPersonName(account.id, stranger.id, "Mallory")).toEqual({ error: "That person isn't on this account." });
     expect((await prisma.user.findUniqueOrThrow({ where: { id: stranger.id } })).name).toBeNull();
 
     resetRequest();
-    await signInAs(owner.id);
-    await expect(setPersonName(account.id, owner.id, "Jane")).rejects.toThrow();
+    await signInAs(member.id);
+    expect(await setPersonName(account.id, owner.id, "Jane")).toEqual({ error: NOT_ADMIN });
     expect((await prisma.user.findUniqueOrThrow({ where: { id: owner.id } })).name).toBeNull();
+
+    resetRequest();
+    await signInAs(owner.id);
+    expect(await setPersonName(account.id, member.id, "Jane")).toEqual({ success: true });
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: member.id } })).name).toBe("Jane");
   });
 });
 
@@ -127,7 +146,7 @@ describe("removeAccountMember (PRD D63)", () => {
   it("never removes the owner, the operator themselves, or another operator", async () => {
     const { account, user: owner } = await createAccount({ planCode: "SITES" });
     const admin = await signInAsAdmin();
-    expect(await removeAccountMember(account.id, owner.id)).toEqual({ error: "The owner can't be removed." });
+    expect(await removeAccountMember(account.id, owner.id)).toEqual({ error: "The admin can't be removed." });
 
     const self = await prisma.membership.create({ data: { userId: admin.id, accountId: account.id, role: "MEMBER" } });
     expect(await removeAccountMember(account.id, admin.id)).toEqual({ error: "You can't remove yourself." });
@@ -138,9 +157,10 @@ describe("removeAccountMember (PRD D63)", () => {
     expect(await prisma.user.count({ where: { id: { in: [owner.id, admin.id, colleague.id] } } })).toBe(3);
   });
 
-  it("refuses a person named from another account, and anyone who is not a Global Admin", async () => {
+  it("refuses a person named from another account, and anyone but the account's admin and the operator", async () => {
     const { account, user: owner } = await createAccount({ planCode: "SITES" });
     const member = await createMember(account.id);
+    const colleague = await createMember(account.id);
     const { account: other } = await createAccount({ planCode: "SITES" });
     const theirs = await createMember(other.id);
     await signInAsAdmin();
@@ -148,9 +168,17 @@ describe("removeAccountMember (PRD D63)", () => {
     expect(await removeAccountMember(account.id, theirs.id)).toEqual({ error: "That person isn't on this account." });
     expect(await removeAccountMember(other.id, member.id)).toEqual({ error: "That person isn't on this account." });
 
+    // A member removes nobody, and an admin nobody on another account or themselves.
+    resetRequest();
+    await signInAs(colleague.id);
+    expect(await removeAccountMember(account.id, member.id)).toEqual({ error: NOT_ADMIN });
     resetRequest();
     await signInAs(owner.id);
-    await expect(removeAccountMember(account.id, member.id)).rejects.toThrow();
-    expect(await prisma.user.count({ where: { id: { in: [member.id, theirs.id] } } })).toBe(2);
+    expect(await removeAccountMember(other.id, theirs.id)).toEqual({ error: NOT_ADMIN });
+    expect(await removeAccountMember(account.id, owner.id)).toEqual({ error: "The admin can't be removed." });
+    expect(await prisma.user.count({ where: { id: { in: [member.id, theirs.id, owner.id] } } })).toBe(3);
+
+    expect(await removeAccountMember(account.id, member.id)).toEqual({ success: true });
+    expect(await prisma.user.count({ where: { id: member.id } })).toBe(0);
   });
 });

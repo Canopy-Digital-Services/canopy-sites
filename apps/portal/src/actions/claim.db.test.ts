@@ -13,8 +13,7 @@ vi.mock("@/lib/email", () => ({ sendEmail: vi.fn(async () => true) }));
 vi.spyOn(console, "log").mockImplementation(() => {});
 
 const { claimAccount, resendClaimLink } = await import("./claim");
-const { emailShownClaimLink, sendClaimLink } = await import("./admin/claims");
-const { addAccountMember } = await import("./admin/members");
+const { addAccountMember, emailShownClaimLink, sendClaimLink } = await import("./people");
 const { requestPasswordReset, resetPassword, signInAction } = await import("./auth");
 const { claimPreview, readClaim } = await import("@/lib/claim");
 
@@ -56,7 +55,7 @@ describe("the operator's claim link (PRD D49)", () => {
   it("is a link on the account's home host that the operator copies; nothing is emailed", async () => {
     const { site, owner, operator } = await linkedSite();
 
-    const result = await sendClaimLink(site.id, owner.id, "copy");
+    const result = await sendClaimLink(site.accountId, owner.id, "copy");
 
     expect(result).toMatchObject({ success: true });
     const url = (result as { url: string }).url;
@@ -74,7 +73,7 @@ describe("the operator's claim link (PRD D49)", () => {
   it("emails from the Sites sender and records when", async () => {
     const { site, owner } = await linkedSite();
 
-    expect(await sendClaimLink(site.id, owner.id, "email")).toEqual({ success: true, message: `Sent to ${owner.email}.` });
+    expect(await sendClaimLink(site.accountId, owner.id, "email")).toEqual({ success: true, message: `Sent to ${owner.email}.` });
 
     const mail = vi.mocked(sendEmail).mock.calls[0][0];
     expect(mail).toMatchObject({ to: owner.email, from: "Canopy Sites <sites@example.com>" });
@@ -90,9 +89,9 @@ describe("the operator's claim link (PRD D49)", () => {
 
   it("emails the link a dialog shows as it is, so the copied one keeps working", async () => {
     const { site, owner } = await linkedSite();
-    const url = ((await sendClaimLink(site.id, owner.id, "copy")) as { url: string }).url;
+    const url = ((await sendClaimLink(site.accountId, owner.id, "copy")) as { url: string }).url;
 
-    expect(await emailShownClaimLink(url)).toEqual({ success: true, message: `Sent to ${owner.email}.` });
+    expect(await emailShownClaimLink(site.accountId, url)).toEqual({ success: true, message: `Sent to ${owner.email}.` });
 
     expect(vi.mocked(sendEmail).mock.calls[0][0].text).toContain(url);
     expect(await readClaim(tokenOf(url))).toMatchObject({ state: "ready" });
@@ -100,21 +99,21 @@ describe("the operator's claim link (PRD D49)", () => {
 
     // A new emailed link says the earlier one is gone, and the earlier one can no longer be emailed.
     vi.mocked(sendEmail).mockClear();
-    expect(await sendClaimLink(site.id, owner.id, "email")).toEqual({
+    expect(await sendClaimLink(site.accountId, owner.id, "email")).toEqual({
       success: true,
       message: `Sent to ${owner.email}. Their earlier link no longer works.`,
     });
-    expect(await emailShownClaimLink(url)).toEqual({ error: "That link no longer works. Make a new one." });
-    expect(await emailShownClaimLink("not a link")).toHaveProperty("error");
+    expect(await emailShownClaimLink(site.accountId, url)).toEqual({ error: "That link no longer works. Make a new one." });
+    expect(await emailShownClaimLink(site.accountId, "not a link")).toHaveProperty("error");
     expect(sendEmail).toHaveBeenCalledTimes(1);
   });
 
   it("is the operator's to email: nobody else can", async () => {
     const { site, owner } = await linkedSite();
-    const url = ((await sendClaimLink(site.id, owner.id, "copy")) as { url: string }).url;
+    const url = ((await sendClaimLink(site.accountId, owner.id, "copy")) as { url: string }).url;
     resetRequest();
 
-    await expect(emailShownClaimLink(url)).rejects.toThrow();
+    await expect(emailShownClaimLink(site.accountId, url)).rejects.toThrow();
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
@@ -128,30 +127,47 @@ describe("the operator's claim link (PRD D49)", () => {
         { month: "long", day: "numeric", timeZone: "Pacific/Kiritimati" }
       );
 
-    const copied = await sendClaimLink(site.id, owner.id, "copy");
+    const copied = await sendClaimLink(site.accountId, owner.id, "copy");
     expect((copied as { expires: string }).expires).toBe(await expiry());
 
-    await sendClaimLink(site.id, owner.id, "email");
+    await sendClaimLink(site.accountId, owner.id, "email");
     expect(vi.mocked(sendEmail).mock.calls[0][0].text).toContain(`expires on ${await expiry()}.`);
   });
 
-  it("is refused to anyone who isn't a Global Admin, and for an owner who has claimed", async () => {
+  it("is refused to a member and to another account's admin, and for an owner who has claimed", async () => {
     const { site, owner } = await linkedSite();
+    const added = (await addAccountMember(site.accountId, "partner@example.com")) as { claimUrl: string };
+    const member = await prisma.user.findUniqueOrThrow({ where: { email: "partner@example.com" } });
+    const { account: other, user: stranger } = await createAccount({ planCode: "SITES" });
+    const tokens = await prisma.passwordToken.count();
+
+    const refused = { error: "Only the account's admin can do that." };
+    await signInAs(member.id);
+    expect(await sendClaimLink(site.accountId, owner.id, "copy")).toEqual(refused);
+    expect(await emailShownClaimLink(site.accountId, added.claimUrl)).toEqual(refused);
+    await signInAs(stranger.id);
+    expect(await sendClaimLink(site.accountId, owner.id, "copy")).toEqual(refused);
+    // Their own account is theirs, but not a link to a person on someone else's.
+    expect(await sendClaimLink(other.id, member.id, "email")).toEqual({ error: "That person isn't on this account." });
+    expect(await emailShownClaimLink(other.id, added.claimUrl)).toEqual({ error: "That link no longer works. Make a new one." });
+    expect(await prisma.passwordToken.count()).toBe(tokens);
+    expect(sendEmail).not.toHaveBeenCalled();
+
+    // The account's admin sends their own people's.
     await signInAs(owner.id);
-    await expect(sendClaimLink(site.id, owner.id, "copy")).rejects.toThrow();
-    expect(await prisma.passwordToken.count()).toBe(0);
+    expect(await emailShownClaimLink(site.accountId, added.claimUrl)).toEqual({ success: true, message: "Sent to partner@example.com." });
 
     const { user: admin } = await createAccount({ roleCode: "GLOBAL_ADMIN" });
     await signInAs(admin.id);
     await prisma.user.update({ where: { id: owner.id }, data: { password: "set" } });
-    expect(await sendClaimLink(site.id, owner.id, "copy")).toEqual({ error: `${owner.email} has already claimed the account.` });
+    expect(await sendClaimLink(site.accountId, owner.id, "copy")).toEqual({ error: `${owner.email} has already claimed the account.` });
   });
 });
 
 describe("claiming (PRD D49)", () => {
   it("sets the password, signs the owner in to stay signed in, and the link works once", async () => {
     const { site, owner } = await linkedSite();
-    const url = ((await sendClaimLink(site.id, owner.id, "copy")) as { url: string }).url;
+    const url = ((await sendClaimLink(site.accountId, owner.id, "copy")) as { url: string }).url;
     resetRequest();
 
     expect(await readClaim(tokenOf(url))).toEqual({ state: "ready", email: owner.email, siteId: site.id, siteName: site.name, owner: true });
@@ -176,7 +192,7 @@ describe("claiming (PRD D49)", () => {
 
   it("previews with the email's words and the site's name, never the owner's email or the link's token", async () => {
     const { site, owner } = await linkedSite();
-    const url = ((await sendClaimLink(site.id, owner.id, "copy")) as { url: string }).url;
+    const url = ((await sendClaimLink(site.accountId, owner.id, "copy")) as { url: string }).url;
 
     const preview = claimPreview(await readClaim(tokenOf(url)), "Canopy Sites");
     expect(preview.title).toBe("Your Canopy Site is ready!");
@@ -192,8 +208,8 @@ describe("claiming (PRD D49)", () => {
 
   it("refuses a link after a week, and one a newer link replaced", async () => {
     const { site, owner } = await linkedSite();
-    const first = tokenOf(((await sendClaimLink(site.id, owner.id, "copy")) as { url: string }).url);
-    const second = tokenOf(((await sendClaimLink(site.id, owner.id, "copy")) as { url: string }).url);
+    const first = tokenOf(((await sendClaimLink(site.accountId, owner.id, "copy")) as { url: string }).url);
+    const second = tokenOf(((await sendClaimLink(site.accountId, owner.id, "copy")) as { url: string }).url);
 
     expect(await readClaim(first)).toEqual({ state: "expired" });
     expect(await claimAccount({ token: first, password: "my new password" })).toHaveProperty("error");
@@ -205,7 +221,7 @@ describe("claiming (PRD D49)", () => {
 
   it("claims once when the same link is submitted twice at once", async () => {
     const { site, owner } = await linkedSite();
-    const token = tokenOf(((await sendClaimLink(site.id, owner.id, "copy")) as { url: string }).url);
+    const token = tokenOf(((await sendClaimLink(site.accountId, owner.id, "copy")) as { url: string }).url);
 
     const results = await Promise.all([
       claimAccount({ token, password: "first new password" }),
@@ -225,7 +241,7 @@ describe("claiming (PRD D49)", () => {
     expect(await readClaim(reset)).toEqual({ state: "invalid" });
     expect(await claimAccount({ token: reset, password: "my new password" })).toHaveProperty("error");
 
-    const claim = tokenOf(((await sendClaimLink(site.id, owner.id, "copy")) as { url: string }).url);
+    const claim = tokenOf(((await sendClaimLink(site.accountId, owner.id, "copy")) as { url: string }).url);
     expect(await resetPassword(form({ token: claim, password: "my new password" }))).toHaveProperty("error");
     expect((await prisma.user.findUniqueOrThrow({ where: { id: owner.id } })).password).toBeNull();
   });
@@ -260,7 +276,7 @@ describe("before claiming (PRD D49)", () => {
 
   it("an expired link sends a new one to the same address, and a used one doesn't", async () => {
     const { site, owner } = await linkedSite();
-    const token = tokenOf(((await sendClaimLink(site.id, owner.id, "copy")) as { url: string }).url);
+    const token = tokenOf(((await sendClaimLink(site.accountId, owner.id, "copy")) as { url: string }).url);
     await prisma.passwordToken.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
     resetRequest();
 
@@ -300,10 +316,10 @@ describe("a person added to the account (PRD D63)", () => {
     await addAccountMember(account.id, "partner@example.com");
     const partner = await prisma.user.findUniqueOrThrow({ where: { email: "partner@example.com" } });
 
-    const copied = await sendClaimLink(site.id, partner.id, "copy");
+    const copied = await sendClaimLink(site.accountId, partner.id, "copy");
     expect((copied as { url: string }).url).toMatch(/\/claim\?token=/);
     // Adding them made a link and the copy above another, so this one replaces a link that worked.
-    expect(await sendClaimLink(site.id, partner.id, "email")).toEqual({
+    expect(await sendClaimLink(site.accountId, partner.id, "email")).toEqual({
       success: true,
       message: "Sent to partner@example.com. Their earlier link no longer works.",
     });
@@ -319,7 +335,7 @@ describe("a person added to the account (PRD D63)", () => {
     // A person from another account never gets a link through this site.
     const { user: stranger } = await createAccount({ planCode: "SITES" });
     await prisma.user.update({ where: { id: stranger.id }, data: { password: null } });
-    expect(await sendClaimLink(site.id, stranger.id, "copy")).toEqual({ error: "That person isn't on this site's account." });
+    expect(await sendClaimLink(site.accountId, stranger.id, "copy")).toEqual({ error: "That person isn't on this account." });
     expect(await prisma.passwordToken.count({ where: { userId: stranger.id } })).toBe(0);
   });
 });

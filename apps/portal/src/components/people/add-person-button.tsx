@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { addAccountMember } from "@/actions/admin/members";
+import { addAccountMember } from "@/actions/people";
 import { PERSON_NAME_MAX } from "@/lib/person";
 import { CopyLinkField, EmailClaimLinkButton } from "./copy-link-field";
 
@@ -84,7 +84,7 @@ export function AddPersonButton({
             </DialogHeader>
             <CopyLinkField url={added.claimUrl} label="Claim link" />
             <DialogFooter>
-              <EmailClaimLinkButton url={added.claimUrl} />
+              <EmailClaimLinkButton accountId={accountId} url={added.claimUrl} />
               <Button type="button" onClick={() => setOpen(false)}>
                 Done
               </Button>

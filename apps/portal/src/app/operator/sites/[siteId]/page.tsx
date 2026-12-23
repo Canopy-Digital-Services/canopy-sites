@@ -11,23 +11,15 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/componen
 import { AssignSiteButton } from "./assign-site-button";
 import { SiteSettingsForm } from "./site-settings-form";
 import { SiteBuildsCard } from "./site-builds-card";
-import { PeopleCard, type PersonRow } from "./people-card";
+import { PeopleCard } from "@/components/people/people-card";
+import { personRows } from "@/components/people/person-rows";
+import { Button } from "@/components/ui/button";
+import { actAsClient } from "@/actions/admin/act-as";
 import { WelcomeVideoCard } from "./welcome-video-card";
 import { StatsCard, StatsCardShell } from "./stats-card";
 import { SiteGuideCard, SiteGuideCardShell } from "./site-guide-card";
-import { listPeopleAccess } from "@/lib/claim";
 import { countOpenHelpRequests } from "@/lib/site-tools/help-requests";
-import { SITES_TABS } from "@/lib/sites-tabs";
 import { welcomeVideoStates } from "@/lib/welcome-video";
-import { clock } from "@/lib/welcome-video-limits";
-
-/** A person's welcome videos in the tabs' order, "Watched Quick Edit 4:12 of 5:03 · Editor 0:40 of 2:10", or null when they have played none. */
-function watchedLine(watched: { tab: string; seconds: number; of: number }[]): string | null {
-  const parts = SITES_TABS.flatMap(({ id, label }) =>
-    watched.filter((w) => w.tab === id).map((w) => `${label} ${clock(w.seconds)} of ${clock(w.of)}`),
-  );
-  return parts.length ? `Watched ${parts.join(" · ")}` : null;
-}
 
 export default async function SitePage({ params }: { params: Promise<{ siteId: string }> }) {
   await requireGlobalAdmin();
@@ -35,35 +27,30 @@ export default async function SitePage({ params }: { params: Promise<{ siteId: s
 
   const site = await getSiteForOperator(siteId);
   if (!site) notFound();
-  const [accounts, access, openRequests, welcome] = await Promise.all([
+  const [accounts, people, openRequests, welcome] = await Promise.all([
     listAccountsAvailableForSite(),
-    listPeopleAccess(site.accountId),
+    personRows(site.accountId, site.timeZone, true),
     countOpenHelpRequests(site.id),
     welcomeVideoStates(site.id),
   ]);
   const when = (d: Date) => d.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: site.timeZone });
-  const people: PersonRow[] = access.map((person) => ({
-    userId: person.userId,
-    name: person.name,
-    email: person.email,
-    owner: person.role === "OWNER",
-    claimed: person.claimed,
-    claimedAt: person.claimedAt && when(person.claimedAt),
-    link:
-      person.link &&
-      `${person.link.emailedAt ? "emailed" : "copied"} ${when(person.link.emailedAt ?? person.link.createdAt)}${
-        person.link.by ? ` by ${person.link.by}` : " at their request"
-      }`,
-    lastSignIn: person.lastLoginAt && when(person.lastLoginAt),
-    watched: watchedLine(person.watched),
-  }));
 
   return (
     <PageContent>
       <div className="max-w-[640px] mx-auto space-y-6">
         <PageHeader title={site.name} backHref="/operator/sites" />
 
-        <PeopleCard siteId={site.id} siteName={site.name} accountId={site.accountId} people={people} />
+        <PeopleCard
+          accountId={site.accountId}
+          account={site.name}
+          people={people}
+          // Acting as the client (PRD D49) is the account's, so it sits with its people.
+          footer={
+            <form action={actAsClient.bind(null, site.id)}>
+              <Button type="submit">Act as client</Button>
+            </form>
+          }
+        />
 
         <WelcomeVideoCard
           siteId={site.id}

@@ -107,6 +107,17 @@ export async function getSignedInHomePath(): Promise<string | null> {
 }
 
 /**
+ * The session, when it may manage the account's people (PRD D63): a Global
+ * Admin's, or that of the account's admin, its OWNER, signed in as
+ * themselves. Null for anyone else on the account or off it.
+ */
+export async function peopleAdmin(accountId: string): Promise<SessionContext | null> {
+  const session = await requireAuth();
+  if (session.user.role === "GLOBAL_ADMIN") return session;
+  return session.memberships.some((m) => m.accountId === accountId && m.role === "OWNER") ? session : null;
+}
+
+/**
  * The current session, if the user holds the GLOBAL_ADMIN role; otherwise
  * redirect home. The role is read from the database on every request, so a
  * role change applies on the affected user's next request.

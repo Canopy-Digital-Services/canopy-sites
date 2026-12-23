@@ -12,43 +12,31 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { sendClaimLink } from "@/actions/admin/claims";
-import { actAsClient } from "@/actions/admin/act-as";
-import { removeAccountMember, setPersonName } from "@/actions/admin/members";
+import { removeAccountMember, sendClaimLink, setPersonName } from "@/actions/people";
 import { PERSON_NAME_MAX } from "@/lib/person";
-import { AddPersonButton } from "../../add-person-button";
-import { CopyLinkField, EmailClaimLinkButton } from "../../copy-link-field";
+import { AddPersonButton } from "./add-person-button";
+import { CopyLinkField, EmailClaimLinkButton } from "./copy-link-field";
+import type { PersonRow } from "./person-rows";
 
-/** A person as the operator page shows them; dates are formatted on the server. */
-export type PersonRow = {
-  userId: string;
-  name: string | null;
-  email: string;
-  owner: boolean;
-  claimed: boolean;
-  claimedAt: string | null;
-  link: string | null;
-  lastSignIn: string | null;
-  /** How far they have played each welcome video, as "Watched Quick Edit 4:12 of 5:03 · Editor 0:40 of 2:10"; null until they play one. */
-  watched: string | null;
-};
 
 /**
- * The people on the site's account (PRD D63), owner first: whether each has
- * claimed, their claim link, their last sign-in, how far they got in each
- * welcome video, renaming, and removing anyone but the owner. Acting as the
- * client (PRD D49) is the account's, so it sits in the footer.
+ * The people on an account (PRD D63), admin first, for its admin's Account
+ * page and the operator's site page: whether each has claimed, their claim
+ * link, their last sign-in, renaming, and removing anyone but the admin. The
+ * operator's also says how far each got in the welcome videos, and its
+ * `footer` holds Act as client (PRD D49), which is the account's.
  */
 export function PeopleCard({
-  siteId,
-  siteName,
   accountId,
+  account,
   people,
+  footer,
 }: {
-  siteId: string;
-  siteName: string;
   accountId: string;
+  /** What the Add person dialog calls the account: its site's name. */
+  account: string;
   people: PersonRow[];
+  footer?: React.ReactNode;
 }) {
   const router = useRouter();
   const [copied, setCopied] = useState<{ url: string; expires: string } | null>(null);
@@ -57,7 +45,7 @@ export function PeopleCard({
 
   function send(person: PersonRow, how: "copy" | "email") {
     startTransition(async () => {
-      const result = await sendClaimLink(siteId, person.userId, how);
+      const result = await sendClaimLink(accountId, person.userId, how);
       if ("error" in result) toast.error(result.error);
       else if ("url" in result) setCopied({ url: result.url, expires: result.expires });
       else toast.success(result.message);
@@ -87,7 +75,7 @@ export function PeopleCard({
                 <div className="min-w-0 space-y-1 text-sm">
                   <p className="truncate">
                     <span className="font-medium">{p.name ?? p.email}</span>
-                    {p.owner ? <span className="text-muted-foreground"> · Owner</span> : null}
+                    {p.owner ? <span className="text-muted-foreground"> · Admin</span> : null}
                   </p>
                   {p.name ? <p className="truncate text-muted-foreground">{p.email}</p> : null}
                   <p className="flex items-center gap-2 text-muted-foreground">
@@ -149,12 +137,8 @@ export function PeopleCard({
         )}
       </CardContent>
       <CardFooter className="flex flex-wrap gap-2">
-        <form action={actAsClient.bind(null, siteId)}>
-          <Button type="submit" disabled={isPending}>
-            Act as client
-          </Button>
-        </form>
-        <AddPersonButton accountId={accountId} account={siteName} />
+        {footer}
+        <AddPersonButton accountId={accountId} account={account} />
       </CardFooter>
 
       <Dialog open={copied !== null} onOpenChange={(open) => (open ? null : setCopied(null))}>
@@ -166,7 +150,7 @@ export function PeopleCard({
           {copied ? <CopyLinkField url={copied.url} label="Claim link" /> : null}
           <DialogFooter>
             {/* Keyed by the link, so a new link's button starts unsent. */}
-            {copied ? <EmailClaimLinkButton key={copied.url} url={copied.url} /> : null}
+            {copied ? <EmailClaimLinkButton key={copied.url} accountId={accountId} url={copied.url} /> : null}
             <Button type="button" onClick={() => setCopied(null)}>
               Done
             </Button>
