@@ -137,8 +137,7 @@ function QuickEdit({
   return (
     <Card className="flex min-h-[28rem] flex-col">
       <CardHeader>
-        <CardTitle className="font-heading">What would you like to change?</CardTitle>
-        <CardDescription>Say it in your own words. You&apos;ll see a preview before anything goes live.</CardDescription>
+        <CardTitle className="font-heading">How can I help?</CardTitle>
       </CardHeader>
       <CardContent className="flex-1 space-y-3">
         {messages.length === 0 ? (
@@ -212,7 +211,7 @@ function QuickEdit({
             maxLength={2000}
             rows={2}
             className="min-h-[2.75rem] resize-none"
-            aria-label="What would you like to change?"
+            aria-label="How can I help?"
           />
           <Button type="submit" disabled={isPending || attached.sending || (!draft.trim() && attached.photos.length === 0)}>
             <Send className="h-4 w-4" />
