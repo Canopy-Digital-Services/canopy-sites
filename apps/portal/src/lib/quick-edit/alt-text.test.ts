@@ -53,6 +53,24 @@ describe("writeAltText", () => {
     expect(await write()).toBeNull();
   });
 
+  it("tries a call that failed once more by itself, and no more than once", async () => {
+    // The client itself, so its own retry runs; only the network is stood in for.
+    const { default: Client } = await vi.importActual<typeof import("@anthropic-ai/sdk")>("@anthropic-ai/sdk");
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const client = new Client({ apiKey: "test", fetch });
+    create.mockImplementation((...args: Parameters<typeof client.messages.create>) => client.messages.create(...args));
+    const timedOut = () => Promise.reject(new DOMException("aborted", "AbortError"));
+
+    fetch.mockImplementationOnce(timedOut).mockImplementationOnce(async () => Response.json(says("A red bike")));
+    expect(await write()).toBe("A red bike");
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    fetch.mockReset();
+    fetch.mockImplementation(timedOut);
+    expect(await write()).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it("stops asking past the hour's limit", async () => {
     create.mockResolvedValue(says("A red bike"));
     for (let i = 0; i < ALT_TEXTS_PER_HOUR; i++) await write();
