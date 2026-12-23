@@ -417,7 +417,7 @@ model HelpRequest {
   id              String            @id @default(cuid())
   siteId          String
   conversationId  String?
-  // Who sent it: the owner, or the operator acting as them (then actAsId is set).
+  // Who sent it: someone on the account, or the operator acting as them (then actAsId is set).
   createdByUserId String?
   actAsId         String?
   // The owner's own words, and a one-line summary of them.
@@ -429,6 +429,11 @@ model HelpRequest {
   // do with the business). Like any request, it reaches Canopy only if the
   // owner sends it.
   refused         Boolean           @default(false)
+  // Set on one about the staged site (ROADMAP E43), with the page the person
+  // was on and the commit it showed.
+  stagingKind     StagingRequestKind?
+  pagePath        String?
+  stagedCommit    String?
   status          HelpRequestStatus @default(DRAFT)
   sentAt          DateTime?
   // Canopy's reply, emailed to the sender when the request is closed with one.
@@ -447,6 +452,11 @@ model HelpRequest {
   @@index([siteId, status])
   @@index([status, sentAt])
   @@map("help_requests")
+}
+
+enum StagingRequestKind {
+  APPROVAL // They're happy with the build they saw; it publishes nothing
+  CHANGE
 }
 
 enum HelpRequestStatus {
