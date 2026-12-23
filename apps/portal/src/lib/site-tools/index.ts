@@ -822,7 +822,7 @@ async function draftView(site: ToolSite) {
   }
   const build = pending?.builds[0];
   return {
-    site: { id: site.id, name: site.name, slug: site.slug, isDemo: site.isDemo, lockedFields: site.lockedFields, timeZone: site.account.timeZone },
+    site: { id: site.id, name: site.name, slug: site.slug, isDemo: site.isDemo, lockedFields: site.lockedFields, fixedLists: site.fixedLists, timeZone: site.account.timeZone },
     commit: read.commit,
     published: read.published,
     content,

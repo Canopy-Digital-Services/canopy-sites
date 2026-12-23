@@ -5,7 +5,9 @@ import {
   DndContext,
   closestCenter,
   KeyboardSensor,
+  MouseSensor,
   PointerSensor,
+  TouchSensor,
   useSensor,
   useSensors,
   DragEndEvent,
@@ -13,6 +15,7 @@ import {
 import {
   arrayMove,
   SortableContext,
+  rectSortingStrategy,
   sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
@@ -31,6 +34,11 @@ export interface SortableItemRenderProps<T extends { id: string } = { id: string
     "aria-label": string;
     className: string;
   };
+  /**
+   * For an item dragged from anywhere on it that has things to press inside:
+   * spread these on the item, and `dragHandleProps` on the handle it shows.
+   */
+  dragAnywhereProps: React.HTMLAttributes<HTMLElement>;
   /** Whether this item is currently being dragged */
   isDragging: boolean;
   /** Additional className for the item wrapper */
@@ -48,6 +56,26 @@ export interface SortableListProps<T extends { id: string }> {
   className?: string;
   /** Optional className for each item wrapper */
   itemClassName?: string;
+  /**
+   * `grid` moves items in both directions, for a list laid out by `className`
+   * as a grid. An item then moves once a mouse has dragged it a little or a
+   * finger has rested on it, so a click or a tap still presses what is under
+   * it and a swipe still scrolls the page. Its handle moves it at once.
+   */
+  layout?: "list" | "grid";
+  /** Shown ahead of the items, in the same container, and never dragged. */
+  leading?: ReactNode;
+}
+
+/** A finger on a handle: marked by `dragHandleProps`, so it is told from a finger on the rest of the item. */
+class HandleSensor extends PointerSensor {
+  static activators = [
+    {
+      eventName: "onPointerDown" as const,
+      handler: ({ nativeEvent }: React.PointerEvent) =>
+        nativeEvent.isPrimary && nativeEvent.pointerType !== "mouse" && nativeEvent.target instanceof Element && nativeEvent.target.closest("[data-drag-handle]") !== null,
+    },
+  ];
 }
 
 interface SortableItemProps<T extends { id: string }> {
@@ -77,6 +105,8 @@ function SortableItem<T extends { id: string }>({
     transform: CSS.Transform.toString(transform),
     transition,
     opacity: isDragging ? 0.5 : 1,
+    // Over the items it passes.
+    ...(isDragging ? { position: "relative" as const, zIndex: 1 } : {}),
   };
 
   return (
@@ -87,9 +117,11 @@ function SortableItem<T extends { id: string }>({
           ref: setActivatorNodeRef,
           "aria-label": "Drag to reorder",
           className: "cursor-grab active:cursor-grabbing",
+          ...{ "data-drag-handle": "" },
           ...attributes,
           ...listeners,
         },
+        dragAnywhereProps: { ...listeners },
         isDragging,
         itemClassName,
       })}
@@ -100,7 +132,7 @@ function SortableItem<T extends { id: string }>({
 /**
  * Reusable sortable list component with drag-to-reorder functionality.
  *
- * Uses @dnd-kit for accessible drag and drop with vertical-only movement.
+ * Uses @dnd-kit for accessible drag and drop, vertical-only unless `layout` is `grid`.
  * Provides a consistent drag handle pattern (GripVertical icon) across the app.
  *
  * @example
@@ -128,16 +160,21 @@ export function SortableList<T extends { id: string }>({
   renderItem,
   className,
   itemClassName,
+  layout = "list",
+  leading,
 }: SortableListProps<T>) {
+  const grid = layout === "grid";
   // Use React's useId for stable hydration-safe IDs
   const dndContextId = useId();
   
-  const sensors = useSensors(
-    useSensor(PointerSensor),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
-  );
+  const pointer = useSensor(PointerSensor);
+  const handle = useSensor(HandleSensor);
+  const mouse = useSensor(MouseSensor, { activationConstraint: { distance: 6 } });
+  const touch = useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } });
+  const keyboard = useSensor(KeyboardSensor, {
+    coordinateGetter: sortableKeyboardCoordinates,
+  });
+  const sensors = useSensors(...(grid ? [handle, mouse, touch, keyboard] : [pointer, keyboard]));
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
@@ -157,13 +194,14 @@ export function SortableList<T extends { id: string }>({
       sensors={sensors}
       collisionDetection={closestCenter}
       onDragEnd={handleDragEnd}
-      modifiers={[restrictToVerticalAxis]}
+      modifiers={grid ? [] : [restrictToVerticalAxis]}
     >
       <SortableContext
         items={items.map((item) => item.id)}
-        strategy={verticalListSortingStrategy}
+        strategy={grid ? rectSortingStrategy : verticalListSortingStrategy}
       >
-        <div className={cn("space-y-2", className)}>
+        <div className={cn(!grid && "space-y-2", className)}>
+          {leading}
           {items.map((item) => (
             <SortableItem
               key={item.id}

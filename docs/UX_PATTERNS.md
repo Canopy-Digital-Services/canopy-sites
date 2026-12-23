@@ -310,7 +310,7 @@ Embed specifics, in `embed/src/form.ts` (the popups) and `embed/src/validation.t
 
 ### Sortable lists
 
-`SortableList` ([sortable-list.tsx](src/components/ui/sortable-list.tsx)). Layout is `[drag handle] [content] [edit] [delete]`. Movement is vertical only. `transition: { idle: true }` is already configured to prevent double animation on release.
+`SortableList` ([sortable-list.tsx](src/components/ui/sortable-list.tsx)). Layout is `[drag handle] [content] [edit] [delete]`. Movement is vertical only unless the list is a grid (below). `transition: { idle: true }` is already configured to prevent double animation on release.
 
 That file is the only place `@dnd-kit/*` is imported. Everything else composes `SortableList`, so drag behavior changes happen there and nowhere else.
 
@@ -328,6 +328,8 @@ That file is the only place `@dnd-kit/*` is imported. Everything else composes `
 ```
 
 **Pattern 2, drag anywhere** (best for simple inventory rows): put `dragHandleProps` on the row, and add `stopPropagation` to both `onClick` and `onPointerDown` of every clickable child, or clicks start drags.
+
+**Pattern 3, a grid of things to press** (photos): `layout="grid"` with the grid's columns in `className`. Items move in both directions. Put `dragAnywhereProps` on the item and `dragHandleProps` on the handle it shows. A mouse drags after 6 px and a finger after resting 250 ms, so a click or tap still opens the item and a swipe still scrolls the page; a finger on the handle drags at once. `leading` holds what stands ahead of the items and never moves (photos still uploading). `PhotoGrid` ([photo-grid.tsx](src/components/sites/photo-grid.tsx)) is the example.
 
 For items with no database id (select options), generate stable ids in state (`option-${index}` via `useMemo`), never bare indices.
 

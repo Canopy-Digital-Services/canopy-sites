@@ -1,5 +1,6 @@
 // UI: see docs/UX_PATTERNS.md for layout and component conventions.
 import { notFound } from "next/navigation";
+import { addressMatches, fieldLimit } from "@canopy/site-contract";
 import { getCurrentAccountId, requireAuth } from "@/lib/auth-utils";
 import { getAccountSite } from "@/lib/data-access/sites";
 import { builderConfigured } from "@/lib/builder-client";
@@ -49,7 +50,14 @@ export default async function ImagesPage() {
         <SiteHoldProvider initial={editing}>
           <div className="space-y-6">
             <BlockedNotice previewHref={`/preview/${site.id}`} />
-            {gallery ? <PhotoGrid list={gallery} site={{ id: site.id, commit: view.commit }} /> : null}
+            {gallery ? (
+              <PhotoGrid
+                list={gallery}
+                fixed={view.site.fixedLists.some((pattern) => addressMatches(pattern, gallery.address))}
+                altMax={fieldLimit(`${gallery.address}/photo/alt`, view.guide.limits)}
+                site={{ id: site.id, commit: view.commit }}
+              />
+            ) : null}
           </div>
         </SiteHoldProvider>
       </div>
