@@ -22,7 +22,7 @@ import { cropMaster, MediaError, modelView, preflight, sizeVerdict, slotFor, typ
  * A change names a staged photo as "upload:<id>" where the photo's path would
  * be. `placeUploads` turns that into a path under the repo's src/assets, so
  * the draft's ops hold only paths, like any other change, and the photos a
- * draft needs are the staged rows whose paths its ops name (`draftMedia`).
+ * draft needs are the staged rows whose paths its content names (`draftMedia`).
  *
  * Refusals are `MediaError`s worded for the owner; the tool layer
  * (index.ts) hands them on as its own.
@@ -116,9 +116,22 @@ export interface DraftPhoto {
   sha256: string;
 }
 
-/** The staged photos a draft's ops name: what its preview and its publish send the builder. */
-export async function draftMedia(siteId: string, ops: readonly ChangeOp[]): Promise<DraftPhoto[]> {
-  const paths = [...new Set(opStrings(ops).filter((s) => AssetPath.safeParse(s).success))];
+/**
+ * The staged photos a draft brings to the site: what its preview and its
+ * publish send the builder. Its ops may also name one that a later op took
+ * out again, which the builder refuses since the content doesn't name it, and
+ * one the site has already (taken out and put back in one draft), which the
+ * builder refuses since the repo has the file. `published` is the content
+ * the ops apply to, or null when it couldn't be read: every photo they name.
+ */
+export async function draftMedia(siteId: string, published: RawContent | null, ops: ChangeOp[]): Promise<DraftPhoto[]> {
+  const named = new Set(opStrings(ops).filter((s) => AssetPath.safeParse(s).success));
+  if (published && named.size > 0) {
+    const has = new Set(strings(published));
+    const ends = new Set(strings(applyChanges(published as Record<string, unknown>, ops)));
+    for (const path of named) if (has.has(path) || !ends.has(path)) named.delete(path);
+  }
+  const paths = [...named];
   if (paths.length === 0) return [];
   const rows = await prisma.siteMedia.findMany({ where: { siteId, path: { in: paths } }, select: { id: true, path: true, sha256: true } });
   return rows.map((r) => ({ id: r.id, path: r.path as string, sha256: r.sha256 }));

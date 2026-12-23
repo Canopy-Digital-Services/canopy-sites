@@ -529,11 +529,11 @@ async function withMedia<T>(site: ToolSite, request: () => Promise<T>): Promise<
 /**
  * Asks the builder for a preview. A failure is not thrown: the builder's
  * message goes on the build, for the operator's builds card, and the owner's
- * plain sentence is returned.
+ * plain sentence is returned. `published` is the content at `baseCommit`.
  */
-async function startBuild(site: ToolSite, buildId: string, ops: ChangeOp[], baseCommit: string): Promise<string | null> {
+async function startBuild(site: ToolSite, buildId: string, ops: ChangeOp[], baseCommit: string, published: RawContent | null): Promise<string | null> {
   try {
-    const media = await draftMedia(site.id, ops);
+    const media = await draftMedia(site.id, published, ops);
     await withMedia(site, () => requestPreview(builderSite(site), buildId, builderOps(ops), baseCommit, builderMedia(media)));
     return null;
   } catch (err) {
@@ -567,7 +567,7 @@ async function syncDraft(site: ToolSite, read: SiteRead): Promise<Pending | null
         await supersedeBuilds(tx, pending.id);
         return tx.build.create({ data: { siteId: site.id, changeSetId: pending.id, baseCommit: read.commit, draftVersion: version } });
       });
-      if (build) await startBuild(site, build.id, ops, read.commit);
+      if (build) await startBuild(site, build.id, ops, read.commit, read.published);
       return pendingChange(site.id);
     } catch (err) {
       if (!(err instanceof ToolError)) throw err;
@@ -793,7 +793,7 @@ async function writeDraftOnce(site: ToolSite, ctx: ToolContext, read: SiteRead, 
       throw err;
     });
 
-  const buildError = await startBuild(site, buildId, merged, read.commit);
+  const buildError = await startBuild(site, buildId, merged, read.commit, read.published);
   return { changeSetId, buildId, version, summary, buildError, changes, warnings, content: after };
 }
 
@@ -1127,6 +1127,12 @@ export async function refreshChange(accountId: string, changeSetId: string) {
 /** On a build the builder answered 404 for: it keeps its builds in memory, so it lost this one in a restart. */
 const LOST_BUILD = "The builder restarted and lost this build.";
 
+/** The site's published content while its branch still stands at `commit`, or null. */
+async function publishedAt(site: ToolSite, commit: string): Promise<RawContent | null> {
+  const read = await readSite(site).catch(() => null);
+  return read?.commit === commit ? read.published : null;
+}
+
 /**
  * Starts a draft's lost build again, of the same version on the same base
  * commit, and marks the lost one FAILED. Once per version: a version lost a
@@ -1152,7 +1158,7 @@ async function rebuildLost(changeSet: Awaited<ReturnType<typeof ownedChange>>, l
   const error =
     next === "again"
       ? builderFailure("build", LOST_BUILD, { slug: changeSet.site.slug, buildId: lost.id })
-      : await startBuild(changeSet.site, next.id, asOps(changeSet.ops), baseCommit);
+      : await startBuild(changeSet.site, next.id, asOps(changeSet.ops), baseCommit, await publishedAt(changeSet.site, baseCommit));
   if (error) {
     await prisma.changeSet.updateMany({ where: { id: changeSet.id, version: changeSet.version, status: { in: [...PENDING] } }, data: { status: "DRAFT", error } });
   }
@@ -1194,7 +1200,7 @@ export async function publishChange(ctx: ToolContext, changeSetId: string, build
     }
   }
   // The draft's own photos go into the commit with its content.
-  const media = await draftMedia(changeSet.siteId, sent);
+  const media = await draftMedia(changeSet.siteId, read.commit === changeSet.baseCommit ? read.published : null, sent);
   let commit: string | null;
   try {
     ({ commit } = await withMedia(changeSet.site, () =>
@@ -1294,10 +1300,11 @@ async function recordPublish(
     // The publish stands whatever happens here: a draft this can't build now is
     // rebased and built at the site's next read.
     try {
-      const draft = await syncDraft(changeSet.site, await readSite(changeSet.site));
+      const now = await readSite(changeSet.site);
+      const draft = await syncDraft(changeSet.site, now);
       if (draft && draft.builds.length === 0) {
         const fresh = await prisma.build.create({ data: { siteId: draft.siteId, changeSetId: draft.id, baseCommit: draft.baseCommit, draftVersion: draft.version } });
-        await startBuild(changeSet.site, fresh.id, asOps(draft.ops), draft.baseCommit);
+        await startBuild(changeSet.site, fresh.id, asOps(draft.ops), draft.baseCommit, now.published);
       }
     } catch (err) {
       console.error(JSON.stringify({ event: "leftover_draft_not_built", slug: changeSet.site.slug, message: (err as Error).message }));

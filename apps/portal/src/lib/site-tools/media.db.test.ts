@@ -382,6 +382,29 @@ describe("a photo swapped on the Editor's canvas", () => {
     expect((typed.content.gallery as Array<{ alt: string }>)[1].alt).toBe("upload:abcdefghij1234");
   });
 
+  it("is not sent once the draft has taken it out again, nor when the site has it already", async () => {
+    const { ctx, site } = await siteAccount();
+    const bytes = await jpeg(1600, 1200);
+    const photo = await tools.uploadMedia(ctx, { bytes, name: "a.jpg" });
+    const entry = { id: "stand", src: `upload:${photo.id}`, alt: "The repair stand" };
+    const save = (op: object) => tools.saveDraft(ctx, site.id, { ops: [op] });
+    const { content } = await save({ op: "add", address: "gallery", value: entry });
+    expect(builder.previews.at(-1)?.media).toHaveLength(1);
+    await save({ op: "move", address: "gallery/stand", before: "front-window" });
+    expect(builder.previews.at(-1)?.media).toHaveLength(1);
+    await save({ op: "replace", address: "team/ana-ruiz/role", value: "Founder" });
+    await save({ op: "remove", address: "gallery/stand" });
+    expect(builder.previews.at(-1)?.media).toEqual([]);
+
+    // Published, then taken out and put back in one draft.
+    await prisma.changeSet.updateMany({ data: { status: "DISCARDED" } });
+    builder.content = { ...structuredClone(CONTENT), gallery: content.gallery };
+    await save({ op: "remove", address: "gallery/stand" });
+    const again = await tools.uploadMedia(ctx, { bytes, name: "a.jpg" });
+    await save({ op: "add", address: "gallery", value: { ...entry, src: `upload:${again.id}` }, before: "front-window" });
+    expect(builder.previews.at(-1)?.media).toEqual([]);
+  });
+
   it("refuses another site's photo", async () => {
     const { ctx, site } = await siteAccount();
     const other = await siteAccount();
