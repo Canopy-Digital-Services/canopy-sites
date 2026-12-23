@@ -848,6 +848,91 @@ describe("saveDraft (the canvas)", () => {
   });
 });
 
+describe("adding and removing lines on the canvas", () => {
+  const LIST = "pages/home/sections/plan/cards";
+  const plan = (...titles: string[]) => titles.map((title, i) => ({ id: `line-${i + 1}`, title }));
+  const withPlan = (cards = plan("A free draft", "A team on one site")) => {
+    builder.content = {
+      ...structuredClone(CONTENT),
+      pages: [{ id: "home", path: "/", title: "Home", description: "Home.", sections: [{ id: "plan", cards }, { id: "steps", cards: plan("Talk") }] }],
+    };
+    builder.guide = `---\ncounts:\n  ${LIST}: 3\n---\n`;
+  };
+  const cardsOf = async (accountId: string, siteId: string) => {
+    const view = await tools.getDraftView(accountId, siteId);
+    return (view.content.pages as Array<{ sections: Array<{ cards: Array<{ id: string; title: string }> }> }>)[0].sections[0].cards;
+  };
+
+  it("offers only the lists the guide counts", async () => {
+    withPlan();
+    const { ctx, site } = await siteAccount();
+    expect(await tools.getLineLists(ctx.accountId, site.id)).toEqual([{ address: LIST, key: "title", ids: ["line-1", "line-2"], max: 3 }]);
+  });
+
+  it("adds a line where the owner asks, with an id from its text, to the draft", async () => {
+    withPlan();
+    const { ctx, site } = await siteAccount();
+    const a = await tools.addLine(ctx, site.id, { list: LIST, text: "  Up to  two people editing ", before: "line-2" });
+    expect(a).toMatchObject({ version: 1, summary: "Added Up to two people editing" });
+    expect(a.lines[0].ids).toEqual(["line-1", "up-to-two-people-editing", "line-2"]);
+    expect(await cardsOf(ctx.accountId, site.id)).toEqual([
+      { id: "line-1", title: "A free draft" },
+      { id: "up-to-two-people-editing", title: "Up to two people editing" },
+      { id: "line-2", title: "A team on one site" },
+    ]);
+  });
+
+  it("holds a list to its count, and refuses an empty line, a list it doesn't offer, and a line gone from the list", async () => {
+    withPlan();
+    const { ctx, site } = await siteAccount();
+    await expect(tools.addLine(ctx, site.id, { list: LIST, text: "   " })).rejects.toThrow("A new line can't be empty.");
+    await expect(tools.addLine(ctx, site.id, { list: "pages/home/sections/steps/cards", text: "Plan" })).rejects.toMatchObject({ outOfLane: true });
+    await expect(tools.addLine(ctx, site.id, { list: LIST, text: "Menus", before: "gone" })).rejects.toThrow("That line isn't on the list any more.");
+    await tools.addLine(ctx, site.id, { list: LIST, text: "Menus" });
+    await expect(tools.addLine(ctx, site.id, { list: LIST, text: "Events" })).rejects.toThrow("This list holds up to 3 lines.");
+    expect((await cardsOf(ctx.accountId, site.id)).map((c) => c.id)).toEqual(["line-1", "line-2", "menus"]);
+  });
+
+  it("removes a line, keeps the last one, and leaves no draft when a new line is taken off again", async () => {
+    withPlan();
+    const { ctx, site } = await siteAccount();
+    const added = await tools.addLine(ctx, site.id, { list: LIST, text: "Menus" });
+    const undone = await tools.removeLine(ctx, site.id, { entry: `${LIST}/menus` });
+    expect(undone).toMatchObject({ changeSetId: null });
+    expect(await prisma.changeSet.findUniqueOrThrow({ where: { id: added.changeSetId! } })).toMatchObject({ status: "DISCARDED" });
+    const removed = await tools.removeLine(ctx, site.id, { entry: `${LIST}/line-1` });
+    expect(removed).toMatchObject({ summary: "Removed A free draft" });
+    expect(removed.lines[0].ids).toEqual(["line-2"]);
+    await expect(tools.removeLine(ctx, site.id, { entry: `${LIST}/line-2` })).rejects.toThrow("A list keeps at least one line.");
+    await expect(tools.removeLine(ctx, site.id, { entry: `${LIST}/line-1` })).rejects.toThrow("That line isn't on the list any more.");
+    await expect(tools.removeLine(ctx, site.id, { entry: "pages/home/sections/steps/cards/line-1" })).rejects.toMatchObject({ outOfLane: true });
+  });
+
+  it("offers nothing on a list the site fixes or locks, and refuses it there too", async () => {
+    withPlan();
+    const { ctx, site } = await siteAccount();
+    await prisma.site.update({ where: { id: site.id }, data: { fixedLists: [LIST] } });
+    expect(await tools.getLineLists(ctx.accountId, site.id)).toEqual([]);
+    await expect(tools.addLine(ctx, site.id, { list: LIST, text: "Menus" })).rejects.toMatchObject({ outOfLane: true });
+    await prisma.site.update({ where: { id: site.id }, data: { fixedLists: [], lockedFields: ["pages/home/sections/plan/cards/*/title"] } });
+    expect(await tools.getLineLists(ctx.accountId, site.id)).toEqual([]);
+    await expect(tools.removeLine(ctx, site.id, { entry: `${LIST}/line-1` })).rejects.toMatchObject({ outOfLane: true });
+    expect(await prisma.changeSet.count()).toBe(0);
+  });
+
+  it("is the account's own site only, and its author's draft only", async () => {
+    withPlan();
+    const a = await siteAccount();
+    const b = await siteAccount();
+    await expect(tools.addLine(b.ctx, a.site.id, { list: LIST, text: "Menus" })).rejects.toThrow("No such site.");
+    await expect(tools.removeLine(b.ctx, a.site.id, { entry: `${LIST}/line-1` })).rejects.toThrow("No such site.");
+    await expect(tools.getLineLists(b.ctx.accountId, a.site.id)).rejects.toThrow("No such site.");
+    const other = await createMember(a.account.id);
+    await tools.addLine(a.ctx, a.site.id, { list: LIST, text: "Menus" });
+    await expect(tools.removeLine({ ...a.ctx, userId: other.id }, a.site.id, { entry: `${LIST}/line-1` })).rejects.toBeInstanceOf(ToolError);
+  });
+});
+
 describe("the canvas and the preview page (PRD D47)", () => {
   const PAGES = [
     { id: "home", path: "/", title: "Home", description: "The home page.", sections: [] },

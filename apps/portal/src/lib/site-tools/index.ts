@@ -64,6 +64,7 @@ import { builderFailure } from "./builder-failure";
 import { pageText, type PageText } from "./page-text";
 import { changedFields, type FieldChange } from "./changes";
 import { formIssues, formPath, formsIn } from "./forms";
+import { lineId, lineLists, type LineList } from "./lines";
 import { fetchLivePage, pageLinks } from "./live-page";
 import { draftNotice, editingNotice } from "@/lib/site-hold-policy";
 import { currentHold, extendHold, releaseHold, takeHold } from "./hold";
@@ -71,6 +72,7 @@ import { draftMedia, forgetMedia, isUploadRef, LowResolution, mediaBytes, placeU
 
 
 export type { FieldChange } from "./changes";
+export type { LineList } from "./lines";
 
 /** A content issue, with the address of the field it is about when there is one. */
 export type ToolIssue = ContentIssue & { address?: string };
@@ -793,6 +795,8 @@ async function draftView(site: ToolSite) {
     published: read.published,
     content,
     guide: read.guide,
+    /** The lists the canvas offers + and − on (`lines.ts`). */
+    lines: linesOf(site, content, read.guide),
     pending: pending
       ? {
           id: pending.id,
@@ -998,6 +1002,75 @@ export async function saveDraft(ctx: ToolContext, siteId: string, input: { ops: 
     ops: swaps ? (draftContent) => placeUploads(site.id, draftContent, ops, input.allowLowResolution === true) : ops,
     allowNoop: true,
   });
+}
+
+/** The lists the canvas offers + and − on, in the content a write left (`lines.ts`). */
+const linesOf = (site: Site, content: RawContent, guide: SiteGuide) => lineLists(content, guide.counts, { locked: site.lockedFields, fixed: site.fixedLists });
+
+/**
+ * Adds a line to a list the canvas offers + on (`lines.ts`), before the entry with id `before` or at the end, with
+ * the text the owner typed. The tool layer makes the entry, its id from the text; the client names only the list.
+ * Refused for a list that isn't offered and for one that is full. Saves to the draft like any canvas edit.
+ */
+export async function addLine(
+  ctx: ToolContext,
+  siteId: string,
+  input: { list: string; text: string; before?: string },
+): Promise<DraftWriteResult & { lines: LineList[] }> {
+  const site = await ownedSite(ctx.accountId, siteId);
+  await requireEdit(site.id, ctx);
+  if (isRateLimited(`site-tools:save:${ctx.accountId}`, SAVES_PER_HOUR, HOUR)) {
+    throw new ToolError("Too many changes in the last hour. Try again later.");
+  }
+  const text = String(input.text ?? "").replace(/\s+/g, " ").trim();
+  if (!text) throw new ToolError("A new line can't be empty.");
+  const read = await readSite(site);
+  const result = await writeDraft(site, ctx, read, {
+    allowNoop: false,
+    ops: (draftContent) => {
+      const list = linesOf(site, draftContent, read.guide).find((l) => l.address === String(input.list));
+      if (!list) throw new ToolError("Lines can't be added to this list here.", undefined, { outOfLane: true });
+      if (list.ids.length >= list.max) throw new ToolError(`This list holds up to ${list.max} lines.`);
+      const before = input.before === undefined ? undefined : String(input.before);
+      if (before !== undefined && !list.ids.includes(before)) throw new ToolError("That line isn't on the list any more.");
+      const value = { id: lineId(text, list.ids), [list.key]: text };
+      return [{ op: "add", address: list.address, value, ...(before ? { before } : {}) }];
+    },
+  });
+  return { ...result, lines: linesOf(site, result.content, read.guide) };
+}
+
+/**
+ * Removes a line from a list the canvas offers − on (`lines.ts`), by the entry's address. Refused for a list that
+ * isn't offered, and for its last line: a list the canvas edits keeps at least one.
+ */
+export async function removeLine(ctx: ToolContext, siteId: string, input: { entry: string }): Promise<DraftWriteResult & { lines: LineList[] }> {
+  const site = await ownedSite(ctx.accountId, siteId);
+  await requireEdit(site.id, ctx);
+  if (isRateLimited(`site-tools:save:${ctx.accountId}`, SAVES_PER_HOUR, HOUR)) {
+    throw new ToolError("Too many changes in the last hour. Try again later.");
+  }
+  const entry = String(input.entry ?? "");
+  const cut = entry.lastIndexOf("/");
+  const address = entry.slice(0, cut);
+  const id = entry.slice(cut + 1);
+  const read = await readSite(site);
+  const result = await writeDraft(site, ctx, read, {
+    allowNoop: false,
+    ops: (draftContent) => {
+      const list = linesOf(site, draftContent, read.guide).find((l) => l.address === address);
+      if (!list) throw new ToolError("Lines can't be removed from this list here.", undefined, { outOfLane: true });
+      if (!list.ids.includes(id)) throw new ToolError("That line isn't on the list any more.");
+      if (list.ids.length <= 1) throw new ToolError("A list keeps at least one line.");
+      return [{ op: "remove", address: entry }];
+    },
+  });
+  return { ...result, lines: linesOf(site, result.content, read.guide) };
+}
+
+/** The lists the canvas offers + and − on, in the site's draft as it stands. */
+export async function getLineLists(accountId: string, siteId: string): Promise<LineList[]> {
+  return (await draftView(await ownedSite(accountId, siteId))).lines;
 }
 
 /** A change the account owns, or a ToolError that reveals nothing else. */
