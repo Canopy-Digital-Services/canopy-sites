@@ -15,14 +15,15 @@ vi.mock("@/lib/builder-client", async () => ({
 
 const { BuilderError } = await import("@/lib/builder-client");
 const { accountHasGallery } = await import("@/lib/site-tools");
+const { NotLiveYet } = await import("@/components/sites/not-live-yet");
 const { default: ImagesPage } = await import("./page");
 
 const GALLERY = [{ id: "shop", src: "images/gallery/shop.jpg", alt: "The shop" }];
 const reads = (content: Record<string, unknown>) => async () => ({ commit: "a".repeat(40), content, guide: null, contractVersion: null });
 
-async function owner() {
+async function owner(productionHostnames = ["bakery.example"]) {
   const { account, user } = await createAccount({ planCode: "SITES" });
-  const site = await createSite(account.id);
+  const site = await createSite(account.id, { productionHostnames });
   await prisma.site.update({ where: { id: site.id }, data: { repoUrl: "https://github.com/example/site" } });
   await signInAs(user.id);
   return account.id;
@@ -41,6 +42,15 @@ describe("the Images page", () => {
       fetchContent.mockImplementation(reads({ gallery }));
       await expect(ImagesPage()).resolves.toBeTruthy();
     }
+  });
+
+  it("offers no editing to a site that isn't live, whose edits couldn't be previewed or published", async () => {
+    fetchContent.mockImplementation(reads({ gallery: GALLERY }));
+    await owner();
+    expect((await ImagesPage()).type).not.toBe(NotLiveYet);
+    resetRequest();
+    await owner([]);
+    expect((await ImagesPage()).type).toBe(NotLiveYet);
   });
 
   it("is a 404 for a site without one, and for an account with no site", async () => {

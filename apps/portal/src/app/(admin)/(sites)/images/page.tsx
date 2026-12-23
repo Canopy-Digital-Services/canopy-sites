@@ -6,10 +6,12 @@ import { getAccountSite } from "@/lib/data-access/sites";
 import { builderConfigured } from "@/lib/builder-client";
 import { getDraftView, getSiteEditing, ToolError } from "@/lib/site-tools";
 import { BUILDER_FAILED } from "@/lib/site-tools/builder-failure";
+import { liveSite } from "@/lib/site-live";
 import { photoListAt } from "@/lib/site-tools/photo-lists";
 import { PageContent } from "@/components/patterns/page-content";
 import { PageHeader } from "@/components/patterns/page-header";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { NotLiveYet } from "@/components/sites/not-live-yet";
 import { PhotoGrid } from "@/components/sites/photo-grid";
 import { BlockedNotice, SiteHoldProvider } from "@/components/sites/site-hold";
 
@@ -39,6 +41,7 @@ export default async function ImagesPage() {
   }
 
   if (!photoListAt(view.published, view.guide, "gallery")) notFound();
+  if (!liveSite(site)) return <NotLiveYet title="Images" />;
   const gallery = photoListAt(view.content, view.guide, "gallery");
   // Who has the site as the page renders (PRD D64). Opening the page takes nothing.
   const editing = await getSiteEditing(accountId, session.user.id);

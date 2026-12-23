@@ -12,6 +12,7 @@ import { PageContent } from "@/components/patterns/page-content";
 import { PageHeader } from "@/components/patterns/page-header";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Button } from "@/components/ui/button";
+import { NotLiveYet } from "@/components/sites/not-live-yet";
 import { SiteHoldProvider } from "@/components/sites/site-hold";
 import { QuickEditWorkspace } from "./quick-edit-workspace";
 import { PagesCard, PagesCardSkeleton, type EditorPage } from "./pages-card";
@@ -39,7 +40,8 @@ export default async function QuickEditPage() {
 
   // Where the site is live: /demo for the demo, a client site's production hostname (PRD D47).
   const live = liveSite(site);
-  const liveUrl = live ? liveAddress(live, "/").replace(/\/$/, "") : null;
+  if (!live) return <NotLiveYet title="Quick Edit" />;
+  const liveUrl = liveAddress(live, "/").replace(/\/$/, "");
   const [changes, requests, editing] = await Promise.all([
     getEditorChanges(accountId, session.user.id),
     listOwnHelpRequests(accountId),
@@ -61,14 +63,12 @@ export default async function QuickEditPage() {
         <PageHeader
           title="Quick Edit"
           actions={
-            liveUrl ? (
-              <Button variant="outline" asChild>
-                <a href={liveUrl} target="_blank" rel="noopener">
-                  View site
-                  <ExternalLink className="h-4 w-4" />
-                </a>
-              </Button>
-            ) : null
+            <Button variant="outline" asChild>
+              <a href={liveUrl} target="_blank" rel="noopener">
+                View site
+                <ExternalLink className="h-4 w-4" />
+              </a>
+            </Button>
           }
         />
         <SiteHoldProvider initial={editing}>

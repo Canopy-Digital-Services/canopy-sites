@@ -9,6 +9,7 @@ import { liveSite } from "@/lib/site-live";
 import { PageContent } from "@/components/patterns/page-content";
 import { PageHeader } from "@/components/patterns/page-header";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { NotLiveYet } from "@/components/sites/not-live-yet";
 import { BehindGlass, SiteHoldProvider } from "@/components/sites/site-hold";
 import { CanvasEditor, type CanvasPage } from "./canvas-editor";
 
@@ -28,6 +29,7 @@ export default async function EditorPage() {
   const header = <PageHeader title="Editor" />;
 
   const live = site ? liveSite(site) : null;
+  if (site && !live) return <NotLiveYet title="Editor" />;
   if (!site || !live || !builderConfigured()) {
     return (
       <PageContent width="wide">
