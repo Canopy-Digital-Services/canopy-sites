@@ -265,11 +265,11 @@ async function siteStanding(siteId: string, userId: string | null): Promise<Omit
 /**
  * Who has the account's site, for an editing page as it renders. Takes
  * nothing: looking at a page never holds a site, so a prefetch or a reload
- * can't lock anyone out. Null for an account without a site.
+ * can't lock anyone out. Nobody has it for an account without a site.
  */
-export async function getSiteEditing(accountId: string, userId: string): Promise<SiteEditing | null> {
+export async function getSiteEditing(accountId: string, userId: string): Promise<SiteEditing> {
   const site = await prisma.site.findUnique({ where: { accountId }, select: { id: true } });
-  if (!site) return null;
+  if (!site) return { by: null, marker: "", hasDraft: false, draftBy: null, draftSummary: null };
   const [by, standing] = await Promise.all([otherEditor(site.id, userId), siteStanding(site.id, userId)]);
   return { by, ...standing };
 }

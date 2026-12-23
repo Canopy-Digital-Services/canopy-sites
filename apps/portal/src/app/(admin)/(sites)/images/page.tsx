@@ -41,7 +41,7 @@ export default async function ImagesPage() {
   if (!photoListAt(view.published, view.guide, "gallery")) notFound();
   const gallery = photoListAt(view.content, view.guide, "gallery");
   // Who has the site as the page renders (PRD D64). Opening the page takes nothing.
-  const editing = (await getSiteEditing(accountId, session.user.id)) ?? { by: null, marker: "", hasDraft: false, draftBy: null, draftSummary: null };
+  const editing = await getSiteEditing(accountId, session.user.id);
 
   return (
     <PageContent width="wide">

@@ -261,7 +261,7 @@ export function SiteNotice({ title, previewHref }: { title: string; previewHref?
   );
 }
 
-/** The same line above a page's content that stays in view, for a page longer than a screen. Nothing when this person can edit. */
+/** The same, for whoever has the site or its draft now. Nothing when this person can edit. */
 export function BlockedNotice({ previewHref }: { previewHref: string }) {
   const hold = useSiteHold();
   const title = blockedNotice(hold);

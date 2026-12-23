@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { QuickEditChat } from "@/components/sites/quick-edit-chat";
-import { blockedNotice, SiteNotice, useSiteHold } from "@/components/sites/site-hold";
+import { blockedNotice, BlockedNotice, useSiteHold } from "@/components/sites/site-hold";
 import { useDraftBuild, type DraftState } from "@/components/sites/use-draft-build";
 import { previewBuilding } from "@/lib/draft-build";
 import { NEW_FORM_OPENING } from "@/lib/quick-edit/new-form";
@@ -16,8 +16,7 @@ type Pending = DraftState & { id: string; version: number };
 
 /** New form: Quick Edit in a dialog, started on making one. The form goes live as any change does, from Preview. */
 export function NewFormButton({ siteId, pending }: { siteId: string; pending: Pending | null }) {
-  const hold = useSiteHold();
-  const blocked = blockedNotice(hold);
+  const blocked = blockedNotice(useSiteHold());
   const previewHref = `/preview/${siteId}`;
 
   return (
@@ -42,7 +41,7 @@ export function NewFormButton({ siteId, pending }: { siteId: string; pending: Pe
           <Image src="/illustrations/canopy-boy.svg" alt="" width={409} height={656} unoptimized className="h-16 w-auto shrink-0" />
           <DialogTitle>New form</DialogTitle>
         </DialogHeader>
-        {blocked ? <SiteNotice title={blocked} previewHref={hold.hasDraft ? previewHref : undefined} /> : null}
+        <BlockedNotice previewHref={previewHref} />
         {/* Mounted while blocked, so a conversation is still there when the site is free. */}
         <div hidden={blocked !== null} className={blocked ? undefined : "flex min-h-0 flex-1 flex-col gap-4"}>
           <QuickEditChat

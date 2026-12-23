@@ -40,14 +40,13 @@ export default async function QuickEditPage() {
   // Where the site is live: /demo for the demo, a client site's production hostname (PRD D47).
   const live = liveSite(site);
   const liveUrl = live ? liveAddress(live, "/").replace(/\/$/, "") : null;
-  const [changes, requests, held] = await Promise.all([
+  const [changes, requests, editing] = await Promise.all([
     getEditorChanges(accountId, session.user.id),
     listOwnHelpRequests(accountId),
     // Who has the site as the page renders (PRD D64). Opening the page takes nothing: the site
     // becomes this person's when they send a message.
     getSiteEditing(accountId, session.user.id),
   ]);
-  const editing = held ?? { by: null, marker: "", hasDraft: false, draftBy: null, draftSummary: null };
   // Not awaited: reading content fetches from GitHub, so the page renders
   // at once and the pages list and the examples stream in.
   const view: Promise<ContentView | Error> = getContentView(accountId).catch((err: unknown) =>
