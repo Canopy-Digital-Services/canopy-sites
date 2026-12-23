@@ -112,7 +112,8 @@ const PENDING = ["DRAFT", "PREVIEWED"] as const;
 export const PROPOSALS_PER_HOUR = 40;
 /** Canvas saves come a field at a time, so they get far more room than a model's proposals. */
 export const SAVES_PER_HOUR = 600;
-export const UPLOADS_PER_HOUR = 40;
+/** An owner filling a gallery sends all of its photos in one sitting, and some of them twice. */
+export const UPLOADS_PER_HOUR = 120;
 /** Framings from the photo tool: each Done in it is one. */
 export const CROPS_PER_HOUR = 120;
 const MAX_DRAFT_OPS = 200;
@@ -137,7 +138,8 @@ const AddressOpSchema = z
   })
   .strict();
 const ProposalOpsSchema = z.array(PointerOpSchema).min(1, "A change needs at least one op").max(50);
-const SaveOpsSchema = z.array(AddressOpSchema).min(1, "A change needs at least one op").max(50);
+/** As many as a gallery holds: photos picked together are added in one save. */
+const SaveOpsSchema = z.array(AddressOpSchema).min(1, "A change needs at least one op").max(60);
 
 /** A draft op as stored: an address op, and the summary of the proposal it came in, if any. */
 type DraftOp = AddressOp & { summary?: string };
@@ -1030,8 +1032,20 @@ export async function cropMedia(ctx: ToolContext, input: { id: string; crop: unk
   }
 }
 
+/** Whether an op puts a staged photo in a photo field, however deep in its value. The same words typed into a text field are text. */
+function placesUpload(op: AddressOp): boolean {
+  const holds = (value: unknown, address: string): boolean => {
+    if (typeof value === "string") return isUploadRef(value) && fieldInfo(address)?.kind === "image";
+    if (value === null || typeof value !== "object") return false;
+    // A list's entries are addressed by id; which one it is doesn't change what its fields are.
+    if (Array.isArray(value)) return value.some((entry) => holds(entry, `${address}/entry`));
+    return Object.entries(value).some(([key, inner]) => holds(inner, `${address}/${key}`));
+  };
+  return holds(op.value, op.op === "add" ? `${op.address}/entry` : op.address);
+}
+
 /**
- * Saves canvas edits to the site's draft (PRD D38). The last write to a
+ * Saves edits made on the canvas or in the Images tab to the site's draft (PRD D38). The last write to a
  * field wins. Saving a field back to its published value drops that edit;
  * undoing every edit drops the draft.
  */
@@ -1045,10 +1059,9 @@ export async function saveDraft(ctx: ToolContext, siteId: string, input: { ops: 
   if (!parsed.success) throw shapeError(parsed.error);
   const read = await readSite(site);
   const ops = parsed.data as AddressOp[];
-  // The canvas swapping a photo (media.ts). Only in a photo field: the same words typed into a text field are text.
-  const swaps = ops.some((op) => isUploadRef(op.value) && fieldInfo(op.address)?.kind === "image");
+  // A photo placed (media.ts): the canvas swapping one, or an entry added with one in it.
   return writeDraft(site, ctx, read, {
-    ops: swaps ? (draftContent) => placeUploads(site.id, draftContent, ops, input.allowLowResolution === true) : ops,
+    ops: ops.some(placesUpload) ? (draftContent) => placeUploads(site.id, draftContent, ops, input.allowLowResolution === true) : ops,
     allowNoop: true,
   });
 }

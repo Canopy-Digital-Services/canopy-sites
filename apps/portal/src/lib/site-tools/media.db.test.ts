@@ -133,7 +133,8 @@ describe("uploadMedia", () => {
   it("is rate limited per account", async () => {
     const { ctx } = await siteAccount();
     const bytes = await jpeg(600, 600);
-    for (let i = 0; i < tools.UPLOADS_PER_HOUR; i++) await tools.uploadMedia(ctx, { bytes, name: "a.jpg" });
+    // A file that is no photo counts like one, and is refused without the work of making a master.
+    for (let i = 0; i < tools.UPLOADS_PER_HOUR; i++) await tools.uploadMedia(ctx, { bytes: Buffer.from("no photo"), name: "a.jpg" }).catch(() => {});
     await expect(tools.uploadMedia(ctx, { bytes, name: "a.jpg" })).rejects.toThrow(/a lot of photos/);
   });
 
@@ -367,6 +368,18 @@ describe("a photo swapped on the Editor's canvas", () => {
     const saved = await tools.saveDraft(ctx, site.id, { ops: [{ op: "replace", address: "team/ana-ruiz/role", value: "upload:abcdefghij1234" }] });
     const cs = await prisma.changeSet.findUniqueOrThrow({ where: { id: saved.changeSetId as string } });
     expect(cs.ops).toEqual([{ op: "replace", address: "team/ana-ruiz/role", value: "upload:abcdefghij1234" }]);
+  });
+
+  it("inside an added entry gets its path too, and only where the entry has a photo field", async () => {
+    const { ctx, site } = await siteAccount();
+    const photo = await tools.uploadMedia(ctx, { bytes: await jpeg(1600, 1200), name: "a.jpg" });
+    const add = (value: object) => tools.saveDraft(ctx, site.id, { ops: [{ op: "add", address: "gallery", value, before: "front-window" }] });
+    const placed = await add({ id: "stand", src: `upload:${photo.id}`, alt: "The repair stand" });
+    const row = await prisma.siteMedia.findUniqueOrThrow({ where: { id: photo.id } });
+    expect((placed.content.gallery as unknown[])[0]).toEqual({ id: "stand", src: `images/gallery/stand-${row.sha256.slice(0, 8)}.jpg`, alt: "The repair stand" });
+
+    const typed = await add({ id: "words", src: "images/gallery/words.jpg", alt: "upload:abcdefghij1234" });
+    expect((typed.content.gallery as Array<{ alt: string }>)[1].alt).toBe("upload:abcdefghij1234");
   });
 
   it("refuses another site's photo", async () => {

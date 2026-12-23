@@ -142,13 +142,13 @@ export async function forgetMedia(siteId: string, photos: DraftPhoto[]): Promise
 }
 
 /** Staged photos as the model is shown them (PRD D33): what each is, and a small copy to look at. */
-export async function photosForModel(siteId: string, ids: string[]): Promise<Array<StagedPhoto & { view: Buffer }>> {
+export async function photosForModel(siteId: string, ids: string[]): Promise<Array<StagedPhoto & { sha256: string; view: Buffer }>> {
   if (ids.length === 0) return [];
   const rows = await prisma.siteMedia.findMany({ where: { siteId, id: { in: ids.map(String) } } });
-  const out: Array<StagedPhoto & { view: Buffer }> = [];
+  const out: Array<StagedPhoto & { sha256: string; view: Buffer }> = [];
   for (const id of ids) {
     const row = rows.find((r) => r.id === id);
-    if (row) out.push({ id: row.id, name: row.name, width: row.width, height: row.height, view: await modelView(Buffer.from(row.bytes)) });
+    if (row) out.push({ id: row.id, name: row.name, width: row.width, height: row.height, sha256: row.sha256, view: await modelView(Buffer.from(row.bytes)) });
   }
   return out;
 }
