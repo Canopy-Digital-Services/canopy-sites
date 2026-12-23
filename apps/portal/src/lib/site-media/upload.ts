@@ -6,6 +6,8 @@
 
 export const PHOTO_UPLOAD_PATH = "/site-photos";
 export const PHOTO_NAME_HEADER = "X-Photo-Name";
+/** On a photo the portal shows (`photoSrc`): the size the site keeps it at, "1800x1200". The copy itself may be smaller. */
+export const PHOTO_SIZE_HEADER = "X-Photo-Size";
 export const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
 /** How many photos one Quick Edit message carries. */
 export const PHOTOS_PER_MESSAGE = 4;

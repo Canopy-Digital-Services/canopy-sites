@@ -19,6 +19,7 @@ import {
   publishChange,
   refreshChange,
   saveDraft,
+  adjustPhoto as adjustPhotoAt,
   cropMedia,
   ToolError,
   type FieldChange,
@@ -260,7 +261,10 @@ const HERE_ALREADY = "That photo is already here.";
 
 /** Saves ops to a list of photos (the Images tab, Epic 50). `saveDraft` holds every check. */
 async function savePhotos(ctx: ToolContext, siteId: string, list: string, ops: AddressOp[], allowLowResolution = false): Promise<SavedPhotos> {
-  const result = await saveDraft(ctx, siteId, { ops, allowLowResolution });
+  return savedPhotos(ctx, list, await saveDraft(ctx, siteId, { ops, allowLowResolution }));
+}
+
+async function savedPhotos(ctx: ToolContext, list: string, result: Awaited<ReturnType<typeof saveDraft>>): Promise<SavedPhotos> {
   return {
     photos: photoListAt(result.content, { counts: {} }, list)?.photos ?? [],
     marker: await getSiteMarker(ctx.accountId),
@@ -353,6 +357,22 @@ export async function replacePhoto(input: {
       { op: "replace", address: `${entry}/alt`, value: alt },
     ];
     return { success: true, ...(await savePhotos(ctx, siteId, list, ops, input.allowLowResolution === true)) };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+/** Frames a photo of a list where it stands (the photo tool), published or not. Its alt text stays. */
+export async function adjustPhoto(input: { siteId: string; list: string; id: string; crop: unknown; allowLowResolution?: boolean }): Promise<Result<SavedPhotos>> {
+  try {
+    const ctx = await context("EDITOR");
+    const list = requireId(input?.list, "list");
+    const saved = await adjustPhotoAt(ctx, requireId(input.siteId, "siteId"), {
+      address: `${list}/${requireId(input.id)}/src`,
+      crop: input.crop,
+      allowLowResolution: input.allowLowResolution === true,
+    });
+    return { success: true, ...(await savedPhotos(ctx, list, saved)) };
   } catch (err) {
     return failure(err);
   }

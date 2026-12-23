@@ -67,6 +67,18 @@ describe("GET /site-photos", () => {
     expect(asked[0].searchParams.get("branch")).toBe(site.defaultBranch);
   });
 
+  it("says the size the site keeps a photo at, whatever the size of the copy", async () => {
+    const { user, site } = await siteAccount();
+    await signInAs(user.id);
+    expect((await get(site.id, REPO_PHOTO, "large")).headers.get("x-photo-size")).toBe("1200x900");
+    // On its side by its orientation, and larger than a photo that went through preflight.
+    const sideways = await sharp({ create: { width: 4800, height: 3000, channels: 3, background: "#f00" } }).withMetadata({ orientation: 6 }).jpeg().toBuffer();
+    answer = async () => new Response(new Uint8Array(sideways));
+    const res = await get(site.id, REPO_PHOTO, "large");
+    expect(res.headers.get("x-photo-size")).toBe("1500x2400");
+    expect(await shown(res)).toMatchObject({ width: 1000, height: 1600 });
+  });
+
   it("shows a staged photo before it is published, and never another site's", async () => {
     const { user, site } = await siteAccount();
     const other = await siteAccount();

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import sharp, { type Sharp } from "sharp";
-import type { Crop } from "./framing";
+import type { Crop, Size } from "./framing";
 import { MAX_PHOTO_BYTES } from "./upload";
 
 /**
@@ -127,20 +127,29 @@ export async function modelView(master: Buffer): Promise<Buffer> {
     .toBuffer();
 }
 
+/** An image shown in the portal, with the size its master has: the photo tool measures its zoom on that, not on the copy. */
+export interface PortalView {
+  bytes: Buffer;
+  master: Size;
+}
+
 /**
  * An image for a page of the portal to show, as WebP: `small` for a grid of
  * them, or large enough to look at on its own. Null for a file that isn't an
  * image. It may come straight from a site's repo, which never went through
  * preflight, so its orientation is applied and its size is held here.
  */
-export async function portalView(image: Buffer, size: "small" | "large"): Promise<Buffer | null> {
+export async function portalView(image: Buffer, size: "small" | "large"): Promise<PortalView | null> {
   const edge = size === "small" ? SMALL_EDGE : LARGE_EDGE;
-  return sharp(image, { limitInputPixels: 100_000_000, pages: 1 })
-    .rotate()
-    .resize({ width: edge, height: edge, fit: "inside", withoutEnlargement: true })
-    .webp({ quality: 78 })
-    .toBuffer()
-    .catch(() => null);
+  const source = () => sharp(image, { limitInputPixels: 100_000_000, pages: 1 });
+  try {
+    const { autoOrient: upright } = await source().metadata();
+    const kept = Math.min(1, MASTER_EDGE / Math.max(upright.width, upright.height));
+    const bytes = await source().rotate().resize({ width: edge, height: edge, fit: "inside", withoutEnlargement: true }).webp({ quality: 78 }).toBuffer();
+    return { bytes, master: { width: Math.round(upright.width * kept), height: Math.round(upright.height * kept) } };
+  } catch {
+    return null;
+  }
 }
 
 // Size per slot: in slots.ts, which a browser can load too (the photo tool keeps its zoom above the floor).

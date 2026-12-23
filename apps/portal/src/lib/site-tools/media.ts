@@ -36,8 +36,8 @@ export const uploadRef = (id: string) => `upload:${id}`;
 
 /** A photo no draft uses is kept this long, for the conversation it was sent in. */
 const UNUSED_MS = 24 * 60 * 60 * 1000;
-/** A site's gallery holds at most this many, so nobody needs more waiting. */
-const MAX_STAGED = 60;
+/** A full gallery's photos, and each of them framed once. */
+const MAX_STAGED = 120;
 
 export interface StagedPhoto {
   id: string;
@@ -65,6 +65,12 @@ export async function cropStaged(siteId: string, userId: string | null, sourceId
   const source = await prisma.siteMedia.findFirst({ where: { siteId, id: sourceId }, select: { bytes: true, name: true } });
   if (!source) throw new MediaError("That photo isn't here any more. Pick it again.");
   return keep(siteId, userId, await cropMaster(Buffer.from(source.bytes), crop), source.name);
+}
+
+/** The same, from a photo the site's repo has: cut from its own master, which isn't kept. */
+export async function cropPublished(siteId: string, userId: string | null, source: { bytes: Buffer; name: string }, crop: Crop): Promise<StagedPhoto> {
+  const master = await preflight(source.bytes);
+  return keep(siteId, userId, await cropMaster(master.bytes, crop), cleanName(source.name));
 }
 
 async function keep(siteId: string, userId: string | null, master: Master, name: string): Promise<StagedPhoto> {
@@ -143,10 +149,10 @@ export async function mediaBytes(siteId: string, sha256: string): Promise<Buffer
   return row ? Buffer.from(row.bytes) : null;
 }
 
-/** The bytes of the staged photo a change put at a path under src/assets, or null when the site has none there. */
-export async function stagedAt(siteId: string, assetPath: string): Promise<Buffer | null> {
-  const row = await prisma.siteMedia.findFirst({ where: { siteId, path: assetPath }, select: { bytes: true } });
-  return row ? Buffer.from(row.bytes) : null;
+/** The staged photo a change put at a path under src/assets, or null when the site has none there. */
+export async function stagedAt(siteId: string, assetPath: string): Promise<{ id: string; bytes: Buffer } | null> {
+  const row = await prisma.siteMedia.findFirst({ where: { siteId, path: assetPath }, select: { id: true, bytes: true } });
+  return row && { id: row.id, bytes: Buffer.from(row.bytes) };
 }
 
 /** The photos went live with their change: the repo has them now. */

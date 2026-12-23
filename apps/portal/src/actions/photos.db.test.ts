@@ -19,8 +19,10 @@ const writeAltText = vi.hoisted(() => vi.fn<(accountId: string, address: string,
 vi.mock("@/lib/quick-edit/alt-text", () => ({ writeAltText }));
 
 const { uploadMedia } = await import("@/lib/site-tools");
-const { addPhotos, describePhoto, movePhoto, removePhoto, replacePhoto } = await import("./site-editor");
+const { addPhotos, adjustPhoto, describePhoto, movePhoto, removePhoto, replacePhoto } = await import("./site-editor");
 
+/** A quarter turn, and all of the photo. */
+const TURNED = { turns: 1, x: 0, y: 0, width: 1, height: 1 };
 const GALLERY = ["shop", "stand", "van"].map((id) => ({ id, src: `images/gallery/${id}.jpg`, alt: `The ${id}` }));
 let shade = 0;
 /** A photo unlike any before it. */
@@ -161,6 +163,18 @@ describe("a photo already in the list", () => {
     expect((await prisma.changeSet.findFirstOrThrow()).version).toBe(1);
   });
 
+  it("is adjusted in its place, keeping its alt text, with nothing asked of the model", async () => {
+    const { upload, siteId, list } = await owner();
+    await replacePhoto({ siteId, list, id: "stand", photoId: await upload(1600) });
+    await describePhoto({ siteId, list, id: "stand", alt: "Our stand" });
+    writeAltText.mockClear();
+    const result = await adjustPhoto({ siteId, list, id: "stand", crop: TURNED });
+    if ("error" in result) throw new Error(result.error);
+    expect(result.photos.map((p) => p.id)).toEqual(["shop", "stand", "van"]);
+    expect(result.photos[1]).toMatchObject({ alt: "Our stand", src: expect.stringMatching(/^images\/gallery\/stand-[0-9a-f]{8}\.jpg$/) });
+    expect(writeAltText).not.toHaveBeenCalled();
+  });
+
   it("takes the owner's alt text on one line, and refuses it empty or over the contract's limit", async () => {
     const { siteId, list } = await owner();
     const result = await describePhoto({ siteId, list, id: "shop", alt: " The shop \n at dusk " });
@@ -181,6 +195,7 @@ describe("what the actions refuse", () => {
     expect(await removePhoto({ siteId, list, id: "van" })).toHaveProperty("error");
     expect(await drafts()).toBe(0);
     expect(await replacePhoto({ siteId, list, id: "van", photoId })).toMatchObject({ success: true });
+    expect(await adjustPhoto({ siteId, list, id: "van", crop: TURNED })).toMatchObject({ success: true });
     expect(await describePhoto({ siteId, list, id: "van", alt: "Our van" })).toMatchObject({ success: true });
   });
 
@@ -193,6 +208,7 @@ describe("what the actions refuse", () => {
     for (const refused of [
       await addPhotos({ ...there, photoIds: [photoId] }),
       await replacePhoto({ ...there, id: "van", photoId: theirPhoto }),
+      await adjustPhoto({ ...there, id: "van", crop: TURNED }),
       await describePhoto({ ...there, id: "van", alt: "Mine now" }),
       await movePhoto({ ...there, id: "van", before: "shop" }),
       await removePhoto({ ...there, id: "van" }),
@@ -211,6 +227,7 @@ describe("what the actions refuse", () => {
     const sneaky = { contains: "" } as unknown as string;
     expect(await removePhoto({ siteId: sneaky, list, id: "van" })).toHaveProperty("error");
     expect(await addPhotos({ siteId, list, photoIds: [sneaky] })).toHaveProperty("error");
+    expect(await adjustPhoto({ siteId, list, id: sneaky, crop: TURNED })).toHaveProperty("error");
     expect(await drafts()).toBe(0);
   });
 });

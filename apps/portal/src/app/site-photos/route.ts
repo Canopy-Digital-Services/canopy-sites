@@ -5,7 +5,7 @@ import { hostFromHeaders } from "@/lib/product";
 import { getAccountSite } from "@/lib/data-access/sites";
 import { getPhoto, ToolError, uploadMedia } from "@/lib/site-tools";
 import { MAX_UPLOAD_BYTES } from "@/lib/site-media/preflight";
-import { PHOTO_NAME_HEADER } from "@/lib/site-media/upload";
+import { PHOTO_NAME_HEADER, PHOTO_SIZE_HEADER } from "@/lib/site-media/upload";
 
 const plain = (status: number, text: string) => new Response(text, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -28,7 +28,9 @@ export async function GET(request: Request) {
   try {
     const photo = await getPhoto(accountId, searchParams.get("path") ?? "", searchParams.get("size") === "large" ? "large" : "small");
     if (!photo) return plain(404, "Not found");
-    return new Response(new Uint8Array(photo), { headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=86400" } });
+    return new Response(new Uint8Array(photo.bytes), {
+      headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=86400", [PHOTO_SIZE_HEADER]: `${photo.master.width}x${photo.master.height}` },
+    });
   } catch (err) {
     if (!(err instanceof ToolError)) throw err;
     return plain(502, "That photo couldn't be loaded.");

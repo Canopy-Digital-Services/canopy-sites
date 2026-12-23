@@ -55,8 +55,8 @@ import { prisma } from "@/lib/db";
 import { isRateLimited } from "@/lib/rate-limit";
 import { BuilderError, builderConfigured, fetchAsset, fetchBuild, fetchContent, requestPreview, requestPublish, sendMedia, type BuilderSite } from "@/lib/builder-client";
 import { liveSite, liveUrl, sitePath } from "@/lib/site-live";
-import { parseCrop } from "@/lib/site-media/framing";
-import { MediaError, portalView } from "@/lib/site-media/preflight";
+import { parseCrop, type Crop } from "@/lib/site-media/framing";
+import { MediaError, portalView, type PortalView } from "@/lib/site-media/preflight";
 import { sessionCanUseAccount } from "@/lib/data-access/memberships";
 import { personName } from "@/lib/person";
 import { copySiteForms } from "@/lib/site-forms/copy";
@@ -68,7 +68,7 @@ import { formIssues, formPath, formsIn } from "./forms";
 import { fetchLivePage, pageLinks } from "./live-page";
 import { draftNotice, editingNotice } from "@/lib/site-hold-policy";
 import { currentHold, extendHold, releaseHold, takeHold } from "./hold";
-import { draftMedia, forgetMedia, isUploadRef, LowResolution, mediaBytes, placeUploads, cropStaged, stagedAt, stagePhoto, type DraftPhoto, type StagedPhoto } from "./media";
+import { draftMedia, forgetMedia, isUploadRef, LowResolution, mediaBytes, placeUploads, cropPublished, cropStaged, stagedAt, stagePhoto, uploadRef, type DraftPhoto, type StagedPhoto } from "./media";
 
 
 export type { FieldChange } from "./changes";
@@ -904,19 +904,21 @@ export async function getDraftView(accountId: string, siteId: string) {
  * draft has before the repo does, or else the published file. Null when the
  * site has neither. A read, open to everyone on the account.
  */
-export async function getPhoto(accountId: string, assetPath: string, size: "small" | "large"): Promise<Buffer | null> {
+export async function getPhoto(accountId: string, assetPath: string, size: "small" | "large"): Promise<PortalView | null> {
   if (!AssetPath.safeParse(assetPath).success) return null;
   const site = await siteFor(accountId);
-  let image = await stagedAt(site.id, assetPath);
-  if (!image) {
-    try {
-      image = await fetchAsset(builderSite(site), assetPath);
-    } catch (err) {
-      if (!(err instanceof BuilderError)) throw err;
-      throw new ToolError(builderFailure("read", err, { slug: site.slug }));
-    }
-  }
+  const image = (await stagedAt(site.id, assetPath))?.bytes ?? (await publishedImage(site, assetPath));
   return image && portalView(image, size);
+}
+
+/** An image as the site's repo has it, or null when it has none there. */
+async function publishedImage(site: ToolSite, assetPath: string): Promise<Buffer | null> {
+  try {
+    return await fetchAsset(builderSite(site), assetPath);
+  } catch (err) {
+    if (!(err instanceof BuilderError)) throw err;
+    throw new ToolError(builderFailure("read", err, { slug: site.slug }));
+  }
 }
 
 export type PublishedGuideIssues =
@@ -1018,14 +1020,38 @@ export async function uploadMedia(ctx: ToolContext, input: { bytes: Buffer; name
  */
 export async function cropMedia(ctx: ToolContext, input: { id: string; crop: unknown }): Promise<StagedPhoto> {
   const site = await siteFor(ctx.accountId);
+  return cut(site, ctx, input.crop, (crop) => cropStaged(site.id, ctx.userId, String(input.id), crop));
+}
+
+/**
+ * Frames the photo at an address of the site's draft (the Images tab): cut from the photo as it is there, staged or
+ * published, and saved in its place like any picked photo. What an earlier framing cut off is gone.
+ */
+export async function adjustPhoto(ctx: ToolContext, siteId: string, input: { address: string; crop: unknown; allowLowResolution?: boolean }): Promise<DraftWriteResult> {
+  const site = await ownedSite(ctx.accountId, siteId);
+  const address = String(input.address);
+  const photo = await cut(site, ctx, input.crop, async (crop) => {
+    const { success, data: path } = AssetPath.safeParse(valueAt((await draftView(site)).content, address));
+    if (!success || fieldInfo(address)?.kind !== "image") throw new ToolError("There's no photo there.");
+    const staged = await stagedAt(site.id, path);
+    if (staged) return cropStaged(site.id, ctx.userId, staged.id, crop);
+    const bytes = await publishedImage(site, path);
+    if (!bytes) throw new ToolError("That photo isn't here any more.");
+    return cropPublished(site.id, ctx.userId, { bytes, name: path.split("/").at(-1) as string }, crop);
+  });
+  return saveDraft(ctx, site.id, { ops: [{ op: "replace", address, value: uploadRef(photo.id) }], allowLowResolution: input.allowLowResolution });
+}
+
+/** The checks on every cut of a photo, before the work of making it. */
+async function cut(site: ToolSite, ctx: ToolContext, numbers: unknown, make: (crop: Crop) => Promise<StagedPhoto>): Promise<StagedPhoto> {
   await requireEdit(site.id, ctx);
   if (isRateLimited(`site-tools:crop:${ctx.accountId}`, CROPS_PER_HOUR, HOUR)) {
     throw new ToolError("That's a lot of framing for one hour. Try again a little later.");
   }
-  const crop = parseCrop(input.crop);
+  const crop = parseCrop(numbers);
   if (!crop) throw new ToolError("That framing isn't a part of the photo.");
   try {
-    return await cropStaged(site.id, ctx.userId, String(input.id), crop);
+    return await make(crop);
   } catch (err) {
     if (err instanceof MediaError) throw new ToolError(err.message);
     throw err;
