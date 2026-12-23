@@ -122,6 +122,19 @@ export function fetchBuild(slug: string, buildId: string) {
   return call<BuilderBuild>(`/v1/sites/${slug}/builds/${buildId}`);
 }
 
+/** Queues a build of `site.branch`, a site's in-progress branch, as its staging (ROADMAP E43); `fetchBuild` follows it. */
+export function requestStaging(site: BuilderSite, buildId: string) {
+  return call<{ id: string; status: string }>(`/v1/sites/${site.slug}/staging`, {
+    method: "POST",
+    body: JSON.stringify({ ...siteBody(site), buildId }),
+  });
+}
+
+/** Staging turned off: the builder stops serving its build. */
+export function dropStaging(slug: string) {
+  return call<{ ok: true }>(`/v1/sites/${slug}/staging`, { method: "DELETE" });
+}
+
 export function requestPublish(
   site: BuilderSite,
   args: { buildId: string; ops: ChangeOp[]; baseCommit: string; message: string; authorName: string; authorEmail: string; media?: BuilderMedia[] },
@@ -173,12 +186,12 @@ export function isSiteFilePath(segments: string[]): boolean {
 }
 
 /**
- * A built file for the portal to pass through (the /demo and /canvas routes).
+ * A built file for the portal to pass through (the /demo and /canvas routes, and the staging host).
  * `segments` are the request path as the route's params give it, and are not
  * decoded again. The request is for a file under the site's view and nothing
  * else: any other path is a 404 here, and the builder is not asked.
  */
-export async function fetchSiteFile(slug: string, view: "current" | "preview", segments: string[]): Promise<Response> {
+export async function fetchSiteFile(slug: string, view: "current" | "preview" | "staging", segments: string[]): Promise<Response> {
   const base = process.env.BUILDER_URL;
   const token = process.env.BUILDER_TOKEN;
   const notFound = () => new Response("Not found", { status: 404 });

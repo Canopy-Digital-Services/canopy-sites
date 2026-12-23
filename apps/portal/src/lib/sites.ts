@@ -153,7 +153,8 @@ function parseHostnames(values: string[]): { hostnames: string[]; error?: string
   return { hostnames };
 }
 
-function branchError(branch: string): string | undefined {
+/** Why a branch name can't be one the builder checks out, or undefined. */
+export function branchError(branch: string): string | undefined {
   if (!branch) return "Branch is required";
   if (branch.length > SITE_BRANCH_MAX_LENGTH) return `Branch must be ${SITE_BRANCH_MAX_LENGTH} characters or fewer`;
   if (!BRANCH_PATTERN.test(branch) || branch.includes("..") || branch.endsWith(".lock")) {
