@@ -74,7 +74,6 @@ export default async function QuickEditPage() {
           <div className="min-w-0 flex-1 pb-1">
             <PageHeader
               title="Quick Edit"
-              description={site.name}
               actions={
                 liveUrl ? (
                   <Button variant="outline" asChild>
