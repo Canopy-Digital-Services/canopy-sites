@@ -234,7 +234,7 @@ Locked fields reject at validation regardless of source. The canvas and the prev
 - System prompt = core guidance + quick edit persona (cached, shared by every site) + the site guide's prose from the published commit (D31; its front matter is enforced in code, D40) + the contract's JSON Schema. Where each rule goes: `.claude/rules/quick-edit.md`
 - Preflight runs before tool calls reach the LLM; the LLM handles judgment only (intent, which block, typos and site rules in the owner's copy, alt text, appropriateness). It never writes copy (D32)
 - Cheaper model for classification/moderation, stronger model for edits; configurable per deployment
-- Every conversation stores messages, tool calls, tokens in/out, model. Per-account monthly token budget; operator sees usage
+- Every conversation stores what the model saw (messages, tool calls), what the owner saw, tokens in/out, model. A chat lasts as long as its draft: one that is over is never carried on (`src/lib/quick-edit/conversation.ts`). Per-account monthly token budget; operator sees usage
 - Entry points: the Quick Edit tab (home, D28), and the canvas popover scoped to one field (D37). Both write the site's draft (D38)
 
 ### 4.7 Public MCP endpoint

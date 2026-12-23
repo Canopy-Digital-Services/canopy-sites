@@ -16,6 +16,7 @@ import type { PageText } from "@/lib/site-tools/page-text";
 import { BUILDER_FAILED } from "@/lib/site-tools/builder-failure";
 import { formEmails, type FormEmails } from "@/lib/site-forms/emails";
 import { draftHelpRequest, type HelpRequestView } from "@/lib/site-tools/help-requests";
+import { continued, kindOf, type ChatTurn } from "./conversation";
 import { NEW_FORM_OPENING } from "./new-form";
 import { photosForModel, uploadRef } from "@/lib/site-tools/media";
 import { PHOTOS_PER_MESSAGE } from "@/lib/site-media/upload";
@@ -217,10 +218,6 @@ export interface QuickEditReply {
   helpRequest: HelpRequestView | null;
 }
 
-/**
- * One owner message through the model, possibly several tool rounds, to a
- * reply. Persists the whole exchange, append-only, with usage and cost.
- */
 /** The field the owner clicked on the Editor's canvas, when quick edit opens from it (PRD D37). */
 export interface QuickEditScope {
   address: string;
@@ -228,6 +225,11 @@ export interface QuickEditScope {
   value: string;
 }
 
+/**
+ * One owner message through the model, possibly several tool rounds, to a
+ * reply. Persists the whole exchange, append-only, with usage and cost: what
+ * the model saw, and what the owner saw (`conversation.ts`).
+ */
 export async function runQuickEdit(
   ctx: ToolContext & { userId: string },
   input: { conversationId?: string | null; message: string; scope?: QuickEditScope | null; newForm?: boolean; photoIds?: string[] },
@@ -250,9 +252,9 @@ export async function runQuickEdit(
   });
   const site = { id: view.site.id, name: view.site.name };
 
-  const existing = input.conversationId
-    ? await prisma.conversation.findFirst({ where: { id: String(input.conversationId), siteId: site.id } })
-    : null;
+  // A chat that is over (`conversation.ts`) isn't carried on: this message starts the next one.
+  const kind = kindOf(input);
+  const existing = await continued(site, ctx.userId, kind, input.conversationId);
   const stored = (existing?.messages as unknown as Anthropic.MessageParam[] | undefined) ?? [];
   const history = await hydrate(site.id, stored);
   const photos = await photosForModel(site.id, photoIds);
@@ -343,10 +345,16 @@ export async function runQuickEdit(
         : "Sorry, I couldn't finish that. Try saying it another way.";
   }
 
+  const drafted = helpRequest as HelpRequestView | null;
+  const seen: ChatTurn[] = [
+    { role: "owner", text: message, ...(photos.length ? { photos: photos.map((p) => ({ id: p.id, name: p.name })) } : {}) },
+    { role: "assistant", text: reply, ...(changeSetId ? { changeSetId } : {}), ...(drafted ? { helpRequestId: drafted.id } : {}) },
+  ];
   const cost = estimateCostUsd(QUICK_EDIT_MODEL, usage);
   const data = {
     // As stored before, then this turn with its photos by id, then what the model and the tools said.
     messages: [...stored, storedTurn, ...messages.slice(history.length + 1)] as unknown as Prisma.InputJsonValue,
+    transcript: [...((existing?.transcript as unknown as ChatTurn[] | undefined) ?? []), ...seen] as unknown as Prisma.InputJsonValue,
     inputTokens: { increment: usage.input },
     outputTokens: { increment: usage.output },
     cacheReadTokens: { increment: usage.cacheRead },
@@ -360,7 +368,9 @@ export async function runQuickEdit(
           siteId: site.id,
           userId: ctx.userId,
           model: QUICK_EDIT_MODEL,
+          kind,
           messages: data.messages,
+          transcript: data.transcript,
           inputTokens: usage.input,
           outputTokens: usage.output,
           cacheReadTokens: usage.cacheRead,
@@ -371,7 +381,6 @@ export async function runQuickEdit(
   if (changeSetId) {
     await prisma.changeSet.updateMany({ where: { id: changeSetId, conversationId: null }, data: { conversationId: conversation.id } });
   }
-  const drafted = helpRequest as HelpRequestView | null;
   if (drafted) {
     await prisma.helpRequest.updateMany({ where: { id: drafted.id, conversationId: null }, data: { conversationId: conversation.id } });
   }
