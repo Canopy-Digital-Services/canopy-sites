@@ -21,7 +21,7 @@ const ATTEMPTS = 2;
 const system = (address: string) =>
   [
     `Write the alt text for a photo on a small business's website. ${fieldInfo(address)?.description ?? ""}`.trim(),
-    `One plain phrase or sentence, ${ALT_TEXT_MAX} characters or fewer, best under 100. Say what is there, with the detail that tells this photo from others like it. Don't start with "Photo of" or "Image of", don't guess at who someone is or where it was taken, and quote text in the photo only when it is what the photo is about.`,
+    `One plain phrase of about ten words, never over ${ALT_TEXT_MAX} characters. Say what the photo is of, with the one or two details that tell it from others like it, and leave the rest out. Don't start with "Photo of" or "Image of", don't guess at who someone is or where it was taken, and quote text in the photo only when it is what the photo is about.`,
     "Answer with the alt text alone, with no quotation marks around it.",
   ].join("\n\n");
 
@@ -48,7 +48,7 @@ export async function writeAltText(accountId: string, address: string, view: Buf
       const text = cleanAlt(response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(" "));
       if (!text) break;
       if (text.length <= ALT_TEXT_MAX) alt = text;
-      else messages.push({ role: "assistant", content: text }, { role: "user", content: `That is ${text.length} characters. Write it again in ${ALT_TEXT_MAX} or fewer.` });
+      else messages.push({ role: "assistant", content: text }, { role: "user", content: `That is ${text.length} characters. Write it again in about ten words.` });
     }
   } catch (err) {
     console.error(JSON.stringify({ event: "alt_text_error", accountId, status: (err as { status?: number }).status, message: (err as Error).message }));
