@@ -34,7 +34,7 @@ Alt text says what is in a photo, for people who can't see it and for search eng
 
 1. Click the photo.
 2. Change the words under **Alt text**.
-3. Click **Done**. Closing the photo with the **x** leaves the alt text as it was.
+3. Click **Done**. **Cancel** leaves the alt text as it was.
 
 ## Cropping a photo
 

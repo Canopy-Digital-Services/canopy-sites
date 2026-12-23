@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Crop, ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
@@ -97,9 +97,10 @@ export function PhotoSheet({
         className="flex max-h-dvh flex-col gap-4 overflow-y-auto pt-12 max-sm:pt-12 sm:max-h-[calc(100dvh-2rem)] sm:max-w-3xl"
       >
         <DialogTitle className="sr-only">Photo</DialogTitle>
-        <div className="relative flex min-h-48 flex-1 items-center justify-center overflow-hidden rounded-md bg-muted">
+        {/* The photo gives way with the box, so all of it shows whatever height is left. */}
+        <div className="relative flex min-h-48 flex-1 flex-col items-center justify-center overflow-hidden rounded-md bg-muted">
           {/* eslint-disable-next-line @next/next/no-img-element -- Behind the session, already the size it shows at */}
-          <img src={src} alt={photo.alt} className={`max-h-[60dvh] max-w-full object-contain ${busy ? "opacity-50" : ""}`} />
+          <img src={src} alt={photo.alt} className={`max-h-[60dvh] min-h-0 max-w-full object-contain ${busy ? "opacity-50" : ""}`} />
           {busy ? <Loader2 className="absolute inset-0 m-auto h-6 w-6 animate-spin" aria-label="Saving" /> : null}
         </div>
         <div className="space-y-2">
@@ -121,33 +122,39 @@ export function PhotoSheet({
             }}
           />
         </div>
-        {/* A phone's width holds the four words and not their icons. */}
-        <div className="flex items-center gap-2">
-          <PhotoInput ref={input} onFiles={([file]) => onReplace(file)} />
-          <Button variant="outline" disabled={busy || tool !== null} onClick={adjust}>
-            {tool === "loading" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Crop className="h-4 w-4 max-sm:hidden" />}
-            Adjust
-          </Button>
-          <Button variant="outline" disabled={busy} onClick={() => input.current?.click()}>
-            <ImagePlus className="h-4 w-4 max-sm:hidden" />
-            Replace
-          </Button>
-          {onRemove ? (
-            <ConfirmDialog
-              title="Remove photo?"
-              destructive
-              onConfirm={onRemove}
-              trigger={
-                <Button variant="ghost" disabled={busy}>
-                  <Trash2 className="h-4 w-4 max-sm:hidden" />
-                  Remove
-                </Button>
-              }
-            />
-          ) : null}
-          <Button className="ml-auto" disabled={busy || problem !== null} onClick={done}>
-            Done
-          </Button>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            <PhotoInput ref={input} onFiles={([file]) => onReplace(file)} />
+            <Button variant="outline" disabled={busy || tool !== null} onClick={adjust}>
+              {tool === "loading" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Crop className="h-4 w-4" />}
+              Adjust
+            </Button>
+            <Button variant="outline" disabled={busy} onClick={() => input.current?.click()}>
+              <ImagePlus className="h-4 w-4" />
+              Replace
+            </Button>
+            {onRemove ? (
+              <ConfirmDialog
+                title="Remove photo?"
+                destructive
+                onConfirm={onRemove}
+                trigger={
+                  <Button variant="ghost" disabled={busy}>
+                    <Trash2 className="h-4 w-4" />
+                    Remove
+                  </Button>
+                }
+              />
+            ) : null}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button disabled={busy || problem !== null} onClick={done}>
+              Done
+            </Button>
+          </DialogFooter>
         </div>
         {tool && tool !== "loading" ? (
           <PhotoTool
