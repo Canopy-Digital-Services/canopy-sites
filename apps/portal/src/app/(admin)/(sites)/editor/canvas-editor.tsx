@@ -17,11 +17,10 @@ import { browserEditStorage, clearUnsavedEdits, keepUnsavedEdits, outdatedEdits,
 import { HelpRequestCard, type DraftedRequest } from "@/components/sites/help-request-card";
 import { announceDraft, DRAFT_PUBLISHED } from "@/components/sites/draft-status";
 import { SiteFrame } from "@/components/sites/site-frame";
-import { uploadPhoto } from "@/components/sites/photo-attach";
+import { PhotoInput, uploadPhoto } from "@/components/sites/photo-attach";
 import { PhotoTool, type PhotoToolResult } from "@/components/sites/photo-tool";
 import type { Framing } from "@/lib/site-media/framing";
 import { slotFor } from "@/lib/site-media/slots";
-import { PHOTO_ACCEPT } from "@/lib/site-media/upload";
 import { SITE_MOVED, useSiteHold } from "@/components/sites/site-hold";
 import { sitePath, type LiveSite } from "@/lib/site-live";
 
@@ -1029,18 +1028,7 @@ function FieldPanel({
         </>
       ) : selected.mode === "image" ? (
         <>
-          <input
-            ref={fileInput}
-            type="file"
-            accept={PHOTO_ACCEPT}
-            hidden
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              // The same file picked again is a change too.
-              e.target.value = "";
-              if (file) onPick(file);
-            }}
-          />
+          <PhotoInput ref={fileInput} onFiles={([file]) => onPick(file)} />
           {selected.low ? <p className="text-xs text-amber-700">This image is low resolution and will look blurry here.</p> : null}
           {selected.picked && selected.shape ? (
             <div className="-ml-2 flex gap-1">

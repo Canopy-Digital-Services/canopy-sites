@@ -4,37 +4,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { SpotShape } from "@canopy/site-contract";
-import { GripVertical, Loader2, Plus, X } from "lucide-react";
+import { GripVertical, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { addPhotos, adjustPhoto, describePhoto, movePhoto, removePhoto, replacePhoto } from "@/actions/site-editor";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SortableList } from "@/components/ui/sortable-list";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { turnedSize, type Size } from "@/lib/site-media/framing";
 import { sizeVerdict, slotFor } from "@/lib/site-media/slots";
-import { PHOTO_ACCEPT, photoSrc } from "@/lib/site-media/upload";
+import { photoSrc } from "@/lib/site-media/upload";
 import type { ListPhoto, PhotoList } from "@/lib/site-tools/photo-lists";
 import { moveBetween } from "@/lib/site-tools/photo-order";
+import { AddPhotos } from "./add-photos";
 import { announceDraft } from "./draft-status";
-import { imageFiles, uploadPhoto } from "./photo-attach";
+import { imageFiles, uploadPhoto, usePhotos } from "./photo-attach";
 import { PhotoSheet } from "./photo-sheet";
 import type { PhotoToolResult } from "./photo-tool";
 import { blockedNotice, useSiteHold } from "./site-hold";
-
-/** A photo the owner picked, from then until it is in the list. */
-interface Incoming {
-  key: number;
-  file: File;
-  /** The browser's own copy, shown while the portal takes it. */
-  url: string;
-  /** Set once the portal has it. */
-  staged?: { id: string; width: number; height: number };
-  /** Why it isn't going in. */
-  error?: string;
-  /** The same photo sent again may go in. */
-  retry?: boolean;
-}
 
 /** A photo the owner is asked about. */
 interface Asked {
@@ -45,8 +31,6 @@ interface Asked {
 type Failure = { error: string; heldBy?: string; draftBy?: string };
 type Saved = { photos: ListPhoto[]; marker: string; buildError: string | null };
 
-/** Photos sent to the portal at once: a phone's connection carries a few well and twenty badly. */
-const AT_ONCE = 3;
 const NOT_SENT = "That photo didn't send.";
 const NOT_SAVED: Failure = { error: "That didn't save. Try again." };
 
@@ -56,9 +40,10 @@ const TILE = "relative block aspect-square w-full overflow-hidden rounded-md bg-
 /**
  * A list of a site's photos, in the list's order, and everything its owner
  * does to it (Epic 50). Which list is `list.address`: nothing here is true of
- * only one. Each change is saved to the site's draft as it is made, one after
- * another, and shows at once; one that is refused puts the page back to what
- * the draft has. A `fixed` list keeps its photos and their order.
+ * only one. Photos are chosen in `AddPhotos`. Each change is saved to the
+ * site's draft as it is made, one after another, and shows at once; one that
+ * is refused puts the page back to what the draft has. A `fixed` list keeps
+ * its photos and their order.
  */
 export function PhotoGrid({
   list,
@@ -86,14 +71,11 @@ export function PhotoGrid({
     setRead(list);
     setPhotos(list.photos);
   }
-  const [incoming, setIncoming] = useState<Incoming[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   /** The browser's copy of a photo that just went in, by its path, so its tile doesn't go blank while the portal's loads. */
   const [local, setLocal] = useState<Record<string, string>>({});
   /** Photos with another on its way into their place. */
   const [busy, setBusy] = useState<string[]>([]);
-  const seq = useRef(0);
-  const input = useRef<HTMLInputElement>(null);
 
   // Writes go one at a time, in the order they were made.
   const chain = useRef<Promise<unknown>>(Promise.resolve());
@@ -134,88 +116,78 @@ export function PhotoGrid({
     setQuestion(null);
     return use;
   }, []);
-  const update = useCallback((key: number, change: Partial<Incoming>) => setIncoming((all) => all.map((p) => (p.key === key ? { ...p, ...change } : p))), []);
-  const drop = useCallback((keys: number[]) => setIncoming((all) => all.filter((p) => !keys.includes(p.key))), []);
+  const slot = slotFor(`${list.address}/photo/src`);
+  const verdictOn = (size: Size) => sizeVerdict(slot, size.width, size.height, false);
+  /** Whether a photo of this size goes in: refused with a message, or the owner's word on a low resolution one, which `asked` says they have given. */
+  const allow = async (size: Size, photo: Asked, asked = false): Promise<{ allowLowResolution: boolean } | null> => {
+    const verdict = verdictOn(size);
+    if (verdict.ok) return { allowLowResolution: false };
+    if (!verdict.low) toast.error(verdict.message);
+    return verdict.low && (asked || (await ask([photo]))) ? { allowLowResolution: true } : null;
+  };
 
-  /** Sends photos to the portal a few at a time, asks once about the small ones, and saves what is left together. */
-  const send = useCallback(
-    async (batch: Incoming[]) => {
-      const queue = [...batch];
-      const sent: Array<Incoming & { staged: NonNullable<Incoming["staged"]>; low: boolean }> = [];
-      const slot = slotFor(`${list.address}/photo/src`);
-      await Promise.all(
-        Array.from({ length: AT_ONCE }, async () => {
-          for (let p = queue.shift(); p; p = queue.shift()) {
-            let staged = p.staged;
-            if (!staged) {
-              const answer = await uploadPhoto(p.file);
-              if ("refusal" in answer) {
-                const { refusal } = answer;
-                update(p.key, { error: refusal.error ?? NOT_SENT, retry: !refusal.error });
-                refused(refusal);
-                continue;
-              }
-              staged = answer;
-              update(p.key, { staged });
-            }
-            const verdict = sizeVerdict(slot, staged.width, staged.height, false);
-            if (!verdict.ok && !verdict.low) update(p.key, { error: verdict.message });
-            else sent.push({ ...p, staged, low: !verdict.ok });
-          }
-        }),
-      );
-
-      const low = sent.filter((p) => p.low);
-      const use = low.length === 0 || (await ask(low.map((p) => ({ url: p.url, name: p.file.name }))));
-      if (!use) drop(low.map((p) => p.key));
-      const going = batch.flatMap((p) => sent.filter((s) => s.key === p.key && (use || !s.low)));
-      if (going.length === 0) return;
-
-      const result = await write(() =>
-        addPhotos({ siteId: site.id, list: list.address, photoIds: going.map((p) => p.staged.id), allowLowResolution: low.length > 0 && use }),
-      );
-      if ("error" in result) {
-        for (const p of going) update(p.key, { error: result.error, retry: true });
-        return;
-      }
-      const urls: Record<string, string> = {};
-      for (const { photoId, id } of result.added) {
-        const src = result.photos.find((p) => p.id === id)?.src;
-        const url = going.find((p) => p.staged.id === photoId)?.url;
-        if (src && url) urls[src] = url;
-      }
-      setLocal((all) => ({ ...all, ...urls }));
-      for (const p of going) {
-        const left = result.leftOut.find((l) => l.photoId === p.staged.id);
-        if (left) update(p.key, { error: left.error, retry: left.retry });
-      }
-      drop(going.filter((p) => !result.leftOut.some((l) => l.photoId === p.staged.id)).map((p) => p.key));
+  const attached = usePhotos({
+    limit: list.max === null ? Infinity : list.max - photos.length,
+    overLimit: `${list.label}: at most ${list.max} on this site`,
+    keepRefused: true,
+    check: (size) => {
+      const verdict = verdictOn(size);
+      return verdict.ok || verdict.low ? undefined : verdict.message;
     },
-    [ask, drop, list.address, refused, site.id, update, write],
-  );
+    onRefused: refused,
+  });
+  const [choosing, setChoosing] = useState(false);
+  /** The photos chosen are being saved. */
+  const [adding, setAdding] = useState(false);
+  const canAdd = !fixed && !blocked;
+  const open = blocked ? undefined : photos.find((p) => p.id === openId);
 
-  const coming = incoming.filter((p) => !p.error).length;
-  const room = list.max === null ? Infinity : list.max - photos.length - coming;
-  const full = !fixed && list.max !== null && photos.length >= list.max;
-  const canAdd = !fixed && !blocked && room > 0;
-
-  const add = (files: File[]) => {
-    if (!canAdd || files.length === 0) return;
+  const pick = (files: File[]) => {
+    if (!canAdd || open || adding || files.length === 0) return;
     begin();
-    const batch = files.slice(0, room).map((file): Incoming => ({ key: ++seq.current, file, url: URL.createObjectURL(file) }));
-    if (batch.length < files.length) {
-      const over = files.length - batch.length;
-      toast.error(`${list.label} holds ${list.max} photos. ${over === 1 ? "1 wasn't added." : `${over} weren't added.`}`);
+    attached.add(files);
+    setChoosing(true);
+  };
+  const stopChoosing = () => {
+    attached.photos.forEach((p) => attached.drop(p.key));
+    setChoosing(false);
+  };
+
+  /** Adds the photos picked, in one save, asking once about the small ones. One that didn't go in stays, with why. */
+  const addChosen = async () => {
+    const low = attached.ready.filter((p) => !verdictOn(p.sent).ok);
+    const use = low.length === 0 || (await ask(low.map((p) => ({ url: p.url, name: p.file.name }))));
+    const going = use ? attached.ready : attached.ready.filter((p) => !low.includes(p));
+    if (going.length === 0) {
+      low.forEach((p) => attached.drop(p.key));
+      return;
     }
-    setIncoming((all) => [...batch, ...all]);
-    void send(batch);
+    const result = await write(() => addPhotos({ siteId: site.id, list: list.address, photoIds: going.map((p) => p.sent.id), allowLowResolution: use && low.length > 0 }));
+    if ("error" in result) {
+      toast.error(result.error);
+      return;
+    }
+    const urls = result.added.flatMap(({ photoId, id }) => {
+      const src = result.photos.find((p) => p.id === id)?.src;
+      const url = going.find((p) => p.sent.id === photoId)?.url;
+      return src && url ? [[src, url]] : [];
+    });
+    setLocal((all) => ({ ...all, ...Object.fromEntries(urls) }));
+    const left = result.leftOut.flatMap(({ photoId, error, retry }) => going.filter((p) => p.sent.id === photoId).map((p) => ({ ...p, error, retry })));
+    attached.settle(left);
+    setChoosing(left.length > 0);
+  };
+
+  const add = () => {
+    setAdding(true);
+    void addChosen().finally(() => setAdding(false));
   };
 
   // Photos dropped anywhere on the page. A file the page doesn't take must not open in place of the portal.
   const [over, setOver] = useState(false);
-  const added = useRef(add);
+  const dropped = useRef(pick);
   useEffect(() => {
-    added.current = add;
+    dropped.current = pick;
   });
   useEffect(() => {
     const files = (e: DragEvent) => e.dataTransfer?.types.includes("Files") ?? false;
@@ -231,7 +203,7 @@ export function PhotoGrid({
       if (!files(e)) return;
       e.preventDefault();
       setOver(false);
-      added.current(imageFiles(e.dataTransfer));
+      dropped.current(imageFiles(e.dataTransfer));
     };
     window.addEventListener("dragover", onOver);
     window.addEventListener("dragleave", onLeave);
@@ -273,16 +245,11 @@ export function PhotoGrid({
   /** Shows the photo as the tool framed it at once, while the portal cuts it. */
   const adjust = async (photo: ListPhoto, { crop, preview }: PhotoToolResult, size: Size) => {
     begin();
-    const slot = slotFor(`${list.address}/${photo.id}/src`);
     const turned = turnedSize(size, crop.turns);
-    const verdict = sizeVerdict(slot, Math.round(crop.width * turned.width), Math.round(crop.height * turned.height), false);
-    if (!verdict.ok && !verdict.low) {
-      toast.error(verdict.message);
-      return;
-    }
+    const cut = { width: Math.round(crop.width * turned.width), height: Math.round(crop.height * turned.height) };
     // A photo that was already under the size its place looks good at has had its yes.
-    const asks = !verdict.ok && sizeVerdict(slot, size.width, size.height, false).ok;
-    if (asks && !(await ask([{ url: preview ?? photoSrc(site, photo.src), name: photo.alt }]))) return;
+    const allowed = await allow(cut, { url: preview ?? photoSrc(site, photo.src), name: photo.alt }, !verdictOn(size).ok);
+    if (!allowed) return;
     const show = (src: string, url: string | null) =>
       setLocal((all) => {
         const next = { ...all };
@@ -292,7 +259,7 @@ export function PhotoGrid({
       });
     const was = local[photo.src] ?? null;
     if (preview) show(photo.src, preview);
-    const result = await write(() => adjustPhoto({ siteId: site.id, list: list.address, id: photo.id, crop, allowLowResolution: !verdict.ok }));
+    const result = await write(() => adjustPhoto({ siteId: site.id, list: list.address, id: photo.id, crop, ...allowed }));
     // The photo it was cut from may be back, with a discard: its own picture shows then.
     show(photo.src, was);
     if ("error" in result) {
@@ -312,15 +279,9 @@ export function PhotoGrid({
       refused(answer.refusal);
       return;
     }
-    const verdict = sizeVerdict(slotFor(`${list.address}/${id}/src`), answer.width, answer.height, false);
-    if (!verdict.ok && !verdict.low) {
-      toast.error(verdict.message);
-      return;
-    }
-    if (!verdict.ok) {
-      if (!(await ask([{ url, name: file.name }]))) return;
-    }
-    const result = await write(() => replacePhoto({ siteId: site.id, list: list.address, id, photoId: answer.id, allowLowResolution: !verdict.ok }));
+    const allowed = await allow(answer, { url, name: file.name });
+    if (!allowed) return;
+    const result = await write(() => replacePhoto({ siteId: site.id, list: list.address, id, photoId: answer.id, ...allowed }));
     if ("error" in result) {
       toast.error(result.error);
       return;
@@ -329,7 +290,6 @@ export function PhotoGrid({
     if (src) setLocal((all) => ({ ...all, [src]: url }));
   };
 
-  const open = blocked ? undefined : photos.find((p) => p.id === openId);
   const asking = question ? <LowResolutionQuestion photos={question.photos} onAnswer={question.answer} /> : null;
   const heading = `photos-${list.address.replaceAll("/", "-")}`;
   const image = (photo: ListPhoto) => (
@@ -344,58 +304,22 @@ export function PhotoGrid({
         {image(photo)}
       </button>
     );
-  const arriving = incoming.map((p) => (
-    <IncomingTile
-      key={p.key}
-      photo={p}
-      onDismiss={() => drop([p.key])}
-      onRetry={
-        p.retry && !blocked
-          ? () => {
-              update(p.key, { error: undefined, retry: undefined });
-              void send([p]);
-            }
-          : undefined
-      }
-    />
-  ));
-
   return (
     <section aria-labelledby={heading} className="space-y-4">
       <div className="flex min-h-9 items-center justify-between gap-3">
-        <div className="flex items-baseline gap-3">
-          <h2 id={heading} className="font-heading text-[1.375rem] font-semibold leading-tight">
-            {list.label}
-          </h2>
-          {/* Stands in for the missing Add photos. */}
-          {full ? <span className="text-sm text-muted-foreground">{`${photos.length} of ${list.max}`}</span> : null}
-        </div>
+        <h2 id={heading} className="font-heading text-[1.375rem] font-semibold leading-tight">
+          {list.label}
+        </h2>
         {canAdd ? (
-          <>
-            <input
-              ref={input}
-              type="file"
-              accept={PHOTO_ACCEPT}
-              multiple
-              hidden
-              onChange={(e) => {
-                const files = [...(e.target.files ?? [])];
-                // The same file picked again is a change too.
-                e.target.value = "";
-                add(files);
-              }}
-            />
-            <Button onClick={() => input.current?.click()}>
-              <Plus className="h-4 w-4" />
-              Add photos
-            </Button>
-          </>
+          <Button onClick={() => setChoosing(true)}>
+            <Plus className="h-4 w-4" />
+            Add photos
+          </Button>
         ) : null}
       </div>
-      <div className={over && canAdd ? "rounded-md ring-2 ring-primary ring-offset-4" : undefined}>
+      <div className={over && canAdd && !choosing ? "rounded-md ring-2 ring-primary ring-offset-4" : undefined}>
         {fixed || blocked ? (
           <div className={GRID}>
-            {arriving}
             {photos.map((photo) => (
               <div key={photo.id}>{tile(photo)}</div>
             ))}
@@ -404,7 +328,6 @@ export function PhotoGrid({
           <SortableList
             layout="grid"
             className={GRID}
-            leading={arriving}
             items={photos}
             onReorder={reorder}
             renderItem={({ item, dragHandleProps, dragAnywhereProps }) => (
@@ -431,7 +354,7 @@ export function PhotoGrid({
           src={local[open.src] ?? photoSrc(site, open.src, "large")}
           whole={photoSrc(site, open.src, "large")}
           shape={shape}
-          floor={slotFor(`${list.address}/${open.id}/src`).floor}
+          floor={slot.floor}
           altMax={altMax}
           busy={busy.includes(open.id)}
           onClose={() => setOpenId(null)}
@@ -443,42 +366,14 @@ export function PhotoGrid({
         >
           {asking}
         </PhotoSheet>
+      ) : choosing && canAdd ? (
+        <AddPhotos attached={attached} count={photos.length} max={list.max} over={over} onFiles={pick} adding={adding} onAdd={add} onClose={stopChoosing}>
+          {asking}
+        </AddPhotos>
       ) : (
         asking
       )}
     </section>
-  );
-}
-
-/** A photo on its way in, or why it isn't. */
-function IncomingTile({ photo, onDismiss, onRetry }: { photo: Incoming; onDismiss: () => void; onRetry?: () => void }) {
-  return (
-    <div className={TILE}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- The browser's own copy of a file the owner just picked */}
-      <img src={photo.url} alt={photo.file.name} className={`h-full w-full object-cover ${photo.error ? "opacity-20" : "opacity-50"}`} onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
-      {photo.error ? (
-        <>
-          <div role="alert" className="absolute inset-0 flex flex-col items-start justify-end gap-2 overflow-y-auto p-3 pt-9 text-xs">
-            <p>{photo.error}</p>
-            {onRetry ? (
-              <Button variant="outline" size="sm" onClick={onRetry}>
-                Try again
-              </Button>
-            ) : null}
-          </div>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon-sm" className="absolute right-1.5 top-1.5" aria-label="Dismiss" onClick={onDismiss}>
-                <X className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Dismiss</TooltipContent>
-          </Tooltip>
-        </>
-      ) : (
-        <Loader2 className="absolute inset-0 m-auto h-5 w-5 animate-spin" aria-label="Adding" />
-      )}
-    </div>
   );
 }
 

@@ -63,8 +63,6 @@ export interface SortableListProps<T extends { id: string }> {
    * it and a swipe still scrolls the page. Its handle moves it at once.
    */
   layout?: "list" | "grid";
-  /** Shown ahead of the items, in the same container, and never dragged. */
-  leading?: ReactNode;
 }
 
 /** A finger on a handle: marked by `dragHandleProps`, so it is told from a finger on the rest of the item. */
@@ -161,7 +159,6 @@ export function SortableList<T extends { id: string }>({
   className,
   itemClassName,
   layout = "list",
-  leading,
 }: SortableListProps<T>) {
   const grid = layout === "grid";
   // Use React's useId for stable hydration-safe IDs
@@ -201,7 +198,6 @@ export function SortableList<T extends { id: string }>({
         strategy={grid ? rectSortingStrategy : verticalListSortingStrategy}
       >
         <div className={cn(!grid && "space-y-2", className)}>
-          {leading}
           {items.map((item) => (
             <SortableItem
               key={item.id}

@@ -11,9 +11,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { isWhole, PRESETS, type Size } from "@/lib/site-media/framing";
-import { PHOTO_ACCEPT } from "@/lib/site-media/upload";
 import type { ListPhoto } from "@/lib/site-tools/photo-lists";
-import { loadPhoto } from "./photo-attach";
+import { loadPhoto, PhotoInput } from "./photo-attach";
 import { PhotoTool, type PhotoToolResult } from "./photo-tool";
 
 /**
@@ -99,7 +98,8 @@ export function PhotoSheet({
           e.preventDefault();
           content.current?.focus();
         }}
-        className="flex max-h-dvh flex-col gap-4 overflow-y-auto max-sm:inset-0 max-sm:h-dvh max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0 max-sm:p-4 pt-12 max-sm:pt-12 sm:max-h-[calc(100dvh-2rem)] sm:max-w-3xl"
+        fullOnPhone
+        className="flex max-h-dvh flex-col gap-4 overflow-y-auto pt-12 max-sm:pt-12 sm:max-h-[calc(100dvh-2rem)] sm:max-w-3xl"
       >
         <DialogTitle className="sr-only">Photo</DialogTitle>
         <div className="relative flex min-h-48 flex-1 items-center justify-center overflow-hidden rounded-md bg-muted">
@@ -128,18 +128,7 @@ export function PhotoSheet({
         </div>
         {/* A phone's width holds the four words and not their icons. */}
         <div className="flex items-center gap-2">
-          <input
-            ref={input}
-            type="file"
-            accept={PHOTO_ACCEPT}
-            hidden
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              // The same file picked again is a change too.
-              e.target.value = "";
-              if (file) onReplace(file);
-            }}
-          />
+          <PhotoInput ref={input} onFiles={([file]) => onReplace(file)} />
           <Button variant="outline" disabled={busy || tool !== null} onClick={adjust}>
             {tool === "loading" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Crop className="h-4 w-4 max-sm:hidden" />}
             Adjust

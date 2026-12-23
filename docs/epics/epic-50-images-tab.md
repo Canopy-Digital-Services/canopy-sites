@@ -1,6 +1,6 @@
 # Epic 50: The Images tab
 
-**Status:** Draft (2026-12-22), with Michael's review of that day in section 6. The gallery ships by 2026-12-28. Jobs 1 to 3 (4.1 to 4.5) are built, with their help page, for Michael's check; 4.8 is not written.
+**Status:** Draft (2026-12-22), with Michael's review of that day in section 6. The gallery ships by 2026-12-28. Jobs 1 to 3 (4.1 to 4.5) are built, with their help page and the Add photos modal (4.3), for Michael's check; 4.8 is not written.
 **Phase:** 9, The suite (`docs/canopy-sites/ROADMAP.md`, E50)
 **Predecessor:** E50's media pipeline (built 2026-12-11), which stages, places, and publishes a photo; Epic 64's photo tool (its job 1, released in 5.29.0); Epic 54 (one editor at a time), which the tab stands on
 **Successor:** Epic 56 (Services) and E51 (Events), which reuse the tab's nav rule; several galleries on a site (section 9)
@@ -92,12 +92,14 @@ The content names an image by its path in the repo (`images/gallery/one.jpg`), w
 
 Adding asks nothing of the owner but the photos.
 
-- **Add photos** opens the file picker for several (`PHOTO_ACCEPT`, `multiple`); on a desktop, photos dropped on the page do the same (`imageFiles`). Each goes up through `uploadPhoto`, its tile in the grid while it does. When all are up, one save puts them at the front of the list, newest first. No crop step, no form.
-- A photo the preflight refuses says why on its tile and the rest go on. The low-resolution question is asked once, for the ones it applies to.
+- **Add photos** opens a modal, the whole screen on a phone (`add-photos.tsx`). Beside its title is the count, "6 of 60", against the guide's `counts` or the contract's 60. **Choose photos** opens the file picker for several (`PHOTO_ACCEPT`, `multiple`), and photos dropped anywhere on the page open the modal with them in it (`imageFiles`).
+- Each photo goes up through `uploadPhoto` as soon as it is picked, its tile in the modal while it does. One can be taken back out. **Add** puts the ready ones at the front of the list in one save, and the modal closes once they are in. **Cancel** adds nothing. No crop step, no form.
+- A photo the preflight refuses says why on its tile and the rest go on. The low-resolution question is asked once, on Add, for the ones it applies to.
+- One past the room left is refused on its tile in the tool layer's words, and isn't sent unless another is taken out.
 - A new entry's id is `photo-` and the first eight characters of the photo's hash.
 - **Reordering** is by dragging (`SortableList`), by touch as well as with a mouse.
 - **Removing** is in the photo's sheet, behind `ConfirmDialog`. The builder already takes a photo the content no longer names out of the commit.
-- A gallery at its count offers no Add and shows the count in its place ("60 of 60", against the guide's `counts` or the contract's 60). With room left, no count shows (2026-12-23: it had to be asked about).
+- A full gallery keeps its Add photos button. The modal shows the count and has no picker.
 - **Every write is `saveDraft`**, through server actions in `src/actions/site-editor.ts` that build address ops (`add` with `before`, `remove`, `move`, `replace`), so ownership, the hold, the lane, the contract, the guide's count, and the rate limit apply with no new guard. A refusal shows the tool layer's message as it is. The actions' ids go through `requireId`.
 - **One fix in `saveDraft`**: it sends ops through `placeUploads` only when an op's value is itself `upload:<id>` (the canvas replacing a photo). An added entry carries it inside (`{ id, src: "upload:<id>", alt }`), so the check looks inside an op's value. `placeUploads` and `photoPath` already handle a new entry: its file goes beside the gallery's other photos.
 - `UPLOADS_PER_HOUR` goes from 40 to 120. It was set for Quick Edit's four photos a message, and an owner filling a gallery in one sitting would meet it.
@@ -173,7 +175,7 @@ By the release:
 - [ ] Alt text changed in the sheet is the `alt` on the page in Preview.
 - [ ] 4.5's Done when.
 - [ ] A photo too small for the gallery is refused on its tile with the reason, and the others picked with it are added.
-- [ ] A gallery at its guide's count offers no Add.
+- [ ] A gallery at its guide's count opens Add photos on the count, with no picker.
 - [ ] With two people signed in, the second sees who is making edits and can't change anything until the first publishes or discards.
 - [ ] A photo Quick Edit adds shows in the tab without a reload of the portal.
 - [ ] `npm run build`, `lint`, and `test` pass, with the builder's tests.
@@ -197,6 +199,10 @@ After it:
 - **A tab's id is not worth tripping over.** A welcome video is named by it, and a real feature matters more than a video: if the tab is ever renamed, the id follows and a site's video for it is recorded again.
 - **Keeping a photo's original past its publish is on the backlog** (ROADMAP E50), so a crop can be widened again.
 - **A gallery is defined in the content layer** (the Nextcloud page "Invisible CMS") and in the book a site is built from (4.8).
+
+### Michael (2026-12-23)
+
+- **The count sits in the Add photos modal, not beside the gallery's name.** Context goes as close as possible to the decision it is for.
 
 ### Michael's to make
 
@@ -271,3 +277,4 @@ Each lands with the change that causes it, never in a later pass.
 - 2026-12-22 (job 2): 4.3 and 4.4 built. What the code settled: the builder did not take a photo the draft added and then removed or replaced (it refuses a file the content doesn't name), so `draftMedia` now sends only what the draft ends with. One save takes 60 ops, a full gallery. Alt text is asked for at about ten words, since asked for 125 characters the model ran over, and an account gets 240 an hour (`ALT_TEXTS_PER_HOUR`). A photo already in the gallery is refused on its tile. The sheet shows a copy of up to 1600 px, and its Done saves the alt text while closing it drops the change. A finger drags a tile after resting on it, or at once from its handle. Checked in headless Chromium and WebKit; a real iPhone and a real Android phone are still to do.
 - 2026-12-22 (job 3): 4.5 built. What the code settled: a published photo's cut is made straight from its file, and the whole photo isn't staged beside it (`cropPublished`), since nothing opens it again. A site may hold 120 photos waiting, up from 60: a full gallery added and framed in one draft is 120. The photo route says the size the site keeps a photo at, because the tool's copy is smaller and its zoom stops by the real size. A preset that would leave less than the gallery's floor is off for that photo. Done with nothing changed saves nothing. The low resolution question is asked after a cut only when the photo was above that size before it. A tap that answered that question on a phone closed the photo's sheet too, since job 2; the question now renders inside the sheet. A real publish, to a local bare copy of the demo's repo, put a cut and a replaced photo in the repo and took the two they replaced out.
 - 2026-12-22 (later): the help page for 4.3 to 4.5, `content/docs/images.md`, with the lines it changes in `photos.md`, `sites-index.md`, and `editing-together.md`. 4.6 and 4.7 change it again: a page's pictures in the tab, and HEIC in the photo kinds `photos.md` lists.
+- 2026-12-23: Michael saw the tab. The count beside the gallery's name moved into a modal behind Add photos, and choosing photos moved there with it (4.3). How photos are saved is unchanged.

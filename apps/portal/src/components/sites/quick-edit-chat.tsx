@@ -14,6 +14,7 @@ import { HelpRequestCard, type DraftedRequest } from "@/components/sites/help-re
 import { AttachedPhotos, AttachPhotoButton, imageFiles, SentPhotos, usePhotos, type AttachedPhoto } from "@/components/sites/photo-attach";
 import { PreviewButton } from "@/components/sites/preview-button";
 import { useSiteHold } from "@/components/sites/site-hold";
+import { PHOTOS_PER_MESSAGE } from "@/lib/site-media/upload";
 import { cn } from "@/lib/utils";
 
 type ChatMessage = { id: number; role: "owner" | "assistant"; text: string; photos?: AttachedPhoto[]; helpRequest?: DraftedRequest; changeSetId?: string };
@@ -56,7 +57,7 @@ export function QuickEditChat({
   const [isPending, startTransition] = useTransition();
   const seq = useRef(0);
   const endRef = useRef<HTMLDivElement>(null);
-  const attached = usePhotos(refused);
+  const attached = usePhotos({ limit: PHOTOS_PER_MESSAGE, overLimit: `Send ${PHOTOS_PER_MESSAGE} photos at a time, at most.`, onRefused: refused });
   // Quick Edit's own page before the first message: examples and the illustration.
   const empty = messages.length === 0 && !newForm;
   // Preview under the newest reply that changed the draft, where the draft's own card is stacked
@@ -71,11 +72,12 @@ export function QuickEditChat({
     const message = text.trim();
     // A photo still on its way goes with the message once it has arrived.
     if (isPending || attached.sending || (!message && attached.photos.length === 0)) return;
-    const photos = attached.take();
+    const photos = attached.ready;
+    attached.settle([]);
     setMessages((m) => [...m, { id: ++seq.current, role: "owner", text: message, photos }]);
     setDraft("");
     startTransition(async () => {
-      const result = await sendQuickEdit({ conversationId, message, photoIds: photos.map((p) => p.id as string), newForm });
+      const result = await sendQuickEdit({ conversationId, message, photoIds: photos.map((p) => p.sent.id), newForm });
       if ("error" in result) {
         setMessages((m) => [...m, { id: ++seq.current, role: "assistant", text: result.error }]);
         refused(result);

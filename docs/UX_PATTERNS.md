@@ -181,6 +181,8 @@ Toasts are `sonner`'s `toast`, imported directly or through `useToast` ([use-toa
 
 Rule 45 covers a `ConfirmDialog` and a controlled dialog alike: "Discard changes?", "Remove <name>?", "Delete field?", but "Move <site>" and "Change plan" for dialogs that take input first.
 
+A dialog with photos to look at takes the whole screen on a phone: `fullOnPhone` on `DialogContent`. One that holds something the user would lose to a stray click (photos picked, a conversation) ignores a click outside it, with `onInteractOutside`. References: [add-photos.tsx](src/components/sites/add-photos.tsx) and [photo-sheet.tsx](src/components/sites/photo-sheet.tsx). Picking photos anywhere goes through `usePhotos`, `PhotoInput` and `AttachedPhotos` ([photo-attach.tsx](src/components/sites/photo-attach.tsx)).
+
 ### Footer hierarchy when a safe and a dangerous option compete
 
 ```

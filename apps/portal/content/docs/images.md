@@ -10,14 +10,16 @@ Each change is saved as you make it. Click **Preview** to see it on your site. N
 
 ## Adding photos
 
-1. On **Images**, click **Add photos** and pick one or more. On a computer you can also drag photos onto the page.
-2. Each photo shows as it uploads, then goes to the front of the gallery.
+1. On **Images**, click **Add photos**. It shows how many photos the gallery has and how many it can hold.
+2. Click **Choose photos** and pick one or more. On a computer you can also drag photos onto the page.
+3. To leave one out, click the **x** on it.
+4. Click **Add**. The photos go to the front of the gallery. **Cancel** adds none of them.
 
-A photo that can't be used says why. Click the **x** to clear it, or **Try again** when it's offered.
+A photo that can't be used says why. Click **Try again** when it's offered.
 
-If a photo is low resolution, you're asked whether to use it. **Leave out** drops it and adds the others.
+If a photo is low resolution, you're asked whether to use it when you click **Add**. **Leave out** drops it and adds the others.
 
-When the gallery is full, its count shows in place of **Add photos**. Remove a photo to add another.
+When the gallery is full, remove a photo to add another.
 
 [Which photos work](./photos.md#which-photos-work) lists the kinds and sizes you can use.
 
