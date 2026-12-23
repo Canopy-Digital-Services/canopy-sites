@@ -296,8 +296,8 @@ Goal: anyone on Forms or Sites can add a passkey beside their password and sign 
 - The portal on two boxes: database failover to Fox (PRD D51), designed before Booking carries a client's revenue; rate limits (`src/lib/rate-limit.ts`) and the builder's queue are in memory, so neither runs as two copies today
 - A demo-account home with a switcher between several demo sites (PRD D44)
 - A builder for the dev environment (Michael, 2026-12-11, as tech debt). sites-dev has no builder and no model key (checked 2026-12-11), so nothing in the Editor or Quick Edit can be tried there: only locally, or in production after a release. It takes a second builder app on `dev` with its own volume and token, the dev portal's `BUILDER_URL`, `BUILDER_TOKEN`, and `ANTHROPIC_API_KEY`, and a test site of Canopy's own linked there. Open: the dev builder would hold the GitHub App's key, which can write to every site repo the App is installed on
-- An owner inviting their own people, member roles such as who may publish, and asking another person for control of the site (PRD D63, D64)
-- After the MVP (Michael, 2026-12-23), its place among the epics to decide: several admins on a site's account. An account has one `OWNER` today and nothing changes who it is. The account's people card gains making a person an admin or a member again, and an account never has fewer than one admin
+- Asking another person for control of the site (PRD D64)
+- After the MVP (Michael, 2026-12-23), its place among the epics to decide: several admins on a site's account. An account has one admin, its `OWNER` (PRD D63), and nothing changes who it is. The account's people card gains making a person an admin or a member again, and an account never has fewer than one admin
 - Creating a site's repo, DNS, Umami website, or hostname link from the portal (the operator links a live site, E38)
 - Left out of E38 (Michael, 2026-12-09), each to come back when its need does:
   - A status column on the operator's Sites list (not sent, link sent, claimed, signed in recently). Each site's page shows the same on its people card
