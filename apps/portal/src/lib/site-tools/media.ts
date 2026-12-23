@@ -130,6 +130,12 @@ export async function mediaBytes(siteId: string, sha256: string): Promise<Buffer
   return row ? Buffer.from(row.bytes) : null;
 }
 
+/** The bytes of the staged photo a change put at a path under src/assets, or null when the site has none there. */
+export async function stagedAt(siteId: string, assetPath: string): Promise<Buffer | null> {
+  const row = await prisma.siteMedia.findFirst({ where: { siteId, path: assetPath }, select: { bytes: true } });
+  return row ? Buffer.from(row.bytes) : null;
+}
+
 /** The photos went live with their change: the repo has them now. */
 export async function forgetMedia(siteId: string, photos: DraftPhoto[]): Promise<void> {
   if (photos.length) await prisma.siteMedia.deleteMany({ where: { siteId, id: { in: photos.map((p) => p.id) } } });

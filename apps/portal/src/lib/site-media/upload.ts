@@ -16,3 +16,13 @@ export const PHOTOS_PER_MESSAGE = 4;
  * if the picker took it.
  */
 export const PHOTO_ACCEPT = "image/jpeg,image/png,image/webp,image/avif";
+
+/**
+ * Where a small copy of a site's image is, for a page of the portal to show.
+ * The site and its published commit are in the address so that a browser,
+ * which keeps the photo, never shows it for another site's file at the same
+ * path, or for this one's after Canopy replaced it.
+ */
+export function photoSrc(site: { id: string; commit: string }, assetPath: string): string {
+  return `${PHOTO_UPLOAD_PATH}?${new URLSearchParams({ site: site.id, at: site.commit.slice(0, 8), path: assetPath })}`;
+}

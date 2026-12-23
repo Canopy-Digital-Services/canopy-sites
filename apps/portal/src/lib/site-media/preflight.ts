@@ -19,6 +19,8 @@ const MASTER_EDGE = 2400;
 const MASTER_BYTES = 1024 * 1024;
 /** What the model is shown (PRD D33): enough to describe and judge a photo, small enough to send every turn. */
 const VIEW_EDGE = 1024;
+/** A photo in a grid of them, in the portal. */
+const SMALL_EDGE = 480;
 
 /** A refusal worded for the owner. */
 export class MediaError extends Error {}
@@ -121,6 +123,20 @@ export async function modelView(master: Buffer): Promise<Buffer> {
     .flatten({ background: "#ffffff" })
     .jpeg({ quality: 72 })
     .toBuffer();
+}
+
+/**
+ * An image small enough for a grid of them, as WebP, or null for a file that
+ * isn't an image. It may come straight from a site's repo, which never went
+ * through preflight, so its orientation is applied and its size is held here.
+ */
+export async function smallView(image: Buffer): Promise<Buffer | null> {
+  return sharp(image, { limitInputPixels: 100_000_000, pages: 1 })
+    .rotate()
+    .resize({ width: SMALL_EDGE, height: SMALL_EDGE, fit: "inside", withoutEnlargement: true })
+    .webp({ quality: 78 })
+    .toBuffer()
+    .catch(() => null);
 }
 
 // Size per slot: in slots.ts, which a browser can load too (the photo tool keeps its zoom above the floor).

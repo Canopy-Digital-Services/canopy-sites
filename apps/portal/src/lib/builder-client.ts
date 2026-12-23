@@ -1,4 +1,4 @@
-import type { ChangeOp, ContentIssue, RawContent } from "@canopy/site-contract";
+import { AssetPath, type ChangeOp, type ContentIssue, type RawContent } from "@canopy/site-contract";
 
 /**
  * The portal's client for apps/builder, an internal service reached over the
@@ -131,6 +131,25 @@ export function requestPublish(
     body: JSON.stringify({ ...siteBody(site), ...args }),
     timeoutMs: 120_000,
   });
+}
+
+/** An image under the repo's src/assets as the site's branch has it, or null when it has none there. */
+export async function fetchAsset(site: BuilderSite, assetPath: string): Promise<Buffer | null> {
+  const base = process.env.BUILDER_URL;
+  const token = process.env.BUILDER_TOKEN;
+  if (!base || !token) throw new BuilderError("The site builder isn't configured in this environment.");
+  if (!AssetPath.safeParse(assetPath).success) return null;
+  const url = new URL(`/v1/sites/${site.slug}/assets/${assetPath}`, base);
+  url.searchParams.set("branch", site.branch);
+  let res: Response;
+  try {
+    res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000), cache: "no-store" });
+    if (res.ok) return Buffer.from(await res.arrayBuffer());
+  } catch (err) {
+    throw new BuilderError(`The site builder didn't respond (${(err as Error).name}).`);
+  }
+  if (res.status === 404) return null;
+  throw new BuilderError(`The site builder returned ${res.status}.`, undefined, res.status);
 }
 
 /** Force the branch back to a baseline tag (demo reset). */

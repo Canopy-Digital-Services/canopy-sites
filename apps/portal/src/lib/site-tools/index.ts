@@ -24,6 +24,7 @@
 import {
   addressAt,
   applyChanges,
+  AssetPath,
   avoidWarnings,
   countIssues,
   limitIssues,
@@ -52,10 +53,10 @@ import { z } from "zod";
 import { Prisma, type Build, type ChangeSetSource, type Site } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { isRateLimited } from "@/lib/rate-limit";
-import { BuilderError, builderConfigured, fetchBuild, fetchContent, requestPreview, requestPublish, sendMedia, type BuilderSite } from "@/lib/builder-client";
+import { BuilderError, builderConfigured, fetchAsset, fetchBuild, fetchContent, requestPreview, requestPublish, sendMedia, type BuilderSite } from "@/lib/builder-client";
 import { liveSite, liveUrl, sitePath } from "@/lib/site-live";
 import { parseCrop } from "@/lib/site-media/framing";
-import { MediaError } from "@/lib/site-media/preflight";
+import { MediaError, smallView } from "@/lib/site-media/preflight";
 import { sessionCanUseAccount } from "@/lib/data-access/memberships";
 import { personName } from "@/lib/person";
 import { copySiteForms } from "@/lib/site-forms/copy";
@@ -67,7 +68,7 @@ import { formIssues, formPath, formsIn } from "./forms";
 import { fetchLivePage, pageLinks } from "./live-page";
 import { draftNotice, editingNotice } from "@/lib/site-hold-policy";
 import { currentHold, extendHold, releaseHold, takeHold } from "./hold";
-import { draftMedia, forgetMedia, isUploadRef, LowResolution, mediaBytes, placeUploads, cropStaged, stagePhoto, type DraftPhoto, type StagedPhoto } from "./media";
+import { draftMedia, forgetMedia, isUploadRef, LowResolution, mediaBytes, placeUploads, cropStaged, stagedAt, stagePhoto, type DraftPhoto, type StagedPhoto } from "./media";
 
 
 export type { FieldChange } from "./changes";
@@ -862,6 +863,27 @@ export async function readPage(accountId: string, path: string): Promise<PageTex
 /** The same view, for a site named by id (PRD D44). */
 export async function getDraftView(accountId: string, siteId: string) {
   return draftView(await ownedSite(accountId, siteId));
+}
+
+/**
+ * A small copy of an image the site's content names, for a page of the
+ * portal to show (`/site-photos`): the staged photo with that path, which a
+ * draft has before the repo does, or else the published file. Null when the
+ * site has neither. A read, open to everyone on the account.
+ */
+export async function getSmallPhoto(accountId: string, assetPath: string): Promise<Buffer | null> {
+  if (!AssetPath.safeParse(assetPath).success) return null;
+  const site = await siteFor(accountId);
+  let image = await stagedAt(site.id, assetPath);
+  if (!image) {
+    try {
+      image = await fetchAsset(builderSite(site), assetPath);
+    } catch (err) {
+      if (!(err instanceof BuilderError)) throw err;
+      throw new ToolError(builderFailure("read", err, { slug: site.slug }));
+    }
+  }
+  return image && smallView(image);
 }
 
 export type PublishedGuideIssues =
