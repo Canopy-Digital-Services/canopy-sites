@@ -38,7 +38,7 @@ Alt text says what is in a photo, for people who can't see it and for search eng
 ## Cropping a photo
 
 1. Click the photo, then **Adjust**.
-2. Pick a shape: **Original**, **Square**, **4:3**, **3:4**, or **16:9**. If your site shows its gallery in one shape, the frame already has that shape and there are none to pick.
+2. Pick a shape from the icons: **Original**, **Square**, **4:3**, **3:4**, or **16:9**. If your site shows its gallery in one shape, the frame already has that shape and there are none to pick.
 3. Drag the photo to move it, and use the slider (or pinch on a phone) to zoom in.
 4. Click the turn button if the photo is on its side.
 5. Click **Done**.

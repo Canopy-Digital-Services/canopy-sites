@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { CENTERED, clampFraming, cropOf, longEdge, maxZoom, ratioOf, type Crop, type Framing, type FrameShape, type Size, type Turns } from "@/lib/site-media/framing";
+import { cn } from "@/lib/utils";
 
 /**
  * The photo tool (ROADMAP E64): the owner moves and zooms a photo inside a frame the shape of its spot, and can
@@ -289,32 +290,42 @@ function Stage({
 
   return (
     <>
-      <div ref={stageRef} className="relative min-h-0 flex-1 bg-foreground">
-        <canvas
-          ref={canvasRef}
-          tabIndex={0}
-          role="img"
-          aria-label="The photo in its frame. Drag or use the arrow keys to move it."
-          className="absolute inset-0 h-full w-full cursor-grab touch-none outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-          onKeyDown={onKeyDown}
-        />
-        {failed ? <p className="absolute inset-0 flex items-center justify-center text-sm text-background">This photo couldn&apos;t be shown.</p> : null}
-      </div>
-      <div className="space-y-4 border-t bg-background px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
+      <div className="flex min-h-0 flex-1 flex-col bg-foreground sm:flex-row">
+        <div ref={stageRef} className="relative min-h-0 min-w-0 flex-1">
+          <canvas
+            ref={canvasRef}
+            tabIndex={0}
+            role="img"
+            aria-label="The photo in its frame. Drag or use the arrow keys to move it."
+            className="absolute inset-0 h-full w-full cursor-grab touch-none outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+            onKeyDown={onKeyDown}
+          />
+          {failed ? <p className="absolute inset-0 flex items-center justify-center text-sm text-background">This photo couldn&apos;t be shown.</p> : null}
+        </div>
         {presets && !shape ? (
-          <ToggleGroup type="single" aria-label="Shape" className="mx-auto flex w-fit" value={String(preset)} onValueChange={reshape}>
-            {presets.map((p, i) => (
-              // A shape that would leave less of this photo than its place needs isn't one it can take.
-              <ToggleGroupItem key={p.label} value={String(i)} className="h-11 px-3" disabled={p.shape !== null && longEdge(size, ratioOf(size, p.shape, framing.turns), framing.turns) < floor}>
-                {p.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+          // Beside the photo where there is width for it, and under it on a phone.
+          <div className="flex justify-center bg-background pt-4 border-t sm:items-center sm:border-t-0 sm:bg-black/60 sm:px-4 sm:pt-0">
+            <ToggleGroup type="single" aria-label="Shape" className="sm:flex-col" value={String(preset)} onValueChange={reshape}>
+              {presets.map((p, i) => (
+                <Tooltip key={p.label}>
+                  <TooltipTrigger asChild>
+                    {/* A shape that would leave less of this photo than its place needs isn't one it can take. */}
+                    <ToggleGroupItem value={String(i)} aria-label={p.label} className="size-11 px-0 disabled:opacity-40" disabled={p.shape !== null && longEdge(size, ratioOf(size, p.shape, framing.turns), framing.turns) < floor}>
+                      <ShapeIcon ratio={ratioOf(size, p.shape, framing.turns)} picture={p.shape === null} />
+                    </ToggleGroupItem>
+                  </TooltipTrigger>
+                  <TooltipContent side="left">{p.label}</TooltipContent>
+                </Tooltip>
+              ))}
+            </ToggleGroup>
+          </div>
         ) : null}
+      </div>
+      <div className={cn("space-y-4 border-t bg-background px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4", presets && !shape && "max-sm:border-t-0")}>
         <div className="mx-auto flex max-w-md items-center gap-3">
           <Tooltip>
             <TooltipTrigger asChild>
@@ -351,6 +362,18 @@ function Stage({
         </div>
       </div>
     </>
+  );
+}
+
+/** A shape as an outline in its own proportions, with a picture in it for the photo's own. */
+function ShapeIcon({ ratio, picture }: { ratio: number; picture: boolean }) {
+  const w = 20 * Math.min(1, ratio);
+  const h = 20 / Math.max(1, ratio);
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden className="size-5">
+      <rect x={12 - w / 2} y={12 - h / 2} width={w} height={h} rx={2} />
+      {picture ? <path d={`M${12 - w / 2} ${12 + h / 4} L${12 - w / 8} ${12 - h / 8} L${12 + w / 4} ${12 + h / 2}`} strokeLinejoin="round" /> : null}
+    </svg>
   );
 }
 

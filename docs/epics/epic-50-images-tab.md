@@ -120,7 +120,7 @@ The contract requires alt text on every image. An owner adding ten photos from a
 The photo tool from the Editor (`PhotoTool`: drag to move, pinch or scroll to zoom, a quarter turn; the photo always covers the frame; zoom stops at the spot's floor), opened from the sheet.
 
 - **The frame's shape** is the one the site's guide declares for the photo's address (`shapes`, as `gallery/*/src: 4:3`). The site shows every photo in that shape, so the tool offers no other.
-- **Where the guide declares none for a gallery**, the site shows each photo at its own proportions, and the tool offers presets in a row above its controls: Original, Square, 4:3, 3:4, 16:9. Original is the photo's own shape, and is where the tool opens. `PhotoTool` takes the presets as an optional prop; the Editor passes none.
+- **Where the guide declares none for a gallery**, the site shows each photo at its own proportions, and the tool offers presets as icons in their own proportions, down the side of the photo, or in a row under it on a phone: Original, Square, 4:3, 3:4, 16:9. Original is the photo's own shape, and is where the tool opens. `PhotoTool` takes the presets as an optional prop; the Editor passes none.
 - **It works from the photo as it is.** One new function in the tool layer takes the photo's address and the tool's numbers: it finds the staged photo with the entry's path, or stages the published file from the builder (4.2), cuts the new one with `cropStaged`, and saves it to the draft as any picked photo is saved. So a published photo can be adjusted, which the Editor can't do today. A crop can be made tighter or turned again, never widened (section 2, Out).
 - The grid shows the result at once from the tool's own preview, as the canvas does.
 - It is a write: `requireEdit`, `CROPS_PER_HOUR`, a database test for each guard.
@@ -203,6 +203,7 @@ After it:
 ### Michael (2026-12-23)
 
 - **The count sits in the Add photos modal, not beside the gallery's name.** Context goes as close as possible to the decision it is for.
+- **The photo tool's shapes are icons that show each one's proportions,** not words (4.5).
 
 ### Michael's to make
 
