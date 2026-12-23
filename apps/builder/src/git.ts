@@ -4,7 +4,7 @@ import { Log, run, StepError } from "./run.ts";
 import { AppAccessError, appConfig, repoToken } from "./github-app.ts";
 
 const GITHUB_REPO = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/;
-const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/;
+export const BRANCH = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/;
 
 export interface RepoRef {
   /** What git clones from: a GitHub remote, or a local path in development. */
@@ -134,6 +134,22 @@ export async function showFile(repoDir: string, env: Record<string, string>, com
     () => false,
   );
   return present ? git(repoDir, env, ["show", `${commit}:${file}`]) : null;
+}
+
+/**
+ * A file's bytes at a commit, or null when the commit has no such file or it
+ * is over `max` bytes. For what isn't text, which `showFile` would garble.
+ */
+export async function showBytes(repoDir: string, env: Record<string, string>, commit: string, file: string, max: number): Promise<Buffer | null> {
+  const size = await git(repoDir, env, ["cat-file", "-s", `${commit}:${file}`]).then(Number, () => NaN);
+  if (!(size <= max)) return null;
+  const chunks: Buffer[] = [];
+  // "blob", so a folder that has an image's name isn't answered with its listing.
+  const read = run("git", ["cat-file", "blob", `${commit}:${file}`], { cwd: repoDir, env, timeoutMs: 120_000, stdout: (chunk) => chunks.push(chunk) });
+  return read.then(
+    () => Buffer.concat(chunks),
+    () => null,
+  );
 }
 
 /** Leaves the working tree exactly at HEAD again after a build's edits. */

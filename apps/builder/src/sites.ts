@@ -3,6 +3,7 @@ import { access, mkdir, readdir, readFile, readlink, rename, rm, stat, symlink, 
 import path from "node:path";
 import {
   applyChanges,
+  AssetPath,
   collections,
   COLLECTION_NAMES,
   CONTRACT_VERSION,
@@ -15,9 +16,9 @@ import {
   type ContentIssue,
   type RawContent,
 } from "@canopy/site-contract";
-import { formatIssues, readContent, validateSite, writeContent } from "@canopy/site-contract/node";
+import { ASSETS_DIR, formatIssues, readContent, validateSite, writeContent } from "@canopy/site-contract/node";
 import { reportToPortal } from "./alert.ts";
-import { fetchBranch, git, gitEnv, resetTree, resolveRepo, showFile, syncClone, type Clone, type RepoRef } from "./git.ts";
+import { BRANCH, fetchBranch, git, gitEnv, resetTree, resolveRepo, showBytes, showFile, syncClone, type Clone, type RepoRef } from "./git.ts";
 import { buildEnv, failureFields, Log, run, StepError } from "./run.ts";
 import { claimOutput, handOver, insideBuilds, keepPrivate, pagesDir, sealBuild, siteUser, stopAll, type SiteUser } from "./sandbox.ts";
 import { missingMedia, placeMedia, pruneMedia, removeUnused, storeMedia, type MediaRef } from "./media.ts";
@@ -197,6 +198,24 @@ async function installedContractVersion(repoDir: string, env: Record<string, str
   } catch {
     return null;
   }
+}
+
+/** The largest image the builder reads out of a repo: what the portal takes from an owner's phone. */
+const MAX_ASSET_BYTES = 25 * 1024 * 1024;
+
+/**
+ * An image under src/assets as the site's branch has it, for the portal to
+ * show; null for a path that isn't one (the contract's AssetPath) and for a
+ * file the branch doesn't have. Read from git's objects in the clone, like
+ * the content, and never fetched here: the content read that named the image
+ * did that.
+ */
+export async function readAsset(slug: string, branch: string, assetPath: string): Promise<Buffer | null> {
+  if (!BRANCH.test(branch) || branch.includes("..") || !AssetPath.safeParse(assetPath).success) return null;
+  const clone = cloneOf(slug);
+  // No remote is asked, so no token is needed.
+  const env = gitEnv({ remote: "", branch }, clone);
+  return showBytes(dirs(slug).root, env, `refs/remotes/origin/${branch}`, `${ASSETS_DIR}/${assetPath}`, MAX_ASSET_BYTES).catch(() => null);
 }
 
 /** A photo the portal sent for a draft, kept until a preview or a publish places it. */

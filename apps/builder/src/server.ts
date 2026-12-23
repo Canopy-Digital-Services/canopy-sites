@@ -2,13 +2,14 @@ import { timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
 import type { ChangeOp } from "@canopy/site-contract";
-import { resolveFile, sendFile } from "./serve.ts";
+import { resolveFile, sendFile, TYPES } from "./serve.ts";
 import {
   BUILD_ID,
   getBuild,
   keepMedia,
   mediaToSend,
   publish,
+  readAsset,
   readSiteContent,
   resetToTag,
   siteStatus,
@@ -142,6 +143,15 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     if (notFound) return sendFile(res, notFound, 404, headers);
     res.writeHead(404, { "Content-Type": "text/plain" });
     return res.end("Not found");
+  }
+
+  // GET /v1/sites/:slug/assets/<path>?branch=  (an image under src/assets, as the branch has it)
+  if (req.method === "GET" && action === "assets") {
+    const asset = parts.slice(4).join("/");
+    const bytes = await readAsset(slug, url.searchParams.get("branch") ?? "", asset);
+    if (!bytes) return json(res, 404, { error: "No such image" });
+    res.writeHead(200, { "Content-Type": TYPES[path.extname(asset).toLowerCase()], "Content-Length": bytes.length, "Cache-Control": "no-cache" });
+    return res.end(bytes);
   }
 
   // PUT /v1/sites/:slug/media/:sha256  (the photo's bytes)
