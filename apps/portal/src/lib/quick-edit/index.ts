@@ -17,7 +17,7 @@ import { BUILDER_FAILED } from "@/lib/site-tools/builder-failure";
 import { formEmails, type FormEmails } from "@/lib/site-forms/emails";
 import { draftHelpRequest, type HelpRequestView } from "@/lib/site-tools/help-requests";
 import { continued, kindOf, type ChatTurn } from "./conversation";
-import { NEW_FORM_OPENING } from "./new-form";
+import { EDIT_FORM_OPENING, NEW_FORM_OPENING } from "./new-form";
 import { photosForModel, uploadRef } from "@/lib/site-tools/media";
 import { PHOTOS_PER_MESSAGE } from "@/lib/site-media/upload";
 import { BASE_RUNBOOK } from "./runbook";
@@ -370,6 +370,7 @@ export async function runQuickEdit(
 
   const drafted = helpRequest as HelpRequestView | null;
   const seen: ChatTurn[] = [
+    ...(input.newForm && !existing ? [{ role: "assistant" as const, text: opened ? EDIT_FORM_OPENING : NEW_FORM_OPENING }] : []),
     { role: "owner", text: message, ...(photos.length ? { photos: photos.map((p) => ({ id: p.id, name: p.name })) } : {}) },
     { role: "assistant", text: reply, ...(changeSetId ? { changeSetId } : {}), ...(drafted ? { helpRequestId: drafted.id } : {}) },
   ];

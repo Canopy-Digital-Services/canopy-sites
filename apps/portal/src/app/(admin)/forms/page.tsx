@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/tooltip";
 import { DeleteFormIcon } from "@/components/delete-form-icon";
 import { FormCard } from "@/components/forms/form-card";
-import { NewFormButton } from "@/components/forms/new-form-button";
+import { FormsChat, NewFormButton } from "@/components/forms/forms-chat";
 import { DraftFormCard, SitesFormCard } from "@/components/forms/sites-form-card";
 import { SiteHoldProvider } from "@/components/sites/site-hold";
 import { ViewToggle } from "@/components/forms/view-toggle";
@@ -119,9 +119,11 @@ async function SitesForms({ accountId }: { accountId: string }) {
   const live = site ? liveSite(site) : null;
   /** Where a form the owner made is on the site, while it is there. */
   const linkOf = (f: (typeof forms)[number]) => (live && f.ownerMade && f.key && f.published ? liveUrl(live, `/forms/${f.key}`) : null);
+  /** Its id in the site's content, while it is there for the chat to change. */
+  const editIdOf = (f: (typeof forms)[number]) => (editing && f.siteId && f.key && tab?.inSite.includes(f.key) ? f.key : null);
   const showCustom = Boolean(tab?.takesForms) || custom.length > 0 || drafts.length > 0;
 
-  return (
+  const sections = (
     <PageContent width="wide">
       <div className="space-y-6">
         <PageHeader title="Forms" actions={canBuild ? <CreateFormButton /> : undefined} />
@@ -129,7 +131,7 @@ async function SitesForms({ accountId }: { accountId: string }) {
         {builtIn.length > 0 ? (
           <FormSection title="Built-in">
             {builtIn.map((form) => (
-              <SitesFormCard key={form.id} form={form} canBuild={canBuild} />
+              <SitesFormCard key={form.id} form={form} canBuild={canBuild} editId={editIdOf(form)} />
             ))}
           </FormSection>
         ) : null}
@@ -137,24 +139,26 @@ async function SitesForms({ accountId }: { accountId: string }) {
           <FormSection
             title="Custom"
             empty="No custom forms yet"
-            action={
-              tab?.takesForms && editing ? (
-                <SiteHoldProvider initial={editing}>
-                  <NewFormButton siteId={tab.siteId} pending={changes?.pending ?? null} restored={chat} />
-                </SiteHoldProvider>
-              ) : null
-            }
+            action={editing ? <NewFormButton /> : null}
           >
             {drafts.map((draft) => (
-              <DraftFormCard key={draft.id} title={draft.title} questions={draft.questions} previewHref={`/preview/${tab!.siteId}/forms/${draft.id}`} />
+              <DraftFormCard key={draft.id} id={draft.id} title={draft.title} questions={draft.questions} previewHref={`/preview/${tab!.siteId}/forms/${draft.id}`} />
             ))}
             {custom.map((form) => (
-              <SitesFormCard key={form.id} form={form} canBuild={canBuild} link={linkOf(form)} />
+              <SitesFormCard key={form.id} form={form} canBuild={canBuild} link={linkOf(form)} editId={editIdOf(form)} />
             ))}
           </FormSection>
         ) : null}
       </div>
     </PageContent>
+  );
+  if (!tab || !editing) return sections;
+  return (
+    <SiteHoldProvider initial={editing}>
+      <FormsChat siteId={tab.siteId} pending={changes?.pending ?? null} restored={chat}>
+        {sections}
+      </FormsChat>
+    </SiteHoldProvider>
   );
 }
 

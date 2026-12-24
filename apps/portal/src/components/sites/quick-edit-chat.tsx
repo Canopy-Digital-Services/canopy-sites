@@ -38,7 +38,7 @@ const restoredMessage = (turn: RestoredTurn, index: number): ChatMessage =>
 const SAID = "max-w-[85%] whitespace-pre-wrap rounded-lg bg-muted px-3 py-2 text-sm";
 
 /**
- * A conversation's state, held by the page that shows it: New form holds it
+ * A conversation's state, held by the page that shows it: the Forms tab holds it
  * above its dialog, so closing the dialog keeps the conversation and a reply
  * still arrives. `restored` is the chat this person left there, when it isn't
  * over.
@@ -49,6 +49,11 @@ export function useChat(restored: RestoredChat | null) {
   const [draft, setDraft] = useState("");
   const [isPending, startTransition] = useTransition();
   const seqRef = useRef(messages.length);
+  /** The form whose card the chat was opened from in the Forms tab, until a message has told the model. */
+  const formRef = useRef<string | null>(null);
+  const openedOn = (formId: string | null) => {
+    formRef.current = formId;
+  };
 
   // A chat lasts as long as its draft: once that is published or discarded, here or in another tab, the next message
   // starts a new one. A request the person hasn't sent yet stays, so publishing first doesn't lose it.
@@ -61,12 +66,12 @@ export function useChat(restored: RestoredChat | null) {
     return () => window.removeEventListener(DRAFT_PUBLISHED, over);
   }, []);
 
-  return { messages, setMessages, conversationId, setConversationId, draft, setDraft, isPending, startTransition, seqRef };
+  return { messages, setMessages, conversationId, setConversationId, draft, setDraft, isPending, startTransition, seqRef, formRef, openedOn };
 }
 
 /**
  * The conversation with Quick Edit, to go inside a card or a dialog under a
- * title of its own: Quick Edit's page, and New form in the Forms tab.
+ * title of its own: Quick Edit's page, and the Forms tab.
  */
 export function QuickEditChat({
   examples,
@@ -82,7 +87,7 @@ export function QuickEditChat({
   examples?: Promise<string[]>;
   /** What Quick Edit says first, before the owner has written anything. */
   opening?: string;
-  /** Opened to make a new form: the model is told so, and no photo can be attached, which a form has no place for. */
+  /** The Forms tab's chat: the model is kept to the site's forms, and no photo can be attached, which a form has no place for. */
   newForm?: boolean;
   /** The message box's name. */
   label: string;
@@ -96,11 +101,12 @@ export function QuickEditChat({
 }) {
   const router = useRouter();
   const { refused } = useSiteHold();
-  const { messages, setMessages, conversationId, setConversationId, draft, setDraft, isPending, startTransition, seqRef } = chat;
+  const { messages, setMessages, conversationId, setConversationId, draft, setDraft, isPending, startTransition, seqRef, formRef } = chat;
   const endRef = useRef<HTMLDivElement>(null);
   const attached = usePhotos(refused);
   // Quick Edit's own page before the first message: examples and the illustration.
   const empty = messages.length === 0 && !newForm;
+  const begun = messages.some((m) => m.role === "owner");
   // Preview under the newest reply that changed the draft, where the draft's own card is stacked
   // out of view below the chat; it goes once the draft is published or discarded.
   const previewAt = pendingId ? messages.findLast((m) => m.changeSetId === pendingId)?.id : undefined;
@@ -114,12 +120,17 @@ export function QuickEditChat({
     // A photo still on its way goes with the message once it has arrived.
     if (isPending || attached.sending || (!message && attached.photos.length === 0)) return;
     const photos = attached.take();
+    // What was said first stays with the chat, whichever button opens it next; the server keeps it the same way.
+    const first: ChatMessage[] = opening && !begun ? [{ id: ++seqRef.current, role: "assistant", text: opening }] : [];
     const asked = ++seqRef.current;
-    setMessages((m) => [...m, { id: asked, role: "owner", text: message, photos }]);
+    const form = formRef.current;
+    formRef.current = null;
+    setMessages((m) => [...first, ...m, { id: asked, role: "owner", text: message, photos }]);
     setDraft("");
     startTransition(async () => {
-      const result = await sendQuickEdit({ conversationId, message, photoIds: photos.map((p) => p.id as string), newForm });
+      const result = await sendQuickEdit({ conversationId, message, photoIds: photos.map((p) => p.id as string), newForm, form });
       if ("error" in result) {
+        formRef.current ??= form;
         setMessages((m) => [...m, { id: ++seqRef.current, role: "assistant", text: result.error }]);
         refused(result);
         return;
@@ -148,7 +159,7 @@ export function QuickEditChat({
   return (
     <>
       <CardContent className={cn("flex-1", empty ? "flex flex-col gap-3 sm:flex-row" : "space-y-3", newForm && "min-h-0 overflow-y-auto")}>
-        {opening ? <p className={SAID}>{opening}</p> : null}
+        {opening && !begun ? <p className={SAID}>{opening}</p> : null}
         {empty ? (
           <>
             <div className="min-w-0 flex-1">

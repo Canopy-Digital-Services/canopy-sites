@@ -71,7 +71,7 @@ export async function sendQuickEdit(input: {
   message: string;
   /** Set when quick edit opens from a field on the Editor's canvas. */
   scope?: QuickEditScope | null;
-  /** Set when quick edit opens from New form in the Forms tab. */
+  /** Set in the Forms tab's chat. */
   newForm?: boolean;
   /** The form whose card it was opened from there, with the first message sent after it. */
   form?: string | null;

@@ -384,7 +384,7 @@ model Conversation {
 
 enum ConversationKind {
   QUICK_EDIT // Quick Edit's page
-  NEW_FORM // New form in the Forms tab
+  NEW_FORM // The Forms tab: New form, and a form's card
   FIELD // One field on the Editor's canvas
 }
 

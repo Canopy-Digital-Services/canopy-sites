@@ -1288,9 +1288,10 @@ describe("a site's forms", () => {
     const { getUserForms } = await import("@/lib/data-access/forms");
     const { siteFormsTab } = await import("@/lib/site-forms/tab");
     const { ctx, user, site } = await formsSite([]);
-    expect(await siteFormsTab(ctx.accountId)).toEqual({ siteId: site.id, takesForms: true, drafts: [] });
+    expect(await siteFormsTab(ctx.accountId)).toEqual({ siteId: site.id, takesForms: true, inSite: [], drafts: [] });
     await tools.proposeChange(ctx, add(RIDE));
-    // The Forms tab has it from the draft on, before there is a row.
+    // The Forms tab has it from the draft on, before there is a row, and its card can open Quick Edit on it.
+    expect((await siteFormsTab(ctx.accountId))?.inSite).toEqual([RIDE.id]);
     expect((await siteFormsTab(ctx.accountId))?.drafts).toMatchObject([{ id: RIDE.id, title: RIDE.title, questions: [{ id: "name", type: "NAME" }, { id: "pace", type: "CHOOSE_ONE" }] }]);
     const everyone = await formEmails(ctx.accountId, RIDE.id);
     expect(everyone.people).toEqual([{ email: user.email, name: expect.any(String), confirmed: true }]);
