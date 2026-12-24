@@ -173,24 +173,32 @@ export async function createClaimLink(
 }
 
 /**
- * Emails a claim link the operator already has in hand, so the one they
- * copied and the one in the person's inbox are the same link. Throws
- * ClaimError once the link has been used, replaced, or has expired.
+ * Emails a claim link someone already has in hand, so the one they copied and
+ * the one in the person's inbox are the same link. Throws ClaimError once the
+ * link has been used, replaced, or has expired, and for a link to a person
+ * who isn't on the account the caller manages.
  */
-export async function emailClaimLink(token: string, now = new Date()): Promise<{ email: string; emailed: boolean; siteId: string | null }> {
+export async function emailClaimLink(token: string, accountId: string, now = new Date()): Promise<{ email: string; emailed: boolean }> {
   const row = token
     ? await prisma.passwordToken.findUnique({
         where: { tokenHash: hashToken(token) },
-        select: { id: true, purpose: true, usedAt: true, expiresAt: true, userId: true, user: { select: { email: true, password: true } } },
+        select: {
+          id: true,
+          purpose: true,
+          usedAt: true,
+          expiresAt: true,
+          userId: true,
+          user: { select: { email: true, password: true, memberships: { where: { accountId }, select: { id: true } } } },
+        },
       })
     : null;
-  if (!row || row.purpose !== "CLAIM" || row.usedAt || row.user.password !== null || row.expiresAt <= now) {
+  if (!row || row.purpose !== "CLAIM" || row.usedAt || row.user.password !== null || row.expiresAt <= now || !row.user.memberships.length) {
     throw new ClaimError("That link no longer works. Make a new one.");
   }
   const account = await accountOf(row.userId);
   const url = `${appUrlFor(account.entitlements)}/claim?token=${token}`;
   const emailed = await emailClaim({ tokenId: row.id, url, expiresAt: row.expiresAt, to: row.user.email, account });
-  return { email: row.user.email, emailed, siteId: account.site?.id ?? null };
+  return { email: row.user.email, emailed };
 }
 
 export type ClaimView =
@@ -280,9 +288,8 @@ export type PersonAccess = {
 };
 
 /**
- * Everyone on the account and where each stands on claiming, for the
- * operator's site page (PRD D63): the owner first, then in the order they
- * were added.
+ * Everyone on the account and where each stands on claiming, for its people
+ * card (PRD D63): the admin first, then in the order they were added.
  */
 export async function listPeopleAccess(accountId: string): Promise<PersonAccess[]> {
   const memberships = await prisma.membership.findMany({

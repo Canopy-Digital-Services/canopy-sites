@@ -23,7 +23,7 @@ Canopy sets up your Canopy Sites account when your site goes live, and sends you
 
 ## Other people on your Canopy Sites account
 
-More than one person can sign in to a Canopy Sites account, each with their own email and password. Canopy adds and removes them. **Editing with other people**, under Your website in these docs, has the details.
+More than one person can sign in to a Canopy Sites account, each with their own email and password. The account's admin adds and removes them from **People** on the Account page. **Editing with other people**, under Your website in these docs, has the details.
 
 ## Signing in
 

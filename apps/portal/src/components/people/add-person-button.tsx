@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { addAccountMember } from "@/actions/admin/members";
+import { addAccountMember } from "@/actions/people";
 import { PERSON_NAME_MAX } from "@/lib/person";
 import { CopyLinkField, EmailClaimLinkButton } from "./copy-link-field";
 
@@ -80,11 +80,11 @@ export function AddPersonButton({
           <div className="space-y-4">
             <DialogHeader>
               <DialogTitle>{added.email} added</DialogTitle>
-              <DialogDescription>Their link to set a password works once, for a week.</DialogDescription>
+              <DialogDescription>Link works once and expires after a week.</DialogDescription>
             </DialogHeader>
             <CopyLinkField url={added.claimUrl} label="Claim link" />
             <DialogFooter>
-              <EmailClaimLinkButton url={added.claimUrl} />
+              <EmailClaimLinkButton accountId={accountId} url={added.claimUrl} />
               <Button type="button" onClick={() => setOpen(false)}>
                 Done
               </Button>

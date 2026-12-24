@@ -6,7 +6,7 @@ import { Check, Copy, Mail } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { emailShownClaimLink } from "@/actions/admin/claims";
+import { emailShownClaimLink } from "@/actions/people";
 
 /** A link shown once, read-only, with a button that copies it. */
 export function CopyLinkField({ url, label }: { url: string; label: string }) {
@@ -34,14 +34,14 @@ export function CopyLinkField({ url, label }: { url: string; label: string }) {
 }
 
 /** Emails the claim link the dialog shows, so it and a copy pasted into a text are the same link. */
-export function EmailClaimLinkButton({ url }: { url: string }) {
+export function EmailClaimLinkButton({ accountId, url }: { accountId: string; url: string }) {
   const router = useRouter();
   const [sent, setSent] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   function send() {
     startTransition(async () => {
-      const result = await emailShownClaimLink(url);
+      const result = await emailShownClaimLink(accountId, url);
       if ("error" in result) {
         toast.error(result.error);
         return;

@@ -13,7 +13,7 @@ import { DeleteAccountButton } from "./delete-account-button";
 import { ChangePlanButton } from "./change-plan-button";
 import { ChangeRoleButton } from "./change-role-button";
 import { BillingButton } from "./billing-button";
-import { AddPersonButton } from "../add-person-button";
+import { AddPersonButton } from "@/components/people/add-person-button";
 import { ACCOUNT_STATUS_LABELS } from "@/lib/billing";
 
 const STATUS_BADGE = { ACTIVE: "success", PAST_DUE: "amber", CANCELLED: "neutral" } as const;

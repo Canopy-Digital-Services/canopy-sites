@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { getSitePreviewState, publishPreview } from "@/actions/site-editor";
+import { getSitePreviewState, publishPreview, sendPreviewToAdmin } from "@/actions/site-editor";
 import { announceDraft } from "@/components/sites/draft-status";
 import { SiteFrame } from "@/components/sites/site-frame";
 import { useSiteHold } from "@/components/sites/site-hold";
@@ -32,7 +32,9 @@ const BAR_HEIGHT = 56;
  * A newer build of the draft loads behind the page on screen and swaps in at
  * the same scroll position. Publish sends the build on screen, so only what
  * the owner is looking at can go live: a frame that has left for the live
- * site (`SiteFrame`) is taken off the screen, and its page put back.
+ * site (`SiteFrame`) is taken off the screen, and its page put back. For
+ * someone who can't publish (PRD D63), Publish is Send to the admin, with the
+ * same rule.
  */
 export function PreviewView({
   siteId,
@@ -41,6 +43,7 @@ export function PreviewView({
   startPath,
   liveNow,
   host,
+  sendTo,
   banner,
 }: {
   siteId: string;
@@ -49,6 +52,8 @@ export function PreviewView({
   startPath: string;
   liveNow: boolean;
   host: string | null;
+  /** The account's admin, as its people know them, when the viewer can't publish (PRD D63); null when they can. */
+  sendTo: string | null;
   /** The acting-as-client banner (PRD D49), above the site; null for the owner. */
   banner?: React.ReactNode;
 }) {
@@ -60,6 +65,7 @@ export function PreviewView({
   const [loadError, setLoadError] = useState(false);
   const [pending, setPending] = useState<Pending | null | undefined>(undefined);
   const [published, setPublished] = useState(false);
+  const [sent, setSent] = useState(false);
   const [cantClose, setCantClose] = useState(false);
   const [isPublishing, startPublish] = useTransition();
   const activeRef = useRef(0);
@@ -248,6 +254,20 @@ export function PreviewView({
     });
   }
 
+  function send() {
+    if (!pending || !shownBuild) return;
+    startPublish(async () => {
+      const result = await sendPreviewToAdmin({ changeSetId: pending.id, buildId: shownBuild });
+      if ("error" in result) {
+        toast.error(result.error);
+        hold.refused(result);
+        check();
+        return;
+      }
+      setSent(true);
+    });
+  }
+
   // A browser lets a page close its own tab only when the portal opened it (the
   // Preview links do, with rel="opener"). Opened another way, the tab stays, and
   // the bar says so instead of leaving a button that does nothing.
@@ -278,8 +298,11 @@ export function PreviewView({
   const building = pending?.buildStatus === "QUEUED" || pending?.buildStatus === "RUNNING";
   const failed = pending?.status === "DRAFT" && pending.buildStatus === "FAILED";
   const ready = Boolean(pending?.publishable && pending.publishable === shownBuild);
+  /** Published, or sent to the admin to publish: this page's work is over. */
+  const done = published || sent;
   let message: string;
   if (published) message = liveNow ? "Published. Your site is live." : `Published. It will be live${host ? ` on ${host}` : ""} in a few minutes.`;
+  else if (sent) message = `Sent to ${sendTo}`;
   else if (pending === undefined) message = "Loading";
   else if (pending === null) message = "No unpublished changes";
   else if (failed) message = "This preview couldn't be built";
@@ -327,8 +350,8 @@ export function PreviewView({
         </span>
         {failed && pending?.error ? <span className="max-w-md truncate font-normal opacity-90">{pending.error}</span> : null}
         {/* While someone else is making edits (PRD D64) the draft is theirs to publish: the bar says who. */}
-        {!published && pending && hold.by ? <span className="font-normal opacity-90">{editingNotice(hold.by)}</span> : null}
-        {!published ? (
+        {!done && pending && hold.by ? <span className="font-normal opacity-90">{editingNotice(hold.by)}</span> : null}
+        {!done ? (
           <span className="flex items-center gap-2">
             <Button
               variant="inverse-outline"
@@ -339,13 +362,13 @@ export function PreviewView({
               Cancel
             </Button>
             {pending && !hold.by ? (
-              <Button variant="inverse" size="sm" onClick={publish} disabled={!ready || isPublishing}>
-                Publish
+              <Button variant="inverse" size="sm" onClick={sendTo ? send : publish} disabled={!ready || isPublishing}>
+                {sendTo ? `Send to ${sendTo}` : "Publish"}
               </Button>
             ) : null}
           </span>
         ) : null}
-        {published ? (
+        {done ? (
           cantClose ? (
             <span className="font-normal opacity-90">You can close this tab.</span>
           ) : (

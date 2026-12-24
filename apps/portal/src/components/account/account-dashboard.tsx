@@ -34,6 +34,8 @@ type AccountDashboardProps = {
   hasSite: boolean;
   /** The operator acting as the client (PRD D49): the password and deletion are the owner's alone. */
   acting?: boolean;
+  /** The account's people card, for its admin (PRD D63). */
+  people?: React.ReactNode;
 };
 
 export function AccountDashboard({
@@ -46,11 +48,13 @@ export function AccountDashboard({
   totalFormsCount,
   hasSite,
   acting = false,
+  people,
 }: AccountDashboardProps) {
   return (
     <div className="max-w-[640px] mx-auto space-y-6">
       <PageHeader title="Account" />
       <EmailSection email={email} />
+      {people}
       <TimeZoneSection timeZone={timeZone} timeZones={timeZones} />
       <PlanSection
         planDisplayName={planDisplayName}
