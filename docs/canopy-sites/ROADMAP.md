@@ -117,6 +117,8 @@ On the Nextcloud page "Client Sites". On Sites; its claim is in the MVP.
 
 ### E41 · `@canopy/site-kit` and a starter
 
+`docs/epics/epic-41-site-kit.md`, which wins where the brief below differs. The brief goes once PR 92, which edits it, has merged.
+
 Goal: the code every Sites repo copies today lives in one versioned package, so a fix reaches every site with a version bump, and a new site starts from a starter rather than from another site's repo. Before the next client site: a starter alone would copy the plumbing again, and a fix would never reach the sites already made from it. Extracted from canopyds.com (`canopy-website`) and Client 1's site, whose versions are the reference.
 
 - The package, released like the contract (a tarball on this repo's releases, `packages/site-kit`):
