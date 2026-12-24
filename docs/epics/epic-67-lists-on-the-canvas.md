@@ -108,10 +108,11 @@ An owner adds, removes, and moves the items of a list where they see it: cards, 
 ## 9. Progress log
 
 - 2026-12-24: Drafted from the design Michael reviewed on 2026-12-23. Built 4.1 and 4.2 (contract 0.11.0, not released). PR #89 was found open the same day, after the design.
+- 2026-12-24: The Nextcloud pages gained the rule that anything repeating is a list, decided as the site is built. The site kit's brief (E41) gained a check for one left undecided.
 
 ## 10. Docs this makes stale
 
 Each lands with the change that causes it.
 
 - **This repo**: `docs/UX_PATTERNS.md` (the canvas's controls), `.claude/rules/site-tools.md`, the in-app help on the Editor, E56's 4.1 and 4.5 (its `list()` and the canvas's add).
-- **Nextcloud (Canopy Sites collective)**: Invisible CMS ("What a site marks up for each tool" gains a list), the Site Build Checklist (a minimum with each count, and the mark), the Sites Onboarding Runbook (marks).
+- **Nextcloud (Canopy Sites collective)**: done 2026-12-24. Invisible CMS, the Site Build Checklist, and the Sites Onboarding Runbook each say how a site decides about, marks, and counts a list, and that the mark and the minimum wait for production to run 0.11.0. Each is reworded when it does, and Invisible CMS again when 4.3 ships.
