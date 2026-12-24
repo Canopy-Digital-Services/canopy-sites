@@ -11,6 +11,7 @@ import { prisma } from "@/lib/db";
 import { requireId } from "@/lib/ids";
 import { UNREAD_SUBMISSION } from "@/lib/data-access/notifications";
 import { productFor, type Product } from "@/lib/product";
+import { formState } from "@/lib/site-forms/state";
 
 /**
  * Get a form owned by the given account.
@@ -116,15 +117,6 @@ export async function getFormProduct(formId: string): Promise<Product | null> {
  */
 const EMPTY_AND_OFF_THE_SITE = { siteId: { not: null }, published: false, submissions: { none: {} } };
 
-/** Whether the account has a form to show in the Forms tab. */
-export async function accountHasForm(accountId: string): Promise<boolean> {
-  const form = await prisma.form.findFirst({
-    where: { accountId: requireId(accountId, "account id"), NOT: EMPTY_AND_OFF_THE_SITE },
-    select: { id: true },
-  });
-  return form !== null;
-}
-
 /**
  * Get all forms for an account with new-submission counts.
  * Used for forms list page.
@@ -153,6 +145,7 @@ export async function getUserForms(accountId: string) {
       published: true,
       type: true,
       siteId: true,
+      key: true,
       ownerMade: true,
       createdAt: true,
       // What a card has room to draw.
@@ -171,9 +164,18 @@ export async function getUserForms(accountId: string) {
     },
   });
 
+  // What a form's limit counts: every response but spam (`closedBy`).
+  const counted = await prisma.submission.groupBy({
+    by: ["formId"],
+    _count: true,
+    where: { formId: { in: forms.filter((f) => f.maxSubmissions).map((f) => f.id) }, isSpam: false },
+  });
+
   const newCountMap = new Map(newCounts.map((c) => [c.formId, c._count]));
+  const countedMap = new Map(counted.map((c) => [c.formId, c._count]));
   return forms.map((form) => ({
     ...form,
     newSubmissionsCount: newCountMap.get(form.id) ?? 0,
+    state: formState(form, countedMap.get(form.id) ?? 0),
   }));
 }

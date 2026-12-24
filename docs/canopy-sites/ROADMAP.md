@@ -300,7 +300,7 @@ Goal: anyone on Forms or Sites can add a passkey beside their password and sign 
 - Creating a site's repo, DNS, Umami website, or hostname link from the portal (the operator links a live site, E38)
 - Left out of E38 (Michael, 2026-12-09), each to come back when its need does:
   - A status column on the operator's Sites list (not sent, link sent, claimed, signed in recently). Each site's page shows the same on its people card
-  - The Editor tab hidden for a site with no live address, and Stats for one with no Umami id, as Forms is for an account with no form (PRD D49). The nav's shape is being planned (Epic 56, section 7, item 4)
+  - The Editor tab hidden for a site with no live address, and Stats for one with no Umami id, as Images is for a site with no gallery. The nav's shape is being planned (Epic 56, section 7, item 4)
   - Linking a site from Claude Code without the browser: the operator form's `linkSite`, bundled as a script and run in the portal's container
 - A Canopy Sites management app for Michael's phone, with alerts that push as they happen (Michael, 2026-12-22). Until then alert mail is enough: the mail app's notification shows it at once, where Duet's watch reads the mailbox hourly
 - Stripe or FreshBooks sync

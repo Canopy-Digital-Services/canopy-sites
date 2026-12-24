@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { Pencil } from "lucide-react";
 import type { FieldType, Prisma } from "@prisma/client";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { CopyLinkButton } from "@/components/forms/copy-link-button";
 import { FormPicture } from "@/components/forms/form-picture";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { FORM_STATE_LABELS, type FormState } from "@/lib/site-forms/state";
 
 type Question = { id: string; type: FieldType; label: string; options: Prisma.JsonValue };
 type SitesForm = {
@@ -13,16 +16,21 @@ type SitesForm = {
   title: string | null;
   siteId: string | null;
   newSubmissionsCount: number;
+  state: FormState | null;
   fields: Question[];
   _count: { submissions: number };
 };
+
+export function FormStateBadge({ state }: { state: FormState }) {
+  return <Badge variant={state === "closed" || state === "full" ? "amber" : "neutral"}>{FORM_STATE_LABELS[state]}</Badge>;
+}
 
 /**
  * A Sites account's form in the Forms tab: it opens onto its submissions.
  * An operator acting as the client (`canBuild`) also gets the way into the
  * builder, for a form that isn't built in the site's content.
  */
-export function SitesFormCard({ form, canBuild }: { form: SitesForm; canBuild: boolean }) {
+export function SitesFormCard({ form, canBuild, link }: { form: SitesForm; canBuild: boolean; /** Where the form is on the site, for one the owner shares. */ link?: string | null }) {
   return (
     <Card className="relative gap-0 overflow-hidden py-0 transition-shadow hover:shadow-md">
       <div aria-hidden className="relative aspect-[16/10] overflow-hidden bg-muted">
@@ -41,13 +49,17 @@ export function SitesFormCard({ form, canBuild }: { form: SitesForm; canBuild: b
           <Link href={`/forms/${form.id}`} className="block truncate text-base font-semibold tracking-tight after:absolute after:inset-0">
             {form.name}
           </Link>
-          <p className="text-sm text-muted-foreground">
-            {form._count.submissions} {form._count.submissions === 1 ? "submission" : "submissions"}
-            {form.newSubmissionsCount > 0 && (
-              <span className="font-medium text-success-strong"> ({form.newSubmissionsCount} new)</span>
-            )}
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+            <span>
+              {form._count.submissions} {form._count.submissions === 1 ? "submission" : "submissions"}
+              {form.newSubmissionsCount > 0 && (
+                <span className="font-medium text-success-strong"> ({form.newSubmissionsCount} new)</span>
+              )}
+            </span>
+            {form.state ? <FormStateBadge state={form.state} /> : null}
           </p>
         </div>
+        {link ? <CopyLinkButton link={link} className="relative z-10" /> : null}
         {canBuild && !form.siteId ? (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -60,6 +72,25 @@ export function SitesFormCard({ form, canBuild }: { form: SitesForm; canBuild: b
             <TooltipContent>Edit form</TooltipContent>
           </Tooltip>
         ) : null}
+      </div>
+    </Card>
+  );
+}
+
+/** A form the owner is making, from the moment it is in the draft: it opens on its page in the preview, where it is published from. */
+export function DraftFormCard({ title, questions, previewHref }: { title: string; questions: Question[]; previewHref: string }) {
+  return (
+    <Card className="relative gap-0 overflow-hidden py-0 transition-shadow hover:shadow-md">
+      <div aria-hidden className="relative aspect-[16/10] overflow-hidden bg-muted">
+        <FormThumbnail title={title} questions={questions} />
+      </div>
+      <div className="min-w-0 space-y-1 border-t px-4 py-3">
+        <a href={previewHref} target="_blank" rel="opener" className="block truncate text-base font-semibold tracking-tight after:absolute after:inset-0">
+          {title}
+        </a>
+        <p className="text-sm">
+          <FormStateBadge state="draft" />
+        </p>
       </div>
     </Card>
   );

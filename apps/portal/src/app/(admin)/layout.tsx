@@ -15,8 +15,6 @@ import { DraftStatus } from "@/components/sites/draft-status";
 import { ActingBanner } from "@/components/acting-banner";
 import { homePathFor, productFor, productMetadata, requireHomeHost } from "@/lib/product";
 import { welcomeVideosFor } from "@/lib/welcome-video";
-import { accountHasForm } from "@/lib/data-access/forms";
-import { isActing } from "@/lib/act-as";
 import { sitesTabsFor } from "@/lib/sites-tabs";
 import { accountHasGallery } from "@/lib/site-tools";
 import { listNotificationsForAccount } from "@/lib/data-access/notifications";
@@ -39,8 +37,7 @@ export default async function AdminLayout({
   const product = productFor(entitlements);
   const welcome = product === "sites" ? await welcomeVideosFor(session, accountId) : [];
   const notifications = await listNotificationsForAccount(accountId);
-  const [hasGallery, hasForm] = product === "sites" ? await Promise.all([accountHasGallery(accountId), accountHasForm(accountId)]) : [false, false];
-  const sitesTabs = product === "sites" ? sitesTabsFor({ hasGallery, hasForm, acting: isActing(session) }) : [];
+  const sitesTabs = product === "sites" ? sitesTabsFor({ hasGallery: await accountHasGallery(accountId) }) : [];
 
   // When a downgrade has unpublished all of the account's forms, block every
   // admin route with the resolution dialog. The user picks which forms stay

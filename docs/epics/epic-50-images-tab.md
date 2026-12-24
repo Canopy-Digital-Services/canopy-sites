@@ -73,7 +73,7 @@ A new site's own gallery (its template, its guide's lines) is that site's build,
 ### 4.1 The tab (`apps/portal`)
 
 - **Images** joins `SITES_TABS` with the id `images`. It sits after Editor; the nav is checked at 360 px now that it holds five.
-- It shows when the site's published content has something for it: a `gallery` collection, and from 4.6 any image place. The content is the signal, never a switch (Epic 38, 4.8). `sitesTabsFor` takes it as an input beside `hasForm`. The route is `src/app/(admin)/(sites)/images/` and 404s for a site with neither.
+- It shows when the site's published content has something for it: a `gallery` collection, and from 4.6 any image place. The content is the signal, never a switch (Epic 38, 4.8). `sitesTabsFor` takes it as its one input: every Sites account has the other tabs. The route is `src/app/(admin)/(sites)/images/` and 404s for a site with neither.
 - The page: Gallery as a heading, Add photos beside it, and the photos as a grid in list order, two across at 390 px. No other copy.
 - **The grid is given a list**, by its address (`gallery`), and holds nothing that is true only of that one (section 9).
 - **It follows the hold** (PRD D64) as every editing page does: rendered from `getSiteEditing`, wrapped in `SiteHoldProvider`, taking the site only when the owner changes something (`begin()`). While someone else is editing or has left a draft, the page says who and nothing on it edits.

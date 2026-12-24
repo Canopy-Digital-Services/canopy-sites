@@ -404,7 +404,7 @@ export function proposalResult(p: {
     );
   }
   for (const form of p.forms ?? []) {
-    lines.push("", `Once published, the form "${form.title}" is at ${form.url}. It isn't in the site's menu, so give the owner that link to share, and say it works once they publish.`);
+    lines.push("", `Once published, the form "${form.title}" is at ${form.url}. It isn't in the site's menu, so give the owner that link to share, and say it works once they publish. The form's card in the Forms tab copies the link too.`);
     lines.push(`${emailsLine(form.emails)} Name them to the owner and ask whether to add or remove anyone, unless you already have.`);
   }
   if (p.warnings.length) {
