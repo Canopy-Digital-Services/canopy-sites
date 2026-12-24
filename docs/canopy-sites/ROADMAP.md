@@ -20,7 +20,7 @@ Phase 5  Client 1                     [its repo]           E40                  
 Phase 6  Site kit                     [site-kit, starter]  E41                        (before the next client site)
 Phase 7  New client builds            [webber, this repo]  E43 → E44, E45             (before the next site built from scratch)
 Phase 8  Launch readiness             [this repo, webber]  E65                        (after the MVP; alert mail shipped in 5.30.0)
-Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E52   (Services now, then button and menu text; after the MVP: the tab for images, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
+Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E67, E52   (Services now, then button and menu text; after the MVP: the tab for images, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
 Phase 10 Keeping a site true          [this repo]          E58, E59, E60, E61         (order to decide)
 Phase 11 Passkeys                     [this repo]          E62                        (after the MVP)
 ```
@@ -235,6 +235,10 @@ Goal: an owner changes the words on a button or a menu item where they see it, a
 - The contract: a page's button is one field today, Canopy's whole, so its label and its link are flagged apart; and a menu item that goes to a place on a page (a gallery, an about section) gets a field, which the contract lacks
 - Each site: its buttons' and menu items' labels move from the templates into content and are marked, and its guide gets a limit for each, measured at 360 and 1440 px, since a menu label that wraps breaks a header
 - Open for the epic doc: whether eyebrows follow; an analytics event named by a button's label, which must keep its name when the label changes; a label that names where it goes ("Book on <provider>")
+
+### E67 · Lists on the canvas
+
+`docs/epics/epic-67-lists-on-the-canvas.md`. An owner adds, removes, and moves a list's items where they see them, between a minimum and a maximum its site guide sets (PRD D71). The minimum and the list mark come first; the controls follow E50, which changes the same Editor files.
 
 ### E63 · Banners
 
