@@ -70,7 +70,7 @@ An owner adds, removes, and moves the items of a list where they see it: cards, 
 ### 4.5 The sites and docs
 
 - Each site: contract 0.11.0, `list()` on its lists, a count with a minimum for each, checked rendered at the fewest and the most, at 360 and 1440 px. A list that hides its section when empty has a minimum of 1.
-- A guide takes a `2-6` count only once production's portal runs 0.11.0: an older one reads it as a mistake in the guide.
+- A guide takes a `2-6` count only once production's portal runs 0.11.0: an older one can't read the guide and drops every rule in it.
 - A list whose cards need a button is fixed.
 - Section 10.
 
