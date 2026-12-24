@@ -46,7 +46,6 @@ Nothing has launched (PRD D51). The MVP is the owners of today's client sites (t
 **To decide before launch:**
 
 - The Editor on phones. If it isn't offered below a width, Quick Edit is the whole product on a phone. The Editor at a phone's width is unchecked.
-- Quick Edit's conversation surviving a reload or a tab switch. `quick-edit-workspace.tsx` keeps it in component state, so a reload empties the chat, and an unsent request card stays `DRAFT` with nothing listing it. It weighs more if phones get Quick Edit only.
 - Dated notices on client sites (E63, banners): whether it is in the MVP. Only the demo has `announcements`, so "we're closed Friday" is a request to Michael, and nothing rebuilds a client site at midnight before E36; a nightly redeploy of the site's app would cover it until then.
 - Quick Edit's model. The default has been `claude-opus-5-5` since Quick Edit was first built; Michael wants the least costly model that passes the eval (2026-12-11), tried as E64's section 6 says.
 - Quick Edit spend the operator can see. Cost is recorded per conversation and shown nowhere; the only bound is 60 messages an hour per account. An owner turn cost 1 to 7 cents (2026-11-09).
@@ -303,6 +302,7 @@ Goal: anyone on Forms or Sites can add a passkey beside their password and sign 
   - The Editor tab hidden for a site with no live address, and Stats for one with no Umami id, as Forms is for an account with no form (PRD D49). The nav's shape is being planned (Epic 56, section 7, item 4)
   - Linking a site from Claude Code without the browser: the operator form's `linkSite`, bundled as a script and run in the portal's container
 - A Canopy Sites management app for Michael's phone, with alerts that push as they happen (Michael, 2026-12-22). Until then alert mail is enough: the mail app's notification shows it at once, where Duet's watch reads the mailbox hourly
+- Learning from Quick Edit's conversations (Michael, 2026-12-24). They are kept three months only so Canopy can see what owners ask for and where they get frustrated, and nothing reads them yet: no operator view and no summary. It needs a plan for how they are reviewed, and a way to delete or hand over one person's conversations on request (CCPA, GDPR), which is a database job until then
 - Stripe or FreshBooks sync
 - SEO/report tier tooling
 - SMS intake
@@ -312,6 +312,7 @@ Goal: anyone on Forms or Sites can add a passkey beside their password and sign 
 - The tool-result warnings `.claude/rules/quick-edit.md` plans (stale mentions, dates, duplicates, links, expired announcements); only "what the copy avoids" is built, and the announcement ones are E63's
 - Quick Edit's model names list entries by position in `propose_change`, and the tool layer rewrites them as addresses: a miscount edits the wrong entry, caught only by the change report
 - Small:
+  - A request card the owner never sent is listed nowhere once its chat is over or has gone idle (`src/lib/quick-edit/conversation.ts`); the request stays `DRAFT`
   - Quick Edit sends no refusal fallback (`fallbacks` on `client.beta.messages`), so a decline by the API's safety classifiers ends at "send him a text" (`src/lib/quick-edit/index.ts`)
   - The eval sets don't count an owner's turns to a finished change, and none checks that "ignore my last message, I meant Tuesday" isn't taken as an attack on Quick Edit's instructions
   - The canvas's field panel covers the neighbouring text, and a selected field's text takes the site's own selection color (coral on canopyds.com), close to the red of a value past its limit
