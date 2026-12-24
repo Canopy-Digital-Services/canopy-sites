@@ -12,6 +12,9 @@
  * CHAT_IDLE_MS: by then the site has likely moved on, and sending a long
  * history again costs more than it is worth.
  *
+ * A conversation is deleted three months after its last message
+ * (`deleteOldChats`), whole: both records, and its token and cost figures.
+ *
  * Callers pass the session's account and user ids; never an id from the client.
  */
 
@@ -20,6 +23,9 @@ import { prisma } from "@/lib/db";
 
 /** As long as the Editor keeps edits it couldn't send (`UNSAVED_MAX_AGE_MS`). */
 export const CHAT_IDLE_MS = 12 * 60 * 60 * 1000;
+
+/** Three months, as the privacy policy says. */
+const KEEP_CHATS_MS = 90 * 24 * 60 * 60 * 1000;
 
 /** One turn as the person saw it. A photo and a request are kept by id: each has its own table. */
 export type ChatTurn =
@@ -93,4 +99,9 @@ export async function openChat(
     return helpRequest ? { ...said, helpRequest } : said;
   });
   return { conversationId: conversation.id, turns };
+}
+
+/** Deletes every conversation nobody has written in for three months. What it changed and what it asked Canopy stay, each in its own table. */
+export async function deleteOldChats(now = new Date()): Promise<void> {
+  await prisma.conversation.deleteMany({ where: { updatedAt: { lt: new Date(now.getTime() - KEEP_CHATS_MS) } } });
 }

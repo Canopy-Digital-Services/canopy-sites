@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { ChangeSetStatus, ConversationKind } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { createAccount, createMember, createSite, resetDatabase } from "../../../test/db";
-import { CHAT_IDLE_MS, continued, openChat, type ChatTurn } from "./conversation";
+import { CHAT_IDLE_MS, continued, deleteOldChats, openChat, type ChatTurn } from "./conversation";
 
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 const ago = (ms: number) => new Date(Date.now() - ms);
 
 const TURNS: ChatTurn[] = [
@@ -117,5 +118,24 @@ describe("the conversation a message carries on", () => {
     expect(await continued(elsewhere.site, user.id, "QUICK_EDIT", mine.id)).toBeNull();
     expect(await continued(site, user.id, "NEW_FORM", mine.id)).toBeNull();
     expect(await continued(site, user.id, "QUICK_EDIT", null)).toBeNull();
+  });
+});
+
+describe("a conversation nobody has written in for three months", () => {
+  it("is deleted, and leaves what it changed and what it asked Canopy", async () => {
+    const { user, site } = await owner();
+    const old = await chat(site.id, user.id, { began: ago(120 * DAY), last: ago(91 * DAY) });
+    const recent = await chat(site.id, user.id, { began: ago(120 * DAY), last: ago(89 * DAY) });
+    const published = await change(site.id, "PUBLISHED", ago(100 * DAY));
+    await prisma.changeSet.update({ where: { id: published.id }, data: { conversationId: old.id, updatedAt: published.updatedAt } });
+    const asked = await prisma.helpRequest.create({
+      data: { siteId: site.id, conversationId: old.id, message: "Add a class", summary: "New class", status: "OPEN" },
+    });
+
+    await deleteOldChats();
+
+    expect((await prisma.conversation.findMany()).map((c) => c.id)).toEqual([recent.id]);
+    expect(await prisma.changeSet.findUnique({ where: { id: published.id } })).toMatchObject({ status: "PUBLISHED", conversationId: null });
+    expect(await prisma.helpRequest.findUnique({ where: { id: asked.id } })).toMatchObject({ status: "OPEN", conversationId: null });
   });
 });
