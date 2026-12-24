@@ -11,7 +11,7 @@
     "dev": "npm run dev -w @canopy/portal",
     "build": "npm run build -w @canopy/portal",
     "lint": "npm run lint -w @canopy/portal",
-    "test": "npm run test -w @canopy/portal && npm run test -w @canopy/site-contract",
+    "test": "npm run test -w @canopy/portal && npm run test -w @canopy/site-contract && npm run test -w @canopy/site-kit",
     "embed:build": "npm run embed:build -w @canopy/portal",
     "db:generate": "npm run db:generate -w @canopy/portal",
     "db:migrate": "npm run db:migrate -w @canopy/portal --",
