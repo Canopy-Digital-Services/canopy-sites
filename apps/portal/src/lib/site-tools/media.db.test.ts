@@ -81,7 +81,6 @@ async function siteAccount() {
 }
 
 const replacePhoto = (id: string, index = 0) => [{ collection: "team", op: "replace", path: `/${index}/photo`, value: `upload:${id}` }];
-const ownerPublishes = { name: "Owner", email: "owner@test.invalid" };
 
 beforeEach(async () => {
   await resetDatabase();
@@ -294,7 +293,7 @@ describe("a photo in a proposed change", () => {
     await tools.refreshChange(ctx.accountId, changeSetId);
     // The builder's volume lost the photo since the preview: the publish sends it again.
     builder.held.clear();
-    await tools.publishChange(ctx, changeSetId, buildId, ownerPublishes);
+    await tools.publishChange(ctx, changeSetId, buildId);
     expect(builder.publishes).toEqual([{ buildId, media: [{ path: row.path, sha256: row.sha256 }] }]);
     expect(builder.held.has(row.sha256)).toBe(true);
     expect(await prisma.siteMedia.count()).toBe(0);

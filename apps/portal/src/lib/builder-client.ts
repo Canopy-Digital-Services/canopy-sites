@@ -122,13 +122,20 @@ export function fetchBuild(slug: string, buildId: string) {
   return call<BuilderBuild>(`/v1/sites/${slug}/builds/${buildId}`);
 }
 
+/**
+ * A commit's author is Canopy Sites, never a person (PRD D72): a site's
+ * history is permanent and leaves with its repo, so no name or email goes
+ * into it. Who published is the ChangeSet's `publishedByUserId`.
+ */
+const COMMIT_AUTHOR = { authorName: "Canopy Sites", authorEmail: "sites@canopyds.com" };
+
 export function requestPublish(
   site: BuilderSite,
-  args: { buildId: string; ops: ChangeOp[]; baseCommit: string; message: string; authorName: string; authorEmail: string; media?: BuilderMedia[] },
+  args: { buildId: string; ops: ChangeOp[]; baseCommit: string; message: string; media?: BuilderMedia[] },
 ) {
   return call<{ commit: string | null; log: string }>(`/v1/sites/${site.slug}/publish`, {
     method: "POST",
-    body: JSON.stringify({ ...siteBody(site), ...args }),
+    body: JSON.stringify({ ...siteBody(site), ...args, ...COMMIT_AUTHOR }),
     timeoutMs: 120_000,
   });
 }

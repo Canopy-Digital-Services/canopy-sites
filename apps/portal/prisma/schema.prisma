@@ -634,8 +634,8 @@ model Session {
 // A Global Admin inside a client's account, for acceptance, support, or
 // building a form, never with the client's password (PRD D49). The row is the
 // record of who was in which account when; writes made meanwhile name the
-// operator wherever a row names its author (a ChangeSet, a form's creator, a
-// published commit).
+// operator wherever a row names its author (a ChangeSet, a form's creator).
+// A published commit names nobody (PRD D72).
 model ActAs {
   id             String    @id @default(cuid())
   // Null once the operator's user is deleted; the record stays.
