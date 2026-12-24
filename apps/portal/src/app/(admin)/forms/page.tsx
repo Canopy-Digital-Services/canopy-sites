@@ -2,6 +2,7 @@ import { getUserForms } from "@/lib/data-access/forms";
 import { getAccountSite } from "@/lib/data-access/sites";
 import { canBuildForms, getCurrentAccountId, getCurrentEntitlements, requireAuth } from "@/lib/auth-utils";
 import { getEditorChanges, getSiteEditing } from "@/lib/site-tools";
+import { openChat } from "@/lib/quick-edit/conversation";
 import { liveSite, liveUrl } from "@/lib/site-live";
 import { siteFormsTab } from "@/lib/site-forms/tab";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -107,9 +108,14 @@ async function SitesForms({ accountId }: { accountId: string }) {
   const builtIn = forms.filter((f) => !isCustom(f));
   const custom = forms.filter(isCustom);
   const drafts = tab?.drafts ?? [];
-  const [site, changes, editing] = tab?.takesForms
-    ? await Promise.all([getAccountSite(accountId), getEditorChanges(accountId, session.user.id), getSiteEditing(accountId, session.user.id)])
-    : [await getAccountSite(accountId), null, null];
+  const [site, changes, editing, chat] = tab?.takesForms
+    ? await Promise.all([
+        getAccountSite(accountId),
+        getEditorChanges(accountId, session.user.id),
+        getSiteEditing(accountId, session.user.id),
+        openChat(accountId, session.user.id, "NEW_FORM"),
+      ])
+    : [await getAccountSite(accountId), null, null, null];
   const live = site ? liveSite(site) : null;
   /** Where a form the owner made is on the site, while it is there. */
   const linkOf = (f: (typeof forms)[number]) => (live && f.ownerMade && f.key && f.published ? liveUrl(live, `/forms/${f.key}`) : null);
@@ -134,7 +140,7 @@ async function SitesForms({ accountId }: { accountId: string }) {
             action={
               tab?.takesForms && editing ? (
                 <SiteHoldProvider initial={editing}>
-                  <NewFormButton siteId={tab.siteId} pending={changes?.pending ?? null} />
+                  <NewFormButton siteId={tab.siteId} pending={changes?.pending ?? null} restored={chat} />
                 </SiteHoldProvider>
               ) : null
             }

@@ -6,7 +6,7 @@ import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { QuickEditChat, useChat } from "@/components/sites/quick-edit-chat";
+import { QuickEditChat, useChat, type RestoredChat } from "@/components/sites/quick-edit-chat";
 import { blockedNotice, SiteNotice, useSiteHold } from "@/components/sites/site-hold";
 import { useDraftBuild, type DraftState } from "@/components/sites/use-draft-build";
 import { previewBuilding } from "@/lib/draft-build";
@@ -15,11 +15,20 @@ import { NEW_FORM_OPENING } from "@/lib/quick-edit/new-form";
 type Pending = DraftState & { id: string; version: number };
 
 /** New form: Quick Edit in a dialog, started on making one. The form goes live as any change does, from Preview. */
-export function NewFormButton({ siteId, pending }: { siteId: string; pending: Pending | null }) {
+export function NewFormButton({
+  siteId,
+  pending,
+  restored,
+}: {
+  siteId: string;
+  pending: Pending | null;
+  /** The chat this person left here, when it isn't over. */
+  restored: RestoredChat | null;
+}) {
   const hold = useSiteHold();
   const blocked = blockedNotice(hold);
   const previewHref = `/preview/${siteId}`;
-  const chat = useChat(null);
+  const chat = useChat(restored);
 
   return (
     <Dialog>

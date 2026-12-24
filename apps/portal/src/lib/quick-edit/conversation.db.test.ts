@@ -51,6 +51,10 @@ describe("a chat that comes back", () => {
 
     expect(await openChat(account.id, user.id, "QUICK_EDIT")).toEqual({ conversationId: mine.id, turns: TURNS });
     expect(await openChat(account.id, user.id, "NEW_FORM")).toBeNull();
+
+    const form = await chat(site.id, user.id, { kind: "NEW_FORM", turns: [{ role: "owner", text: "A waitlist" }] });
+    expect(await openChat(account.id, user.id, "NEW_FORM")).toEqual({ conversationId: form.id, turns: [{ role: "owner", text: "A waitlist" }] });
+    expect((await openChat(account.id, user.id, "QUICK_EDIT"))?.conversationId).toBe(mine.id);
   });
 
   it("offers a request again only while it is neither sent nor dismissed", async () => {
