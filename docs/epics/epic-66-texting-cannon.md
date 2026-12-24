@@ -1,6 +1,6 @@
 # Epic 66: Texting Cannon
 
-**Status:** Draft (2026-12-23). Nothing is built, and nothing has been signed up for or bought at Twilio. After the MVP unless Michael says otherwise (section 7, item 1).
+**Status:** Draft, in the MVP (Michael, 2026-12-24). Nothing is built, and nothing has been signed up for or bought at Twilio (2026-12-24).
 **Phase:** 10, Keeping a site true (`docs/canopy-sites/ROADMAP.md`, E66)
 **Predecessor:** a chat that lasts as long as its draft, whose `openChat` is how a text finds the conversation it carries on (on branch `claude/project-thread-dh1h8z` as of 2026-12-23, not yet on `dev`). For a gallery photo's link, the tab for images (E50)
 **Successor:** RCS on the same number, if the photo check in section 5 or owners ask for it (section 2, Out)
@@ -71,7 +71,8 @@ Six jobs:
 
 - **Twilio, an ordinary ten-digit local number in a Sacramento area code**, registered as A2P 10DLC under a Low Volume Standard brand with one low-volume mixed campaign. As read on Twilio's pages on 2026-12-23: about $20 once, under $3 a month, and four to five cents for a text in and its reply.
 - **Registration needs a public privacy policy and terms** that cover texting: that a mobile number and its consent are never shared with third parties for marketing, what the program sends, that message and data rates may apply, how often, and STOP and HELP. They also have to cover the portal, the chats it stores, and Twilio and Anthropic as processors, which nothing public does today (the only policy is the marketing site's, read 2026-12-23). The pages are the website repo's and their wording is Michael's, who has written a texting policy for Twilio before.
-- **The campaign's opt-in is 4.2 as built**: the person starts it, by texting a code from their own phone.
+- **The campaign's opt-in is 4.2 as built**: the person starts it, by texting a code from their own phone. The card is behind sign-in, and Twilio's reviewers need evidence anyone can open, so a screenshot of it goes at a public address.
+- **The privacy policy as drafted says a chat is deleted three months after its last message** (Michael, 2026-12-23). Nothing deletes one today, so that deletion ships before the pages go public.
 - **Twilio's own handling of STOP and HELP stays on.**
 - **Three settings on the production portal**, each in `.claude/rules/env.md` when added: the account's id, its auth token, and the number. Without them the route answers 404 and the Account page shows no card.
 
@@ -79,11 +80,11 @@ Six jobs:
 
 - **`User.phone`**: one number in the form `+15551234567`, unique, null until connected. It lands with this job, its first reader (PRD D21).
 - **A Text Cannon card on the Account page** of every person on a Sites account. It shows Cannon's number and a code, and on a phone one link that opens the messaging app with both filled in. The consent wording sits on this card, beside that link.
-- **A text whose whole body is a live code connects the sender's number to the code's person**, taking it off anyone who had it, and Cannon answers with the welcome text: what Cannon is (section 7, item 2), what to text, that rates may apply, and STOP and HELP.
+- **A text whose whole body is a live code connects the sender's number to the code's person**, taking it off anyone who had it, and Cannon answers with the welcome text: what Cannon is (section 7, item 1), what to text, that rates may apply, and STOP and HELP.
 - **A code is short, lasts minutes, works once, and only its hash is stored**, like the portal's other one-time tokens. Guesses are limited per sending number.
 - **The card shows a connected number with Remove.** Removing a person takes their number with them.
 - **A Global Admin has no card and is never connected** (4.4).
-- **A text from a number nobody has connected, with no live code, gets one fixed line** (section 7, item 3), at most once a day per number, and no model call.
+- **A text from a number nobody has connected, with no live code, gets one fixed line** (section 7, item 2), at most once a day per number, and no model call.
 
 Why a code and not a number the operator types: a mistyped or out-of-date number would hand a stranger an owner's drafts and their sign-in links. A code proves the phone, needs no data entry, and makes the first text the person's own.
 
@@ -117,7 +118,7 @@ What this changes: a connected phone becomes a way to sign in. Section 8 says wh
 - **A photo under its spot's size** (`src/lib/site-media/slots.ts`): the tool result of a text turn has the model say that texting shrinks photos and that the original can be added from the link. A photo only under the recommended size can still be used on the owner's say-so, as in the portal.
 - **Where that link goes** (Michael, 2026-12-23): the tab for images for a gallery photo; Quick Edit for any other, with the message box holding the owner's own words from the text the photo came with. The words travel with the pass, not in the link, so the link stays short.
 - **The message box takes its starting words from the page.** The owner attaches the photo and sends.
-- **A texted photo that passes the size check is used with nothing said**, until the check in section 5 says otherwise (section 7, item 4).
+- **A texted photo that passes the size check is used with nothing said**, until the check in section 5 says otherwise (section 7, item 3).
 
 ### 4.6 Docs, help, and the eval
 
@@ -147,6 +148,10 @@ Section 11, each in the commit that causes it. The note in 4.3 and the tool resu
 - **Photos**: "Cannon can let them know SMS is not optimal for photos and give them a magic link to the images tab", and "a headshot or page image should go to the quick editor with a filled-in prompt if possible".
 - **Only the account's admin publishes** (decided the same day; PRD D63 carries it once that change is on `dev`). It holds here unchanged.
 
+### Michael (2026-12-24)
+
+- **In the MVP.**
+
 ### Agent calls inside scope (2026-12-23)
 
 Each is Michael's to overturn.
@@ -158,21 +163,20 @@ Each is Michael's to overturn.
 5. **`form_emails` is left out of texts.**
 6. **No RCS now.**
 7. **The filled-in prompt is the owner's own words**, not something the model writes.
-8. **After the MVP.**
 
 ## 7. Open
 
 For Michael. Each has a recommendation.
 
-1. **When.** *Recommendation:* after the MVP, with 4.1's paperwork started as soon as the policy pages are public, since it waits on other people and costs under $25.
-2. **How Cannon says what it is.** Anthropic's usage policy (read 2026-12-23) has an AI agent that talks to outside users say so at the start of a chat or in the product's interface, and a text thread has no interface. The PRD says Quick Edit isn't marketed as an AI chatbot. *Recommendation:* one plain clause in the welcome text and nowhere else: "I'm Cannon, the AI editor for [site name] from Canopy Sites. Text me a change and I'll send a preview. Msg and data rates may apply. Reply STOP to opt out, HELP for help."
-3. **The line to a number Cannon doesn't know.** *Recommendation:* "This is Cannon from Canopy Sites. To text changes to your site, connect this phone on your Account page: sites.canopyds.com"
-4. **Whether Cannon mentions shrinking with every texted photo.** The size check counts pixels, not how hard the carrier compressed the file, so a photo can pass and still look soft. *Recommendation:* decide from section 5's photo check, and say nothing until then.
+1. **How Cannon says what it is.** Anthropic's usage policy (read 2026-12-23) has an AI agent that talks to outside users say so at the start of a chat or in the product's interface, and a text thread has no interface. The PRD says Quick Edit isn't marketed as an AI chatbot. *Recommendation:* one plain clause in the welcome text and nowhere else: "I'm Cannon, the AI editor for [site name] from Canopy Sites. Text me a change and I'll send a preview. Msg and data rates may apply. Reply STOP to opt out, HELP for help."
+2. **The line to a number Cannon doesn't know.** *Recommendation:* "This is Cannon from Canopy Sites. To text changes to your site, connect this phone on your Account page: sites.canopyds.com"
+3. **Whether Cannon mentions shrinking with every texted photo.** The size check counts pixels, not how hard the carrier compressed the file, so a photo can pass and still look soft. *Recommendation:* decide from section 5's photo check, and say nothing until then.
 
 ## 8. Known facts that save time
 
 - **A faked sender is one-way.** Twilio's signature proves a request came through Twilio, not that the sender's number is real. Someone faking an owner's number can start a draft and spend a few cents of model use, and never sees a reply or a link. The owner finds unpublished changes they didn't make and discards them.
 - **An unlocked phone in the wrong hands** can text drafts and, through 4.4, sign in. The same phone's mail app would reset the password today. The answer is the one for a lost login: remove the number.
+- **Twilio's quickstart (read 2026-12-24) puts a brand's approval at minutes and a campaign's review at up to five business days.** The brand needs no policy page, so it can be registered first; the campaign needs both pages public.
 - **Twilio signs the public URL.** Behind the proxy the portal has to check the signature against its configured Sites address (`SITES_URL`), not the host the request arrived with.
 - **A number that isn't registered yet should still receive** (not verified), so the inbound half can be tried before approval. Its replies to US phones are blocked until then.
 - **A reply is billed by segment**, and one character outside the basic SMS alphabet (a curly quote, an emoji) shortens every segment of that message. The runbook already has Quick Edit write plain text.
@@ -186,6 +190,7 @@ Not started.
 
 ## 10. Progress log
 
+- 2026-12-24: Michael put it in the MVP. The privacy policy, terms, and texting terms are drafted for his review (a Claude Doc, not this repo), with the wording for Twilio's form.
 - 2026-12-23: Researched and drafted after Michael's ask. Read: the Quick Edit and tool-layer code on `dev`, the chat-lasts-as-long-as-its-draft branch, Twilio's pricing and RCS pages, the FCC's opt-out rule in force since 2026-11-25, and Anthropic's usage policy. Twilio's help center could not be opened from the cloud, so brand and campaign fees came from Twilio's product page and guides checked against it.
 
 ## 11. Docs this makes stale
@@ -194,8 +199,8 @@ Each lands with the change that causes it, never in a later pass.
 
 **This repo**
 
-- `docs/canopy-sites/PRD.md`: D70 and section 4.9 say "after the MVP"; section 1's Update channels and section 2's Out of v1 rows for texting; D69 gains the texted link as a way in.
-- `docs/canopy-sites/ROADMAP.md`: E66's brief.
+- `docs/canopy-sites/PRD.md`: section 4.9's sentence that nothing is built; section 1's Update channels row; D69 gains the texted link as a way in.
+- `docs/canopy-sites/ROADMAP.md`: E66's brief, and its paragraph under "The MVP".
 - `.claude/rules/public-api.md`: the inbound route, what it trusts, and its limits.
 - `.claude/rules/auth.md`: the pass on a texted link, and that a connected phone signs in.
 - `.claude/rules/quick-edit.md`: the text turn's note and the photo result as guidance in the conversation, and `form_emails` left out.

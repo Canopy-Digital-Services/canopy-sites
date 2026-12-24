@@ -21,7 +21,7 @@ Phase 6  Site kit                     [site-kit, starter]  E41                  
 Phase 7  New client builds            [webber, this repo]  E43 → E44, E45             (before the next site built from scratch)
 Phase 8  Launch readiness             [this repo, webber]  E65                        (after the MVP; alert mail shipped in 5.30.0)
 Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E52   (Services now, then button and menu text; after the MVP: the tab for images, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
-Phase 10 Keeping a site true          [this repo]          E58, E59, E60, E61, E66    (order to decide)
+Phase 10 Keeping a site true          [this repo]          E58, E59, E60, E61, E66    (E66 in the MVP; the rest, order to decide)
 Phase 11 Passkeys                     [this repo]          E62                        (after the MVP)
 ```
 
@@ -42,6 +42,8 @@ Nothing has launched (PRD D51). The MVP is the owners of today's client sites (t
 6. **Client 3 onto Sites**, through the Sites Onboarding Runbook, its form going to an outside provider (PRD D53). What is left is in its repo (the contract, its copy into content files, the site guide) and the link, which can happen on a `canopyds.com` name before its domain is live; the operator edits the hostnames at launch.
 
 **Client 2's request form** (E55's first step) is in the MVP with no place in the order: the site's booking buttons stop working on a date the client sets, which Canopy doesn't have yet. When, and what the form asks, are on the Nextcloud page "Client Sites". Services (E56) is built first. This paragraph goes when the form is live.
+
+**Texting Cannon** (E66) is in the MVP by Michael's decision (2026-12-24), with no place in the order: its number's registration waits on public policy pages and then on Twilio's review, and the build runs beside that wait. This paragraph goes when a text works on production.
 
 **To decide before launch:**
 
@@ -272,7 +274,7 @@ A client who leaves takes their site with them, with none of Canopy's contract i
 
 ### E66 · Texting Cannon
 
-`docs/epics/epic-66-texting-cannon.md`. After the MVP (PRD D70). An owner texts Cannon from their own phone and gets back what changed and a link to the preview, where they publish: one number on Twilio, a phone connected by texting a code, the same Quick Edit turn behind it, and a link that signs its person in. Drafted 2026-12-23, nothing built. Its number's registration waits on a privacy policy and terms that cover texting, and its section 7 is what waits on Michael.
+`docs/epics/epic-66-texting-cannon.md`. In the MVP (Michael, 2026-12-24; PRD D70). An owner texts Cannon from their own phone and gets back what changed and a link to the preview, where they publish: one number on Twilio, a phone connected by texting a code, the same Quick Edit turn behind it, and a link that signs its person in. Drafted 2026-12-23, nothing built. Its number's registration waits on a privacy policy and terms that cover texting, and its section 7 is what waits on Michael.
 
 ---
 
