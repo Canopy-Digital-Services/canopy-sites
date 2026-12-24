@@ -9,8 +9,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { closeRequest } from "@/actions/admin/help-requests";
 import { HELP_NOTE_MAX } from "@/lib/site-tools/help-request-limits";
 
-/** Done or Declined on an open request, with an optional note the owner gets by email. */
-export function CloseRequestForm({ requestId, acting }: { requestId: string; acting: boolean }) {
+/** Done or Declined on an open request, with an optional note emailed to its sender: `to`, or null when closing it emails nobody. */
+export function CloseRequestForm({ requestId, to }: { requestId: string; to: string | null }) {
   const [note, setNote] = useState("");
   const [isPending, startTransition] = useTransition();
   const id = `note-${requestId}`;
@@ -36,7 +36,7 @@ export function CloseRequestForm({ requestId, acting }: { requestId: string; act
       }}
     >
       <Label htmlFor={id} className="text-xs text-muted-foreground">
-        {acting ? "Note (sent while acting, so nobody is emailed)" : "Note to the owner (optional, emailed)"}
+        {to ? `Note to ${to} (optional, emailed)` : "Note (optional, nobody is emailed)"}
       </Label>
       <Textarea id={id} value={note} onChange={(e) => setNote(e.target.value)} maxLength={HELP_NOTE_MAX} rows={2} className="min-h-[2.75rem]" />
       <div className="flex flex-wrap gap-2">

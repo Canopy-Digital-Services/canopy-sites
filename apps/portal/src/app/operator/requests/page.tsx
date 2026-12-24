@@ -83,7 +83,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
                   </div>
                   {r.message ? <p className="whitespace-pre-wrap rounded-md bg-muted px-3 py-2 text-sm">{r.message}</p> : null}
                   {r.status === "OPEN" ? (
-                    <CloseRequestForm requestId={r.id} acting={acting} />
+                    <CloseRequestForm requestId={r.id} to={acting || !r.createdBy ? null : from} />
                   ) : (
                     <p className="text-xs text-muted-foreground">
                       {status.label} {when(r.closedAt)}
