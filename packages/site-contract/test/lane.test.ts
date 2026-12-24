@@ -9,6 +9,8 @@ import {
   fieldInfo,
   LaneRuleError,
   laneViolations,
+  list,
+  minimumIssues,
   parseSiteGuide,
   phrasePattern,
   SiteGuideError,
@@ -311,6 +313,47 @@ Prose.
       { collection: "team", path: "", message: "Team: at most 2 on this site" },
       { collection: "classes", path: "/1/description", message: `This site doesn't say "FREE  trial": that's Canopy's call` },
     ]);
+  });
+
+  it("reads a fewest and a most from one count", () => {
+    const g = parseSiteGuide("---\ncounts:\n  team: 2-6\n  reviews: 12\n---\n");
+    expect(g.counts).toEqual({ team: 6, reviews: 12 });
+    expect(g.minimums).toEqual({ team: 2 });
+    for (const bad of ["6-2", "0-6", "2-", "2 to 6"]) expect(() => parseSiteGuide(`---\ncounts:\n  team: ${bad}\n---\n`)).toThrow(SiteGuideError);
+    expect(() => parseSiteGuide("---\nlimits:\n  team/*/name: 2-6\n---\n")).toThrow(/whole number/);
+  });
+
+  it("holds a list to its minimum, and an edit only for what it makes shorter", async () => {
+    const before = await load();
+    const count = before.team.length;
+    const minimums = { team: count, "classes/*/sessions": 1 };
+    expect(minimumIssues(before, minimums)).toEqual([]);
+
+    const fewer = structuredClone(before);
+    fewer.team.pop();
+    const issue = { collection: "team", path: "", message: `Team: at least ${count} on this site` };
+    expect(minimumIssues(fewer, minimums, before)).toEqual([issue]);
+    expect(validateContent(fewer, { minimums }).issues).toEqual([issue]);
+
+    // Already short before the edit: neither an edit elsewhere nor one that adds is refused.
+    const more = structuredClone(fewer);
+    more.team.push({ id: "maria", name: "Coach Maria", role: "Youth" });
+    expect(minimumIssues(fewer, { team: 9 }, fewer)).toEqual([]);
+    expect(minimumIssues(more, { team: 9 }, fewer)).toEqual([]);
+
+    // Taking a list away whole is taking its entries; one that goes with its entry isn't.
+    const gone = structuredClone(before);
+    delete gone.classes[0].sessions;
+    expect(minimumIssues(gone, minimums, before)).toEqual([{ collection: "classes", path: "/0/sessions", message: "Sessions: at least 1 on this site" }]);
+    const without = structuredClone(before);
+    without.classes.shift();
+    expect(minimumIssues(without, minimums, before)).toEqual([]);
+  });
+
+  it("marks a list by its address, and refuses what isn't one", () => {
+    expect(list("pages", "home", "sections", "steps", "cards")).toEqual({ "data-canopy-list": "pages/home/sections/steps/cards" });
+    expect(list("team")).toEqual({ "data-canopy-list": "team" });
+    expect(() => list("staff")).toThrow(/doesn't start with a collection name/);
   });
 
   it("matches phrases as whole words, ignoring case, with a trailing * for any ending", () => {
