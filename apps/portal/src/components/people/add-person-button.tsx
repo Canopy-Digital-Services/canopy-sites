@@ -80,7 +80,7 @@ export function AddPersonButton({
           <div className="space-y-4">
             <DialogHeader>
               <DialogTitle>{added.email} added</DialogTitle>
-              <DialogDescription>Their link to set a password works once, for a week.</DialogDescription>
+              <DialogDescription>Link works once and expires after a week.</DialogDescription>
             </DialogHeader>
             <CopyLinkField url={added.claimUrl} label="Claim link" />
             <DialogFooter>
