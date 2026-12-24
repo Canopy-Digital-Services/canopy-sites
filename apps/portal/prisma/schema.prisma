@@ -373,7 +373,8 @@ model Conversation {
   updatedAt        DateTime         @updatedAt
 
   site         Site          @relation(fields: [siteId], references: [id], onDelete: Cascade)
-  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  // A person's conversations are deleted with them.
+  user         User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
   changeSets   ChangeSet[]
   helpRequests HelpRequest[]
 

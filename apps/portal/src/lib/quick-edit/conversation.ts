@@ -14,6 +14,8 @@
  *
  * A conversation is deleted three months after its last message
  * (`deleteOldChats`), whole: both records, and its token and cost figures.
+ * It is also deleted with its person, and with its site (the schema's
+ * cascades).
  *
  * Callers pass the session's account and user ids; never an id from the client.
  */

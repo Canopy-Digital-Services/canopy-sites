@@ -139,3 +139,16 @@ describe("a conversation nobody has written in for three months", () => {
     expect(await prisma.helpRequest.findUnique({ where: { id: asked.id } })).toMatchObject({ status: "OPEN", conversationId: null });
   });
 });
+
+describe("a person taken off the portal", () => {
+  it("takes their conversations with them, and nobody else's", async () => {
+    const { account, user, site } = await owner();
+    const other = await createMember(account.id);
+    await chat(site.id, other.id);
+    const kept = await chat(site.id, user.id);
+
+    await prisma.user.delete({ where: { id: other.id } });
+
+    expect((await prisma.conversation.findMany()).map((c) => c.id)).toEqual([kept.id]);
+  });
+});
