@@ -951,7 +951,8 @@ describe("one person edits at a time (PRD D64)", () => {
       expect(sendEmail).toHaveBeenCalledTimes(1);
       const mail = vi.mocked(sendEmail).mock.calls[0][0];
       expect(mail).toMatchObject({ to: admin.email, replyTo: sender.email, subject: `${sender.email} has changes to publish on ${site.name}` });
-      expect(mail.text).toContain("Haircut to $90");
+      // The preview shows the changes; the email doesn't try to describe them.
+      expect(mail.text).not.toContain("Haircut to $90");
       expect(mail.text).toMatch(new RegExp(`/preview/${site.id}\\b`));
       // Nothing went live, the draft is still Bob's, and the admin publishes it at once.
       expect(builder.publishes).toHaveLength(0);

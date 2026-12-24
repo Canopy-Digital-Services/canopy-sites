@@ -1,6 +1,7 @@
 /**
  * The card an email to a person is laid out in: an optional picture, a
- * heading, a line or two, one button, and a note under it. The claim and
+ * heading, a line or two, one button, and a note under it. An email that
+ * needs no more than its heading and button leaves the line and the note out. The claim and
  * reset emails share it, so a person's first email and their later ones look
  * like one product.
  *
@@ -12,16 +13,16 @@ export interface EmailCard {
   /** Shown across the top at the card's width, linked like the button. `src` is a URL or a `cid:` the message carries. */
   picture?: { src: string; alt: string };
   heading: string;
-  body: string;
+  body?: string;
   button: { label: string; url: string };
   /** Under the button, in smaller grey type. */
-  note: string;
+  note?: string;
   footer: string;
 }
 
 /** The plain-text part: the same words, with the link spelled out where the button is. `lead` is whatever the body says that isn't about the button. */
 export function emailCardText({ heading, lead, button, note, footer }: Pick<EmailCard, "heading" | "button" | "note" | "footer"> & { lead?: string | null }): string {
-  return [heading, ...(lead ? ["", lead] : []), "", `${button.label}: ${button.url}`, "", note, "", "---", footer].join("\n");
+  return [heading, ...(lead ? ["", lead] : []), "", `${button.label}: ${button.url}`, ...(note ? ["", note] : []), "", "---", footer].join("\n");
 }
 
 export function emailCardHtml({ picture, heading, body, button, note, footer }: EmailCard): string {
@@ -44,12 +45,12 @@ export function emailCardHtml({ picture, heading, body, button, note, footer }: 
         <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width: 100%; max-width: 560px; background: #ffffff; border-radius: 12px; overflow: hidden; font-family: Arial, sans-serif; line-height: 1.6; color: #1d1d1f;">${top}
         <tr>
           <td style="padding: 28px 32px 24px;">
-            <h1 style="margin: 0 0 8px; font-size: 28px; line-height: 1.25; color: #005e69;">${escapeHtml(heading)}</h1>
-            <p style="margin: 0; font-size: 16px;">${escapeHtml(body)}</p>
-            <p style="margin: 24px 0;">
+            <h1 style="margin: 0 0 8px; font-size: 28px; line-height: 1.25; color: #005e69;">${escapeHtml(heading)}</h1>${body ? `
+            <p style="margin: 0; font-size: 16px;">${escapeHtml(body)}</p>` : ""}
+            <p style="margin: ${note ? "24px 0" : "24px 0 0"};">
               <a href="${url}" style="background: #005e69; color: #ffffff; padding: 13px 28px; text-decoration: none; border-radius: 6px; display: inline-block; font-size: 16px; font-weight: bold;">${escapeHtml(button.label)}</a>
-            </p>
-            <p style="margin: 0; color: #666; font-size: 14px;">${escapeHtml(note)}</p>
+            </p>${note ? `
+            <p style="margin: 0; color: #666; font-size: 14px;">${escapeHtml(note)}</p>` : ""}
           </td>
         </tr>
         <tr>

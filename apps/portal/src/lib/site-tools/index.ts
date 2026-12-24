@@ -1123,8 +1123,9 @@ function shownBuild(changeSet: Awaited<ReturnType<typeof ownedChange>>, buildId:
 
 /**
  * Sends the draft to the account's admin to publish (PRD D63), from the
- * preview page of someone who can't: an email with a link to the preview,
- * which is where the admin publishes or discards it. The sender is done
+ * preview page of someone who can't: an email that says who has changes and
+ * links to the preview, which is where the admin sees them and publishes or
+ * discards them. The sender is done
  * editing, so the site is free for the admin at once.
  */
 export async function sendToAdmin(ctx: ToolContext & { userId: string }, changeSetId: string, buildId: string): Promise<{ to: string }> {
@@ -1139,9 +1140,7 @@ export async function sendToAdmin(ctx: ToolContext & { userId: string }, changeS
   const sender = await prisma.user.findUniqueOrThrow({ where: { id: ctx.userId }, select: { name: true, email: true } });
   const card = {
     heading: `${personName(sender)} has changes to publish on ${changeSet.site.name}`,
-    body: changeSet.summary,
     button: { label: "Look them over", url: `${appUrlFor({ sitesEnabled: true })}/preview/${changeSet.siteId}` },
-    note: "They go live when you publish them.",
     footer: "Canopy Sites",
   };
   const emailed = await sendEmail({
@@ -1149,7 +1148,7 @@ export async function sendToAdmin(ctx: ToolContext & { userId: string }, changeS
     from: senderFor({ sitesEnabled: true }),
     replyTo: sender.email,
     subject: card.heading,
-    text: emailCardText({ ...card, lead: card.body }),
+    text: emailCardText(card),
     html: emailCardHtml(card),
   });
   if (!emailed) throw new ToolError(`The email to ${admin.name} didn't go out. Tell them yourself.`);
