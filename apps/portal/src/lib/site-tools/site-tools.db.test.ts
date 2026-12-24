@@ -309,6 +309,25 @@ describe("the lane (PRD D50)", () => {
     expect(await prisma.changeSet.count()).toBe(0);
   });
 
+  it("keeps a list at its minimum, for the canvas and the model alike", async () => {
+    const { ctx, site } = await siteAccount();
+    const menu = builder.content.services as Menu;
+    menu[0].services.push({ id: "trim", name: "Trim", priceLabel: "$40" });
+    builder.guide = "---\ncounts:\n  services/*/services: 2-3\n---\n";
+    const editor = { ...ctx, source: "EDITOR" as const };
+    await expect(tools.saveDraft(editor, site.id, { ops: [{ op: "remove", address: "services/haircuts/services/trim" }] })).rejects.toThrow(/at least 2 on this site/);
+    await expect(
+      tools.proposeChange(ctx, { summary: "No trims", ops: [{ collection: "services", op: "remove", path: "/0/services/1" }] }),
+    ).rejects.toThrow(/at least 2 on this site/);
+    expect(await prisma.changeSet.count()).toBe(0);
+    // One in, one out keeps the count.
+    const swap = [
+      { op: "add", address: "services/haircuts/services", value: { id: "gloss", name: "Gloss", priceLabel: "$60" } },
+      { op: "remove", address: "services/haircuts/services/trim" },
+    ];
+    expect((await tools.saveDraft(editor, site.id, { ops: swap })).changeSetId).toBeTruthy();
+  });
+
   it("enforces the site guide's counts and refused phrases", async () => {
     const { ctx } = await siteAccount();
     builder.guide = "---\ncounts:\n  services/*/services: 1\nrefuse:\n  - free trial\n---\n";

@@ -27,6 +27,7 @@ import {
   avoidWarnings,
   countIssues,
   limitIssues,
+  minimumIssues,
   refusalIssues,
   COLLECTION_NAMES,
   fieldInfo,
@@ -442,7 +443,7 @@ function valueAt(content: RawContent, address: string): unknown {
 /**
  * The guide's rules this edit breaks (PRD D40): a limit or a refused phrase
  * on a field whose value it changed or added, a count on a list it made
- * longer. Fields and lists are compared by address, as `avoidWarnings` does,
+ * longer, a minimum on one it made shorter. Fields and lists are compared by address, as `avoidWarnings` does,
  * so a field that kept its value is never reported, however its list moved.
  * A rule the published site already breaks never refuses an owner's edit
  * elsewhere: the operator's site page lists those (`publishedGuideIssues`).
@@ -457,7 +458,11 @@ function guideIssues(published: RawContent, after: RawContent, parsed: RawConten
     return !Array.isArray(was) || (Array.isArray(now) && now.length > was.length);
   };
   return {
-    fit: [...located(parsed, limitIssues(parsed, guide.limits)).filter(changed), ...located(parsed, countIssues(parsed, guide.counts)).filter(grew)],
+    fit: [
+      ...located(parsed, limitIssues(parsed, guide.limits)).filter(changed),
+      ...located(parsed, countIssues(parsed, guide.counts)).filter(grew),
+      ...located(parsed, minimumIssues(parsed, guide.minimums, published)),
+    ],
     refused: located(parsed, refusalIssues(parsed, guide.refuse)).filter(changed),
   };
 }
@@ -885,8 +890,8 @@ export async function publishedGuideIssues(siteId: string): Promise<PublishedGui
     if (err instanceof ToolError) return { status: "unreachable" };
     throw err;
   }
-  const { limits, counts, refuse } = read.guide;
-  const { issues } = validateContent(read.published, { limits, counts, refuse });
+  const { limits, counts, minimums, refuse } = read.guide;
+  const { issues } = validateContent(read.published, { limits, counts, minimums, refuse });
   return { status: "read", issues: located(read.published, issues).map((i) => ({ address: i.address ?? `${i.collection}${i.path}`, message: i.message })) };
 }
 
