@@ -5,7 +5,6 @@ import { getCurrentAccountId, requireAuth } from "@/lib/auth-utils";
 import { getAccountSite } from "@/lib/data-access/sites";
 import { builderConfigured } from "@/lib/builder-client";
 import { getContentView, getEditorChanges, getSiteEditing, ToolError } from "@/lib/site-tools";
-import { listOwnHelpRequests } from "@/lib/site-tools/help-requests";
 import { exampleRequests } from "@/lib/quick-edit/examples";
 import { liveSite, liveUrl as liveAddress } from "@/lib/site-live";
 import { PageContent } from "@/components/patterns/page-content";
@@ -13,6 +12,7 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Button } from "@/components/ui/button";
 import { NotLiveYet } from "@/components/sites/not-live-yet";
+import { SentRequests } from "@/components/sites/sent-requests";
 import { SiteHoldProvider } from "@/components/sites/site-hold";
 import { QuickEditWorkspace } from "./quick-edit-workspace";
 import { PagesCard, PagesCardSkeleton, type EditorPage } from "./pages-card";
@@ -40,11 +40,16 @@ export default async function QuickEditPage() {
 
   // Where the site is live: /demo for the demo, a client site's production hostname (PRD D47).
   const live = liveSite(site);
-  if (!live) return <NotLiveYet title="Quick Edit" siteId={site.id} />;
+  if (!live) {
+    return (
+      <NotLiveYet title="Quick Edit" siteId={site.id}>
+        <SentRequests accountId={accountId} />
+      </NotLiveYet>
+    );
+  }
   const liveUrl = liveAddress(live, "/").replace(/\/$/, "");
-  const [changes, requests, editing] = await Promise.all([
+  const [changes, editing] = await Promise.all([
     getEditorChanges(accountId, session.user.id),
-    listOwnHelpRequests(accountId),
     // Who has the site as the page renders (PRD D64). Opening the page takes nothing: the site
     // becomes this person's when they send a message.
     getSiteEditing(accountId, session.user.id),
@@ -99,13 +104,7 @@ export default async function QuickEditPage() {
               publishedAt: c.publishedAt?.toISOString() ?? null,
               by: c.by,
             }))}
-            requests={requests.map((r) => ({
-              id: r.id,
-              summary: r.summary,
-              status: r.status as "OPEN" | "DONE" | "DECLINED",
-              sentAt: r.sentAt?.toISOString() ?? null,
-              note: r.note,
-            }))}
+            sentRequests={<SentRequests accountId={accountId} />}
           />
         </SiteHoldProvider>
       </div>

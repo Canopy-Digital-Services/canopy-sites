@@ -14,7 +14,7 @@ import { PageHeader } from "@/components/patterns/page-header";
  * then could be neither seen nor published. What there is to see is the
  * staged site, while Canopy has it on (ROADMAP E43).
  */
-export async function NotLiveYet({ title, siteId }: { title: string; siteId: string }) {
+export async function NotLiveYet({ title, siteId, children }: { title: string; siteId: string; children?: React.ReactNode }) {
   const staged = await stagedSiteFor(await requireAuth(), siteId);
   return (
     <PageContent width="wide">
@@ -33,6 +33,7 @@ export async function NotLiveYet({ title, siteId }: { title: string; siteId: str
             ) : undefined
           }
         />
+        {children}
       </div>
     </PageContent>
   );
