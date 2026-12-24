@@ -94,7 +94,7 @@ Preconditions: E33 stable on preview for at least a week of real use, and the ou
 
 Client sites keep both boxes throughout (PRD D57): Webber and Fox both serve every client site today, with Cloudflare routing between them, and no step here takes a site off either box before that box serves the builder's output for it. Nothing in this epic risks a site that is live.
 
-Add `Site.status` here, with values naming which sites are served from the builder's output in production. The dev deployment has no builder today, so the builder, the canvas, Preview, and Publish first run on production; a builder on dev comes with this epic. The builder's volume joins the backups once it serves production.
+Add `Site.status` here, with values naming which sites are served from the builder's output in production. The builder's volume joins the backups once it serves production.
 
 1. Each box runs a builder that builds the site from git, and nginx on each, with one fixed config, serves the site's production hostnames from `current` (the latest published build): a hostname is a link to its site's `current` (PRD D60). How soon Fox's builder picks up a publish is the epic doc's first decision
 2. Traefik, one box at a time and Fox first: route those hostnames to that server instead of the site's nginx app. Verify `curl -sI https://<hostname>/` 200 and content parity through each box
@@ -153,7 +153,7 @@ Built, not released (2026-12-23). It lives in the portal and is run from the ope
 
 Left:
 
-- Each environment's DNS record, its domain on the Coolify app, and `STAGING_URL` (`.claude/rules/env.md`). The dev portal has no builder, so staging there turns on but can't build.
+- Each environment's DNS record, its domain on the Coolify app, and `STAGING_URL` (`.claude/rules/env.md`). On dev the demo's repo copy also needs a `staging` branch that sets Astro's `base` to `/`: the demo is built for `/demo`, and staging serves a site at the root.
 - Acceptance: a client opens their site's staging address from Michael's link, sees a change before production does, signs in, and asks for a change to a page and approves; a stranger with the address can't open it, and no search engine indexes it.
 
 ### E44 · Handover before launch
@@ -310,7 +310,7 @@ Goal: anyone on Forms or Sites can add a passkey beside their password and sign 
 - Confirming a request with a time, after E55: the client gets an email with a calendar invite, then a reminder by email at the cancellation cutoff. Proposed, not decided
 - The portal on two boxes: database failover to Fox (PRD D51), designed before Booking carries a client's revenue; rate limits (`src/lib/rate-limit.ts`) and the builder's queue are in memory, so neither runs as two copies today
 - A demo-account home with a switcher between several demo sites (PRD D44)
-- A builder for the dev environment (Michael, 2026-12-11, as tech debt). sites-dev has no builder and no model key (checked 2026-12-11), so nothing in the Editor or Quick Edit can be tried there: only locally, or in production after a release. It takes a second builder app on `dev` with its own volume and token, the dev portal's `BUILDER_URL`, `BUILDER_TOKEN`, and `ANTHROPIC_API_KEY`, and a test site of Canopy's own linked there. Open: the dev builder would hold the GitHub App's key, which can write to every site repo the App is installed on
+- `ANTHROPIC_API_KEY` on the dev portal app (absent as of 2026-12-24). Dev has its own builder (`.claude/rules/docker.md`), so the Editor, Preview and Publish can be tried there on the demo; Quick Edit and adding photos can't until it is set
 - An owner inviting their own people, member roles such as who may publish, and asking another person for control of the site (PRD D63, D64)
 - Creating a site's repo, DNS, Umami website, or hostname link from the portal (the operator links a live site, E38)
 - Left out of E38 (Michael, 2026-12-09), each to come back when its need does:

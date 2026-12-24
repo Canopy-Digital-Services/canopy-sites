@@ -61,7 +61,7 @@ Four jobs that share a purpose and little code:
 
 `GET /healthz/deep` (`src/app/healthz/deep/route.ts`), public, no session.
 
-- It answers `{ ok, commit, database, builder }`. `database` is `"ok"` or `"down"`. `builder` is `"ok"`, `"down"`, or `"off"` where no builder is configured (`builderConfigured()`; the dev deployment has none), and `"off"` doesn't count against `ok`. The status is 200 when `ok`, 503 otherwise, with `Cache-Control: no-store`.
+- It answers `{ ok, commit, database, builder }`. `database` is `"ok"` or `"down"`. `builder` is `"ok"`, `"down"`, or `"off"` where no builder is configured (`builderConfigured()`; a local portal without one), and `"off"` doesn't count against `ok`. The status is 200 when `ok`, 503 otherwise, with `Cache-Control: no-store`.
 - The database probe is one `SELECT 1` through Prisma. The builder probe is its `/healthz`, the one builder route that takes no token. Each gets 3 seconds, and a probe that runs out is `"down"`.
 - **One probe runs at a time and its answer is kept for 10 seconds**, so the path costs the database and the builder at most six probes a minute however often it is asked. That bound is its rate limit: the path is public so that anything can ask it, the check and a person with `curl` alike.
 - `/healthz` is untouched, and the Dockerfile's `HEALTHCHECK` never names this path. Both routes say so in their header comments.
@@ -114,7 +114,7 @@ Section 10, each in the commit that causes it.
 
 ## 5. Acceptance
 
-- [ ] On production, `/healthz/deep` answers 200 with `database` and `builder` both `"ok"`; with the builder stopped it answers 503 naming the builder, and `/healthz` still answers 200. On dev it answers 200 with `builder` `"off"`
+- [ ] On production, `/healthz/deep` answers 200 with `database` and `builder` both `"ok"`; with the builder stopped it answers 503 naming the builder, and `/healthz` still answers 200. With no `BUILDER_URL` it answers 200 with `builder` `"off"`
 - [ ] With the check pointed at dev and the dev portal stopped, the push reaches Michael's phone within three minutes, and one more says it is back once the portal is started
 - [ ] The same Worker watches production's two hosts, and stopping the production builder for two minutes brings the builder's push and its recovery
 - [ ] A portal release and a builder release each go out with no push
