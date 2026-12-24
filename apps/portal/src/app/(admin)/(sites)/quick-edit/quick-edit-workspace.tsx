@@ -24,6 +24,7 @@ type Recent = { id: string; summary: string; publishedAt: string | null; by: str
 export type SentRequest = { id: string; summary: string; status: "OPEN" | "DONE" | "DECLINED"; sentAt: string | null; note: string | null };
 
 export function QuickEditWorkspace({
+  prompt,
   siteId,
   examples,
   pagesCard,
@@ -31,6 +32,8 @@ export function QuickEditWorkspace({
   recent,
   requests,
 }: {
+  /** What the message box opens with, from the link that opened the page. */
+  prompt?: string;
   siteId: string;
   /** Example requests from the site's own content (src/lib/quick-edit/examples.ts), streamed with it. */
   examples: Promise<string[]>;
@@ -61,6 +64,7 @@ export function QuickEditWorkspace({
             <QuickEditChat
               examples={examples}
               label="How can I help?"
+              prompt={prompt}
               previewHref={previewHref}
               pendingId={pending?.id ?? null}
               previewReady={pending ? !previewBuilding(pending) : false}

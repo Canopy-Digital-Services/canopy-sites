@@ -18,7 +18,9 @@ import { PagesCard, PagesCardSkeleton, type EditorPage } from "./pages-card";
 
 export const dynamic = "force-dynamic";
 
-export default async function QuickEditPage() {
+/** `?prompt=` is what the message box opens with, for a link that asks its reader to add a photo and send. It is never sent for them. */
+export default async function QuickEditPage({ searchParams }: { searchParams: Promise<{ prompt?: string | string[] }> }) {
+  const { prompt } = await searchParams;
   const session = await requireAuth();
   const accountId = await getCurrentAccountId();
   const site = await getAccountSite(accountId);
@@ -74,6 +76,7 @@ export default async function QuickEditPage() {
         />
         <SiteHoldProvider initial={editing}>
           <QuickEditWorkspace
+            prompt={typeof prompt === "string" ? prompt : undefined}
             siteId={site.id}
             examples={examples}
             pagesCard={

@@ -29,6 +29,7 @@ export function QuickEditChat({
   opening,
   newForm = false,
   label,
+  prompt = "",
   previewHref,
   pendingId,
   previewReady,
@@ -41,6 +42,8 @@ export function QuickEditChat({
   newForm?: boolean;
   /** The message box's name. */
   label: string;
+  /** What the message box opens with, from the page's `?prompt=`. */
+  prompt?: string;
   previewHref: string;
   /** The site's draft, so the reply that last changed it can open its preview. */
   pendingId: string | null;
@@ -52,7 +55,7 @@ export function QuickEditChat({
   const { refused } = useSiteHold();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(prompt);
   const [isPending, startTransition] = useTransition();
   const seq = useRef(0);
   const endRef = useRef<HTMLDivElement>(null);
@@ -74,6 +77,8 @@ export function QuickEditChat({
     const photos = attached.take();
     setMessages((m) => [...m, { id: ++seq.current, role: "owner", text: message, photos }]);
     setDraft("");
+    // The link's words have been used, so a reload doesn't put them back in the box.
+    if (prompt) window.history.replaceState(null, "", window.location.pathname);
     startTransition(async () => {
       const result = await sendQuickEdit({ conversationId, message, photoIds: photos.map((p) => p.id as string), newForm });
       if ("error" in result) {
