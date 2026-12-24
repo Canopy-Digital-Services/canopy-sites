@@ -186,6 +186,18 @@ async function hydrate(siteId: string, history: Anthropic.MessageParam[]): Promi
   });
 }
 
+/** The form a chat was opened on, from its card in the Forms tab: looked up in the site's content, so the note never carries the browser's text. */
+export function openedForm(content: unknown, id: string | null | undefined): { id: string; title: string } | null {
+  const forms = (content as { forms?: unknown } | null)?.forms;
+  const form = id && Array.isArray(forms) ? (forms as Array<{ id?: unknown; title?: unknown } | null>).find((f) => f?.id === id) : null;
+  return form ? { id: String(form.id), title: String(form.title ?? "") } : null;
+}
+
+/** What the model is told with the first message of a chat opened from a form's card. */
+export function formNote(form: { id: string; title: string }): string {
+  return `[The owner opened the form "${form.title}" (id ${form.id} in the forms collection) from its card in the Forms tab. Their request is about that form unless they say otherwise. ${FORMS_ONLY}]`;
+}
+
 /** What the model hears after a refusal that's Canopy's call (PRD D34): offer Michael, don't look for another way. */
 export const OUT_OF_LANE =
   "This is Canopy's to change, so don't try it another way. Call request_help now with what the owner asked for, in their words, then tell them in a sentence that it's Canopy's and they can send it to Michael from the card.";
@@ -232,7 +244,15 @@ export interface QuickEditScope {
  */
 export async function runQuickEdit(
   ctx: ToolContext & { userId: string },
-  input: { conversationId?: string | null; message: string; scope?: QuickEditScope | null; newForm?: boolean; photoIds?: string[] },
+  input: {
+    conversationId?: string | null;
+    message: string;
+    scope?: QuickEditScope | null;
+    newForm?: boolean;
+    /** The form whose card the chat was opened from, with the first message sent after it; only in the Forms tab's chat. */
+    form?: string | null;
+    photoIds?: string[];
+  },
 ): Promise<QuickEditReply> {
   const message = input.message.trim();
   const photoIds = [...new Set((input.photoIds ?? []).map(String))];
@@ -262,12 +282,15 @@ export async function runQuickEdit(
   // A conversation opened from a field starts with which field it was; it goes in the
   // conversation, not the system prompt, so the cached prefix stays shared (PRD D37).
   const scope = input.scope && history.length === 0 ? input.scope : null;
+  const opened = input.newForm ? openedForm(view.content, input.form) : null;
   const said = message || "(The owner sent the photo with no message.)";
   const opening = scope
     ? `[The owner clicked "${scope.label.slice(0, 80)}" on their site in the Editor (field ${scope.address.slice(0, 300)}), which currently reads: "${scope.value.slice(0, 1200)}". Their request is about that field unless they say otherwise.]\n\n${said}`
-    : input.newForm && history.length === 0
-      ? `[The owner pressed New form in the Forms tab and was asked: "${NEW_FORM_OPENING}" This is their answer. ${FORMS_ONLY}]\n\n${said}`
-      : said;
+    : opened
+      ? `${formNote(opened)}\n\n${said}`
+      : input.newForm && history.length === 0
+        ? `[The owner pressed New form in the Forms tab and was asked: "${NEW_FORM_OPENING}" This is their answer. ${FORMS_ONLY}]\n\n${said}`
+        : said;
   // A photo goes ahead of the words about it, each with the note that names it. The stored
   // conversation holds the photo's id, never its bytes.
   const withPhotos = (block: (p: (typeof photos)[number]) => unknown) =>
