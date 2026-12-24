@@ -9,30 +9,59 @@ import { Button } from "@/components/ui/button";
 import { CardContent, CardFooter } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { sendQuickEdit } from "@/actions/site-editor";
-import { announceDraft } from "@/components/sites/draft-status";
+import { announceDraft, DRAFT_PUBLISHED } from "@/components/sites/draft-status";
 import { HelpRequestCard, type DraftedRequest } from "@/components/sites/help-request-card";
 import { AttachedPhotos, AttachPhotoButton, imageFiles, SentPhotos, usePhotos, type AttachedPhoto } from "@/components/sites/photo-attach";
 import { PreviewButton } from "@/components/sites/preview-button";
 import { useSiteHold } from "@/components/sites/site-hold";
+import type { RestoredTurn } from "@/lib/quick-edit/conversation";
 import { cn } from "@/lib/utils";
 
-type ChatMessage = { id: number; role: "owner" | "assistant"; text: string; photos?: AttachedPhoto[]; helpRequest?: DraftedRequest; changeSetId?: string };
+/** `photoNames` stands for the photos of a message that was put back: the browser's copies went with the page they were picked on. */
+type ChatMessage = {
+  id: number;
+  role: "owner" | "assistant";
+  text: string;
+  photos?: AttachedPhoto[];
+  photoNames?: string[];
+  helpRequest?: DraftedRequest;
+  changeSetId?: string;
+};
+/** The person's chat as they left it (`openChat`). */
+export type RestoredChat = { conversationId: string; turns: RestoredTurn[] };
+
+const restoredMessage = (turn: RestoredTurn, index: number): ChatMessage =>
+  turn.role === "owner"
+    ? { id: index + 1, role: "owner", text: turn.text, photoNames: turn.photos?.map((p) => p.name) }
+    : { id: index + 1, role: "assistant", text: turn.text, helpRequest: turn.helpRequest, changeSetId: turn.changeSetId };
 
 const SAID = "max-w-[85%] whitespace-pre-wrap rounded-lg bg-muted px-3 py-2 text-sm";
 
-/** A conversation's state. New form holds it above its dialog, so closing the dialog keeps the conversation and a reply still arrives. */
-export function useChat() {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [conversationId, setConversationId] = useState<string | null>(null);
+/**
+ * A conversation's state, held by the page that shows it: New form holds it
+ * above its dialog, so closing the dialog keeps the conversation and a reply
+ * still arrives. `restored` is the chat this person left there, when it isn't
+ * over.
+ */
+export function useChat(restored: RestoredChat | null) {
+  const [messages, setMessages] = useState<ChatMessage[]>(() => (restored?.turns ?? []).map(restoredMessage));
+  const [conversationId, setConversationId] = useState<string | null>(restored?.conversationId ?? null);
   const [draft, setDraft] = useState("");
   const [isPending, startTransition] = useTransition();
-  const seq = useRef(0);
-  const reset = () => {
-    setMessages([]);
-    setConversationId(null);
-    setDraft("");
-  };
-  return { messages, setMessages, conversationId, setConversationId, draft, setDraft, isPending, startTransition, seq, reset };
+  const seqRef = useRef(messages.length);
+
+  // A chat lasts as long as its draft: once that is published or discarded, here or in another tab, the next message
+  // starts a new one. A request the person hasn't sent yet stays, so publishing first doesn't lose it.
+  useEffect(() => {
+    const over = () => {
+      setMessages((m) => m.filter((said) => said.helpRequest));
+      setConversationId(null);
+    };
+    window.addEventListener(DRAFT_PUBLISHED, over);
+    return () => window.removeEventListener(DRAFT_PUBLISHED, over);
+  }, []);
+
+  return { messages, setMessages, conversationId, setConversationId, draft, setDraft, isPending, startTransition, seqRef };
 }
 
 /**
@@ -63,13 +92,11 @@ export function QuickEditChat({
   /** Whether the draft's preview has finished building; until then that Preview is disabled. */
   previewReady: boolean;
   previewClassName?: string;
-  /** The conversation, when something above this holds it (`useChat`); its own otherwise. */
-  chat?: ReturnType<typeof useChat>;
+  chat: ReturnType<typeof useChat>;
 }) {
   const router = useRouter();
   const { refused } = useSiteHold();
-  const own = useChat();
-  const { messages, setMessages, conversationId, setConversationId, draft, setDraft, isPending, startTransition, seq } = chat ?? own;
+  const { messages, setMessages, conversationId, setConversationId, draft, setDraft, isPending, startTransition, seqRef } = chat;
   const endRef = useRef<HTMLDivElement>(null);
   const attached = usePhotos(refused);
   // Quick Edit's own page before the first message: examples and the illustration.
@@ -87,20 +114,23 @@ export function QuickEditChat({
     // A photo still on its way goes with the message once it has arrived.
     if (isPending || attached.sending || (!message && attached.photos.length === 0)) return;
     const photos = attached.take();
-    setMessages((m) => [...m, { id: ++seq.current, role: "owner", text: message, photos }]);
+    const asked = ++seqRef.current;
+    setMessages((m) => [...m, { id: asked, role: "owner", text: message, photos }]);
     setDraft("");
     startTransition(async () => {
       const result = await sendQuickEdit({ conversationId, message, photoIds: photos.map((p) => p.id as string), newForm });
       if ("error" in result) {
-        setMessages((m) => [...m, { id: ++seq.current, role: "assistant", text: result.error }]);
+        setMessages((m) => [...m, { id: ++seqRef.current, role: "assistant", text: result.error }]);
         refused(result);
         return;
       }
+      // The server started a new conversation: the one on screen was over, its draft published or discarded by someone else.
+      const over = conversationId !== null && result.conversationId !== conversationId;
       setConversationId(result.conversationId);
       setMessages((m) => [
-        ...m,
+        ...(over ? m.filter((said) => said.id >= asked || said.helpRequest) : m),
         {
-          id: ++seq.current,
+          id: ++seqRef.current,
           role: "assistant",
           text: result.reply,
           helpRequest: result.helpRequest ?? undefined,
@@ -144,6 +174,7 @@ export function QuickEditChat({
         {messages.map((m) => (
           <div key={m.id} className={m.role === "owner" ? "flex flex-col items-end gap-2" : "flex flex-col items-start gap-2"}>
             {m.photos?.length ? <SentPhotos photos={m.photos} /> : null}
+            {m.photoNames?.length ? <p className="max-w-[85%] text-xs text-muted-foreground">{m.photoNames.join(", ")}</p> : null}
             {m.text ? (
               <p
                 className={

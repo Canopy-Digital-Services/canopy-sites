@@ -1,7 +1,6 @@
 "use client";
 // UI: see docs/UX_PATTERNS.md for layout and component conventions.
 
-import { useState } from "react";
 import Image from "next/image";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -20,14 +19,7 @@ export function NewFormButton({ siteId, pending }: { siteId: string; pending: Pe
   const hold = useSiteHold();
   const blocked = blockedNotice(hold);
   const previewHref = `/preview/${siteId}`;
-  // Held here, above the dialog: closing it keeps the conversation, which starts over once its draft is published or discarded.
-  const chat = useChat();
-  const draftId = pending?.id ?? null;
-  const [lastDraftId, setLastDraftId] = useState(draftId);
-  if (draftId !== lastDraftId) {
-    setLastDraftId(draftId);
-    if (!draftId) chat.reset();
-  }
+  const chat = useChat(null);
 
   return (
     <Dialog>
