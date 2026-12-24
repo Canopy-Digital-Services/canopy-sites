@@ -26,7 +26,7 @@ No step needs the client's password, a personal access token, a builder env var,
 - **Act as client (4.5)**: the operator inside a client's account, with a banner, recorded as the actor.
 - **Room for the welcome video (4.6)**: what E39 builds on, and nothing of the video itself.
 - **Operator status (4.7)**: where each client stands, on the site page.
-- **The Forms tab (4.8)**: shown once the account has a form.
+- **The Forms tab (4.8)**: every Sites account has it.
 - **Docs (4.9)**: every page section 10 lists, each with its change.
 
 ### Out
@@ -165,13 +165,9 @@ The site page's owner card shows, for the owner:
 
 ### 4.8 The Forms tab
 
-Client 1's site has no form, and an owner should see the tabs their site has, no more.
+**Every Sites account has the Forms tab**, with the other three (`SITES_TABS` in `src/lib/sites-tabs.ts`): making a form of your own comes with the membership, so a site with no form of Canopy's still has somewhere to make one (PRD D28, D68; Michael, 2026-12-23). It first shipped as a tab shown once the account had a form.
 
-**The Forms tab shows once the account has a form**, and always to the operator acting as the client, who builds a site's first form there (4.5). It is read from the account, never from a switch the operator sets: a switch would be a second record of what the account already says, free to disagree with it (PRD D49). The other three tabs show for every Sites account.
-
-- `sitesTabsFor` (`src/lib/sites-tabs.ts`) gives the account's tabs. The admin layout works them out once per request (`accountHasForm` in `src/lib/data-access/forms.ts`, `isActing`) and hands them to `SitesNav`.
-- A tab the nav leaves out keeps its pages, so a submission email's link or a help page never 404s.
-- A later tool tab (Services, Gallery; PRD D39) adds its own rule to `sitesTabsFor`.
+- A tool tab only some sites have (Services, Gallery; PRD D39) brings its own rule for when it shows.
 
 ### 4.9 Docs with the behavior
 
@@ -205,7 +201,7 @@ With Client 1 as the first client, once its repo builds on the contract (E40):
 
 - **No password-free sign-in.** canopyds.com/websites' "You never have to remember a password" stays true through texting Michael, though texting isn't the channel to advertise; the copy is his.
 - **A Sites sender**: `sites@canopyds.com`, created in Migadu the same day.
-- **Act-as must show Forms** so he can build a client's first form (4.8).
+- **Act-as must show Forms** so he can build a client's first form (4.8). Every account shows it since 2026-12-23.
 
 ### Michael (2026-11-05, approval)
 
