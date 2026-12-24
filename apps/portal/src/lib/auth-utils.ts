@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createHash, randomBytes } from "crypto";
 import { getHomePath } from "@/lib/product";
 import { getAccountEntitlements, type AccountEntitlements } from "@/lib/data-access/entitlements";
+import { isActing } from "@/lib/act-as";
 import { MultipleMembershipsError } from "@/lib/data-access/memberships";
 import { getSession, type SessionContext } from "@/lib/session";
 import type { MembershipRole } from "@prisma/client";
@@ -82,6 +83,15 @@ export async function getCurrentAccountId(): Promise<string> {
 export const getCurrentEntitlements = cache(
   async (): Promise<AccountEntitlements> => getAccountEntitlements(await getCurrentAccountId())
 );
+
+/**
+ * Whether this session uses the form builder. A Forms account does; a Sites
+ * account's owner only reads what its forms take in (PRD D67), and an
+ * operator acting as them builds there.
+ */
+export async function canBuildForms(): Promise<boolean> {
+  return !(await getCurrentEntitlements()).sitesEnabled || isActing(await getSession());
+}
 
 /**
  * Home for a signed-in user, or null when signed out or the account cannot

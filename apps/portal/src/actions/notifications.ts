@@ -1,9 +1,9 @@
 "use server";
 
-import { prisma } from "@/lib/db";
 import { getCurrentAccountId } from "@/lib/auth-utils";
-import { requireId } from "@/lib/ids";
 import {
+  clearNotificationsForAccount,
+  dismissStoredNotification,
   listNotificationsForAccount,
   type NotificationListItem,
 } from "@/lib/data-access/notifications";
@@ -13,16 +13,17 @@ export async function listMyNotifications(): Promise<NotificationListItem[]> {
   return listNotificationsForAccount(accountId);
 }
 
+/**
+ * Dismisses a stored notification (a limit reached). A form's unread
+ * submissions are no row to dismiss: they leave the bell as they are read.
+ */
 export async function dismissNotification(id: string): Promise<void> {
   const accountId = await getCurrentAccountId();
-  await prisma.notification.deleteMany({
-    where: { id: requireId(id, "notification id"), accountId },
-  });
+  await dismissStoredNotification(accountId, id);
 }
 
+/** "Clear all": dismisses every notification and marks every unread submission read. */
 export async function dismissAllNotifications(): Promise<void> {
   const accountId = await getCurrentAccountId();
-  await prisma.notification.deleteMany({
-    where: { accountId },
-  });
+  await clearNotificationsForAccount(accountId);
 }

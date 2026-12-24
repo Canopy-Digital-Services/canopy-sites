@@ -30,11 +30,13 @@ The first four filters hide spam; **Spam** shows only spam. **All** also hides a
 
 Every submission has one of three statuses. Status is independent of the spam flag.
 
-- **NEW**: the default when a submission arrives. Used to find things you haven't reviewed yet.
-- **READ**: anything you've reviewed or dealt with.
+- **NEW**: the default when a submission arrives, until you open it.
+- **READ**: anything you've opened or dealt with.
 - **ARCHIVED**: older entries you want out of the default view.
 
-Change the status from the submission's detail page. Submissions move between statuses with a single click and the change is immediate.
+Opening a submission marks it READ, however you got there. Change the status from the submission's detail page; **Mark as New** takes you back to the list, leaving it NEW.
+
+The bell at the top of the page counts each form's NEW submissions that aren't spam, the same ones the forms list shows as "new". Opening, archiving or marking one as spam takes it out of the bell, and clicking a form in the bell shows its new submissions. **Clear all** in the bell marks every one READ.
 
 When any NEW submissions are visible, a **Mark all as read** button appears next to Export. It flips every NEW submission on the form to READ in one click.
 
@@ -98,7 +100,11 @@ With **Include responses in the email** checked, each notification also contains
 
 This is the setting to use when a recipient needs the full response without signing in. Leave it off if you'd rather keep submitted data out of inboxes, and read responses in the dashboard instead.
 
-Notifications go out asynchronously after a successful submit. They're fire-and-forget: if email delivery fails, the submission is still saved and the form submitter sees a normal success response.
+Notifications go out right after a submission is saved. If one can't be delivered to our mail server, we keep trying for about two days. The submission is saved either way, and the visitor sees a normal success response.
+
+### On a very busy day
+
+Your account gets an email for each of its first 20 submissions in a day. After that, the rest of the day's arrive as one email the next day, saying how many came in to each form. They're all on the **Submissions** tab as they come in.
 
 ### When notifications aren't sent
 

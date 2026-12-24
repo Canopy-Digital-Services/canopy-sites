@@ -4,7 +4,7 @@ import { createContext, useContext } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import type { Product } from "@/lib/product";
 
-const HostProductContext = createContext<Product>("forms");
+const HostProductContext = createContext<Product>("sites");
 
 /** Carries the hostname's product to logged-out pages, which brand by host. */
 export function HostProductProvider({

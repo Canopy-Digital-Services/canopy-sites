@@ -19,7 +19,7 @@ Phase 4  Production on nginx          [webber]             E36                  
 Phase 5  Client 1                     [its repo]           E40                        (its claim is in the MVP)
 Phase 6  Site kit                     [site-kit, starter]  E41                        (before the next client site)
 Phase 7  New client builds            [webber, this repo]  E43 → E44, E45             (before the next site built from scratch)
-Phase 8  Launch readiness             [this repo, webber]  E49, E65                   (alert mail in the MVP; the outside check and records after it)
+Phase 8  Launch readiness             [this repo, webber]  E65                        (after the MVP; alert mail shipped in 5.30.0)
 Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E52   (Services now, then button and menu text; after the MVP: the tab for images, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
 Phase 10 Keeping a site true          [this repo]          E58, E59, E60, E61         (order to decide)
 Phase 11 Passkeys                     [this repo]          E62                        (after the MVP)
@@ -31,16 +31,15 @@ Every site on Sites deploys through its own Coolify app until E36: publish is a 
 
 Nothing has launched (PRD D51). The MVP is the owners of today's client sites (the test site and Clients 1 to 3; the key is the Nextcloud page "Client Sites") claiming their portal, editing, previewing, and publishing safely. Its work, in order; an item leaves this list when it ships:
 
-1. **E49, alert mail**: a failed publish, build, or nightly rebuild mails the mailbox the reader watches.
-2. **Mail that can carry a launch**: before the first claim link goes to a client, Michael moves the mail account up a plan (his decision, 2026-12-09; the private page has the plans and their ceilings). The portal sends through the account that carries Canopy's own mailboxes and a client's, under one daily ceiling. Past it the provider refuses the mail, and the portal's mail stops almost silently: the operator sees "Copy the link instead" for a claim link, a request to Michael waits in the operator console with no email, and a submission notification fails in the container's output only. Not done as of 2026-12-09; this item goes when the plan has changed. A sender of the portal's own comes with Forms opening to the public (Not scheduled).
-3. **The Editor and Quick Edit for a first owner**:
+1. **Mail that can carry a launch**: before the first claim link goes to a client, Michael moves the mail account up a plan (his decision, 2026-12-09; the private page has the plans and their ceilings). The portal sends through the account that carries Canopy's own mailboxes and a client's, under one daily ceiling. Past it the provider refuses the mail, and the portal's mail stops almost silently: the operator sees "Copy the link instead" for a claim link, and a request to Michael waits in the operator console with no email. A submission notification is tried again for about two days. Not done as of 2026-12-09; this item goes when the plan has changed. A sender of the portal's own comes with Forms opening to the public (Not scheduled).
+2. **The Editor and Quick Edit for a first owner**:
    - Text that art is drawn against is Canopy's (PRD D56). On each site: lock the field's address on the `Site` row, take its mark out of the template, and keep the guide's list of them so Quick Edit offers the request to Michael. canopyds.com's hero headline is the known one, and its `Marked.astro` on marked text goes; Client 1's and the test site's guides list theirs.
    - Quick Edit on a phone (Michael, 2026-12-11: a phone is where most owners will use Quick Edit). An owner on a phone signs in, asks for a change with or without a photo, previews it, and publishes, checked on a real iPhone and a real Android phone. At 390 px wide the Quick Edit and preview pages fit with no sideways scroll (a headless browser on the local stack, 2026-12-11). Unchecked: the on-screen keyboard over the message box, a photo from the camera or the library, a whole conversation, the preview and publish, and the tap targets (the photo button is 28 px, Send, Preview, and Discard 32 px). The rest of the portal on a phone is E60.
    - The photo tool (E64; in the MVP by Michael's decision, 2026-12-11): an owner frames a photo in its spot themselves.
-4. **Epics 33, 37, and 38 closed**: their unticked acceptance boxes, mostly Michael's own checks.
-5. **Client 1's claim** (Epic 40, 4.7): the first client owner.
-6. **Client 2's claim** (Epic 46).
-7. **Client 3 onto Sites**, through the Sites Onboarding Runbook, its form going to an outside provider (PRD D53). What is left is in its repo (the contract, its copy into content files, the site guide) and the link, which can happen on a `canopyds.com` name before its domain is live; the operator edits the hostnames at launch.
+3. **Epics 33, 37, and 38 closed**: their unticked acceptance boxes, mostly Michael's own checks.
+4. **Client 1's claim** (Epic 40, 4.7): the first client owner.
+5. **Client 2's claim** (Epic 46).
+6. **Client 3 onto Sites**, through the Sites Onboarding Runbook, its form going to an outside provider (PRD D53). What is left is in its repo (the contract, its copy into content files, the site guide) and the link, which can happen on a `canopyds.com` name before its domain is live; the operator edits the hostnames at launch.
 
 **Client 2's request form** (E55's first step) is in the MVP with no place in the order: the site's booking buttons stop working on a date the client sets, which Canopy doesn't have yet. When, and what the form asks, are on the Nextcloud page "Client Sites". Services (E56) is built first. This paragraph goes when the form is live.
 
@@ -162,25 +161,18 @@ Goal: a new client claims their portal and edits their copy before any visitor c
 
 ### E45 · A site's forms from its build
 
-Goal: a site's form is part of the site (PRD D68): written with its pages, in its own markup and styles, working the moment the site does, with what it takes in landing in the client's account and nothing rewired after linking. No embed. Today a site embeds a Forms form by its id, built after linking acting as the client, with its id committed after that (as of 2026-11-21).
+Goal: a site's form is part of the site (PRD D68): written with its pages, in its own markup and styles, working the moment the site does, with what it takes in landing in the client's account and nothing rewired after linking. No embed. Sites still embed a Forms form by its id (as of 2026-12-21).
 
-- **The form is written during the build** (Site Build Checklist), as a definition in the site's repo, and a component in the site kit (E41) draws it at build. A choice can list the site's services (E56), since both come from one build.
-- **The portal learns a site's forms from the site**, at Link a site and at each publish, so the owner's Forms tab names them and answers are checked and labeled. Nobody builds a site's form in the Forms builder.
-- **Sending goes to the portal**, on the route Forms' own forms post to and through the same checks. A form is named within its site (`contact`), so the template is written once, before any account exists, and the origins it accepts are the site's hostnames.
-- **What runs in the visitor's browser is a package the site builds in**, written once for every site.
-- The test site first, then canopyds.com. Both embed a form by id today, and the embed by id is owed nothing once they have moved.
-- Open for the epic doc: where the definition sits (in the contract, its labels marked for the owner as other text is, or a file beside it); the sending route as a versioned agreement, since a site carries the package it was built with until its next build; what a visitor without JavaScript gets; a site with a server (D62), whose form is D53's slot with another provider; whether Forms' embed is drawn by the same package.
-- Acceptance: a site from the starter with a form definition, once linked, serves a working form whose submissions land in the client's account, with no commit after linking and no request to the portal until a visitor sends.
+- **Built**: the definition (the contract's `forms` collection, from 0.10.0), the portal's copy of it, the address it sends to (`.claude/rules/public-api.md`, "Site forms"), and an owner making their own in Quick Edit (PRD D68).
+- **Next, canopyds.com's two forms, then the test site's**: each gets its entry, a component that draws it at build, and the page for forms the owner makes, and its embed goes. The contact form keeps its row and its responses, taking the site and the key `contact`; a month after its page changes, its row stops answering the embed. The component and its script are a copy in each site until the site kit (E41) holds them.
+- A site with a server (D62) has D53's slot with another provider, not this.
+- Acceptance: a site from the starter with a form in its content, once linked, serves a working form whose submissions land in the client's account, with no commit after linking and no request to the portal until a visitor sends.
 
 ---
 
 ## Phase 8: Launch readiness
 
-The MVP's own work (PRD D51).
-
-### E49 · Alert mail
-
-`docs/epics/epic-49-alert-mail.md`. Built 2026-12-17 in its lean version (Michael, 2026-12-17): a builder failure an owner hits, and a failed nightly rebuild, mail `ALERT_EMAIL` once an hour per event and site. Left: the release, `ALERT_EMAIL` on the prod portal and `PORTAL_URL` on the builder, and the reader's proof on production (section 4.2).
+Alert mail (E49) shipped in 5.30.0 (2026-12-17; Nextcloud Epic Archive).
 
 ### E65 · The outside check and records
 
@@ -229,7 +221,7 @@ PRD D55. Waits for a client who needs it; requests for appointments are E55. Ope
 
 ### E55 · Requests (an appointment form)
 
-On the Nextcloud page "Client Sites". Step 1, Client 2's form from today's field types, built in its account, is in the MVP; then a Photos field type, an Approval with a document, and a Sites account's Forms tab opening on what came in.
+On the Nextcloud page "Client Sites". Step 1, Client 2's form from today's field types, built in its account, is in the MVP; then a Photos field type and an Approval with a document.
 
 ### E56 · Services
 
@@ -310,6 +302,7 @@ Goal: anyone on Forms or Sites can add a passkey beside their password and sign 
   - A status column on the operator's Sites list (not sent, link sent, claimed, signed in recently). Each site's page shows the same on its people card
   - The Editor tab hidden for a site with no live address, and Stats for one with no Umami id, as Forms is for an account with no form (PRD D49). The nav's shape is being planned (Epic 56, section 7, item 4)
   - Linking a site from Claude Code without the browser: the operator form's `linkSite`, bundled as a script and run in the portal's container
+- A Canopy Sites management app for Michael's phone, with alerts that push as they happen (Michael, 2026-12-22). Until then alert mail is enough: the mail app's notification shows it at once, where Duet's watch reads the mailbox hourly
 - Stripe or FreshBooks sync
 - SEO/report tier tooling
 - SMS intake

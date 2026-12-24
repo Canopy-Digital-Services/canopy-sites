@@ -5,6 +5,7 @@ vi.mock("next/headers", () => import("../../test/next-request"));
 
 const {
   appUrlFor,
+  getHostProduct,
   homeHostRedirect,
   homePathFor,
   productFor,
@@ -60,6 +61,32 @@ describe("productMetadata", () => {
   });
 });
 
+describe("getHostProduct", () => {
+  beforeEach(() => resetRequest());
+
+  it("brands the Forms hosts as Forms", async () => {
+    for (const host of ["forms.canopyds.com", "forms-dev.canopyds.com", "forms.localhost:3006", "FORMS.canopyds.com"]) {
+      requestHeaders.set("host", host);
+      expect(await getHostProduct(), host).toBe("forms");
+    }
+  });
+
+  it("brands every other host as Sites, the default", async () => {
+    expect(await getHostProduct(), "no host").toBe("sites");
+    const hosts = ["sites.canopyds.com", "sites-dev.canopyds.com", "localhost:3006", "sites.localhost:3006", "127.0.0.1:3006", "forms", "myforms.example.com", "www.forms.example.com"];
+    for (const host of hosts) {
+      requestHeaders.set("host", host);
+      expect(await getHostProduct(), host).toBe("sites");
+    }
+  });
+
+  it("goes by the forwarded host the browser used", async () => {
+    requestHeaders.set("host", "portal:3000");
+    requestHeaders.set("x-forwarded-host", "forms.canopyds.com");
+    expect(await getHostProduct()).toBe("forms");
+  });
+});
+
 describe("home host (PRD D22)", () => {
   beforeEach(() => {
     vi.stubEnv("NEXTAUTH_URL", "https://forms.example.com/");
@@ -89,10 +116,11 @@ describe("home host (PRD D22)", () => {
   });
 
   it("compares ports, as local dev runs both hosts on one", () => {
-    vi.stubEnv("NEXTAUTH_URL", "http://localhost:3006");
-    vi.stubEnv("SITES_URL", "http://sites.localhost:3006");
-    expect(homeHostRedirect(forms, "sites.localhost:3006")).toBe("http://localhost:3006");
-    expect(homeHostRedirect(sites, "localhost:3006")).toBe("http://sites.localhost:3006");
+    vi.stubEnv("NEXTAUTH_URL", "http://forms.localhost:3006");
+    vi.stubEnv("SITES_URL", "http://localhost:3006");
+    expect(homeHostRedirect(forms, "localhost:3006")).toBe("http://forms.localhost:3006");
+    expect(homeHostRedirect(sites, "forms.localhost:3006")).toBe("http://localhost:3006");
+    expect(homeHostRedirect(sites, "localhost:3007")).toBeNull();
   });
 
   it("sends signup on the Sites host to the Forms host", () => {

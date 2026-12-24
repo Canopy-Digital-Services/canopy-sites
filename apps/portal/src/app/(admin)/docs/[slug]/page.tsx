@@ -16,10 +16,11 @@ interface DocPageProps {
 
 export async function generateMetadata({ params }: DocPageProps) {
   const { slug } = await params;
-  const doc = await getDocBySlug(slug);
+  const entitlements = await getCurrentEntitlements();
+  const doc = await getDocBySlug(slug, entitlements.sitesEnabled);
   if (!doc) return {};
   return {
-    title: `${doc.title} · ${productNameFor(await getCurrentEntitlements())} docs`,
+    title: `${doc.title} · ${productNameFor(entitlements)} docs`,
     description: doc.description || undefined,
   };
 }
@@ -30,10 +31,10 @@ export default async function DocPage({ params }: DocPageProps) {
     notFound();
   }
 
-  // A page about a Canopy Sites website isn't there for an account without one.
+  // A page of the other product's help isn't there for this account.
   const { sitesEnabled } = await getCurrentEntitlements();
   const allDocs = await getAllDocs(sitesEnabled);
-  const doc = allDocs.some((d) => d.slug === slug) ? await getDocBySlug(slug) : null;
+  const doc = await getDocBySlug(slug, sitesEnabled);
   if (!doc) {
     notFound();
   }

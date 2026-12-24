@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { collections, isCollectionName, type CollectionName, type RawContent } from "./collections.js";
 import { countIssues, limitIssues, refusalIssues } from "./guide.js";
-import type { Announcement, Category, ClassInfo, Faq, GalleryItem, Page, Review, Service, Site, TeamMember } from "./schemas.js";
+import type { Announcement, Category, ClassInfo, Faq, GalleryItem, Page, Review, Service, Site, SiteForm, TeamMember } from "./schemas.js";
 
 export * from "./schemas.js";
 export * from "./collections.js";
@@ -48,7 +48,7 @@ export { migrateContent } from "./migrate.js";
 export { FIXED_EVERYWHERE, LaneRuleError, laneViolations, type LaneReason, type LaneRules, type LaneViolation } from "./lane.js";
 
 /** Keep in step with package.json; a test checks it. */
-export const CONTRACT_VERSION = "0.9.0";
+export const CONTRACT_VERSION = "0.10.0";
 
 export interface SiteContent {
   site?: Site;
@@ -60,6 +60,7 @@ export interface SiteContent {
   announcements?: Announcement[];
   classes?: ClassInfo[];
   team?: TeamMember[];
+  forms?: SiteForm[];
 }
 
 export interface ContentIssue {
@@ -181,6 +182,14 @@ export function validateContent(raw: RawContent, options: ValidateOptions = {}):
       ),
     );
   }
+
+  content.forms?.forEach((form, fi) =>
+    form.questions.forEach((q, qi) => {
+      if (q.choicesFrom && !content.services?.length) {
+        issues.push({ collection: "forms", path: pointer([fi, "questions", qi, "choicesFrom"]), message: "This site has no services to choose from" });
+      }
+    }),
+  );
 
   if (!issues.length) {
     const raw = content as RawContent;

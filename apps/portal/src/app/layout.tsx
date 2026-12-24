@@ -25,8 +25,9 @@ const geistMono = localFont({
 });
 
 // Default for pages outside the (auth), (admin), and operator layouts, which
-// pick the product themselves.
-export const metadata: Metadata = productMetadata("forms");
+// pick the product themselves: 404s, the preview page, hosted forms. Sites is
+// the primary product, so a page that doesn't choose carries its favicon.
+export const metadata: Metadata = productMetadata("sites");
 
 export default function RootLayout({
   children,

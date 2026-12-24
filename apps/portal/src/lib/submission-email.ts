@@ -110,6 +110,27 @@ export function renderNotificationEmail(input: {
 }
 
 /**
+ * The one email for submissions held past the account's daily cap
+ * (`src/lib/email-queue.ts`): how many came in to each form. No answers, so
+ * it stays short however many there are.
+ */
+export function renderHeldEmail(input: {
+  forms: { name: string; count: number }[];
+  formsUrl: string | null;
+  productName: string;
+}): { subject: string; text: string } {
+  const total = input.forms.reduce((sum, form) => sum + form.count, 0);
+  const more = `${total} more submission${total === 1 ? "" : "s"}`;
+  const blocks = [
+    `Your forms had ${more} yesterday, after the ones already emailed to you.`,
+    input.forms.map((form) => `${form.name}: ${form.count}`).join("\n"),
+  ];
+  if (input.formsUrl) blocks.push(`Read them: ${input.formsUrl}`);
+  blocks.push(`---\nThis is an automated notification from ${input.productName}.`);
+  return { subject: `${more} to your forms`, text: blocks.join("\n\n") };
+}
+
+/**
  * The time in the account's zone, with the zone named ("Nov 12, 2026, 4:20 PM
  * PST"). An email has no browser to take the reader's zone from, and a time
  * with no zone beside it reads as the reader's own. In UTC if the stored zone

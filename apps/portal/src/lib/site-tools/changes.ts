@@ -42,7 +42,7 @@ const DAY_SHORT: Record<string, string> = {
 
 /** An entry's own name, title, or question, when it has one. */
 function ownName(e: Obj): string | null {
-  for (const key of ["name", "title", "author", "question", "message"]) {
+  for (const key of ["name", "title", "author", "question", "message", "label"]) {
     if (typeof e[key] === "string") return e[key] as string;
   }
   return null;

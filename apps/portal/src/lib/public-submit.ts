@@ -1,14 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { validateOrigin, isAppOrigin, getClientIP, hashIP } from "@/lib/validation";
 import { isRateLimited } from "@/lib/rate-limit";
-import { queueNewSubmissionNotification } from "@/lib/email-queue";
-import { buildSubmissionEmailExtras } from "@/lib/submission-email";
-import {
-  upsertLimitNotification,
-  upsertSubmissionNotification,
-} from "@/lib/data-access/notifications";
+import { bodyWithin, closedBy, storeSubmission } from "@/lib/submit-stages";
 import {
   answerOf,
   anywhereToday,
@@ -63,12 +57,15 @@ export async function handlePublicSubmit({
     where: { id: formId },
     include: {
       fields: {
+        where: { retiredAt: null },
         orderBy: { order: "asc" },
       },
     },
   });
 
-  if (!form) {
+  // A form with no type is only a site's, and answers at its own address
+  // (src/lib/site-forms/submit.ts).
+  if (!form?.type) {
     return jsonResponse({ error: "Form not found" }, 404, origin, allowMethods);
   }
 
@@ -118,55 +115,22 @@ export async function handlePublicSubmit({
     );
   }
 
-  // Check time-based submission limit
-  if (form.stopAt && new Date() > new Date(form.stopAt)) {
-    await upsertLimitNotification(form.accountId, form.id, "LIMIT_DEADLINE_REACHED");
-    return jsonResponse(
-      { error: "This form is no longer accepting submissions" },
-      403,
-      origin,
-      allowMethods
-    );
+  const closed = await closedBy(form);
+  if (closed) {
+    const error =
+      closed === "deadline"
+        ? "This form is no longer accepting submissions"
+        : "This form has reached its maximum number of submissions";
+    return jsonResponse({ error }, 403, origin, allowMethods);
   }
 
-  // Check count-based submission limit (excluding spam)
-  if (form.maxSubmissions) {
-    const count = await prisma.submission.count({
-      where: { formId: form.id, isSpam: false },
-    });
-    if (count >= form.maxSubmissions) {
-      await upsertLimitNotification(form.accountId, form.id, "LIMIT_MAX_REACHED");
-      return jsonResponse(
-        { error: "This form has reached its maximum number of submissions" },
-        403,
-        origin,
-        allowMethods
-      );
-    }
-  }
-
-  // Check Content-Length header first (fast rejection)
-  const contentLength = request.headers.get("content-length");
-  if (contentLength && parseInt(contentLength, 10) > MAX_PAYLOAD_SIZE) {
-    return jsonResponse(
-      { error: "Payload too large" },
-      413,
-      origin,
-      allowMethods
-    );
+  const text = await bodyWithin(request, MAX_PAYLOAD_SIZE);
+  if (text === null) {
+    return jsonResponse({ error: "Payload too large" }, 413, origin, allowMethods);
   }
 
   let formData: Record<string, unknown>;
   try {
-    const text = await request.text();
-    if (text.length > MAX_PAYLOAD_SIZE) {
-      return jsonResponse(
-        { error: "Payload too large" },
-        413,
-        origin,
-        allowMethods
-      );
-    }
     const parsed: unknown = JSON.parse(text);
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
       throw new Error("Not an object");
@@ -223,46 +187,17 @@ export async function handlePublicSubmit({
     }
   }
 
-  const isSpam = Boolean(form.honeypotField && formData[form.honeypotField]);
-
-  const meta = {
+  const submission = await storeSubmission({
+    form,
+    fields: form.fields,
+    data,
+    request,
     ipHash,
-    userAgent: request.headers.get("user-agent") || "unknown",
-    referrer: request.headers.get("referer") || null,
-    origin: origin || null,
-  };
-
-  const submission = await prisma.submission.create({
-    data: {
-      formId: form.id,
-      data: data as Prisma.InputJsonValue,
-      meta: meta as Prisma.InputJsonValue,
-      isSpam,
-      status: "NEW",
-    },
+    spam: form.honeypotField && formData[form.honeypotField] ? "decoy" : null,
   });
 
-  // Send notification to all listed recipients if enabled
-  if (!isSpam && form.emailNotificationsEnabled && form.notifyEmails.length > 0) {
-    const extras = form.emailIncludeResponses
-      ? buildSubmissionEmailExtras(form.fields, data, form.honeypotField)
-      : null;
-
-    queueNewSubmissionNotification({
-      formId: form.id,
-      formName: form.name,
-      accountId: form.accountId,
-      submittedAt: submission.createdAt,
-      notifyEmails: form.notifyEmails,
-      responses: extras?.responses,
-      replyTo: extras?.replyTo,
-    });
-  }
-
-  // In-app bell notification (independent of email preferences)
-  if (!isSpam) {
-    await upsertSubmissionNotification(form.accountId, form.id);
-  }
+  // The bell needs no write: it counts unread submissions themselves
+  // (`UNREAD_SUBMISSION` in data-access/notifications.ts).
 
   return jsonResponse(
     { success: true, id: submission.id },

@@ -14,7 +14,9 @@ import { isRateLimited } from "@/lib/rate-limit";
 import { getContentView, holdSite, proposeChange, readPage, ToolError, type FieldChange, type ToolContext } from "@/lib/site-tools";
 import type { PageText } from "@/lib/site-tools/page-text";
 import { BUILDER_FAILED } from "@/lib/site-tools/builder-failure";
+import { formEmails, type FormEmails } from "@/lib/site-forms/emails";
 import { draftHelpRequest, type HelpRequestView } from "@/lib/site-tools/help-requests";
+import { NEW_FORM_OPENING } from "./new-form";
 import { photosForModel, uploadRef } from "@/lib/site-tools/media";
 import { PHOTOS_PER_MESSAGE } from "@/lib/site-media/upload";
 import { BASE_RUNBOOK } from "./runbook";
@@ -51,8 +53,25 @@ function anthropic() {
   return client;
 }
 
+/** Offered on a site that has forms. */
+const FORM_EMAILS_TOOL: Anthropic.Tool = {
+  name: "form_emails",
+  description:
+    "Read who is emailed when someone sends one of the site's forms, or set that list. Setting it replaces the whole list and takes effect at once: it isn't part of the preview. Set it only when the owner has said who to add or remove. An address that is nobody's login on the account is emailed a link to confirm first.",
+  input_schema: {
+    type: "object",
+    properties: {
+      form: { type: "string", description: "The form's id in the forms collection, published or still in the draft." },
+      emails: { type: "array", items: { type: "string" }, description: "Everyone who should be emailed from now on. Leave it out to read the list." },
+    },
+    required: ["form"],
+    additionalProperties: false,
+  },
+};
+
 function tools(names: CollectionName[]): Anthropic.Tool[] {
   return [
+    ...(names.includes("forms") ? [FORM_EMAILS_TOOL] : []),
     {
       name: "get_content",
       description: "Read one collection of the site's content as JSON, including any unpublished change.",
@@ -211,7 +230,7 @@ export interface QuickEditScope {
 
 export async function runQuickEdit(
   ctx: ToolContext & { userId: string },
-  input: { conversationId?: string | null; message: string; scope?: QuickEditScope | null; photoIds?: string[] },
+  input: { conversationId?: string | null; message: string; scope?: QuickEditScope | null; newForm?: boolean; photoIds?: string[] },
 ): Promise<QuickEditReply> {
   const message = input.message.trim();
   const photoIds = [...new Set((input.photoIds ?? []).map(String))];
@@ -244,7 +263,9 @@ export async function runQuickEdit(
   const said = message || "(The owner sent the photo with no message.)";
   const opening = scope
     ? `[The owner clicked "${scope.label.slice(0, 80)}" on their site in the Editor (field ${scope.address.slice(0, 300)}), which currently reads: "${scope.value.slice(0, 1200)}". Their request is about that field unless they say otherwise.]\n\n${said}`
-    : said;
+    : input.newForm && history.length === 0
+      ? `[The owner pressed New form in the Forms tab and was asked: "${NEW_FORM_OPENING}" This is their answer. ${FORMS_ONLY}]\n\n${said}`
+      : said;
   // A photo goes ahead of the words about it, each with the note that names it. The stored
   // conversation holds the photo's id, never its bytes.
   const withPhotos = (block: (p: (typeof photos)[number]) => unknown) =>
@@ -304,7 +325,7 @@ export async function runQuickEdit(
     for (const use of toolUses) {
       results.push(
         await runTool(
-          ctx,
+          { ...ctx, formsOnly: input.newForm === true },
           use,
           existing?.id ?? null,
           (id) => (changeSetId = id),
@@ -366,7 +387,13 @@ export async function runQuickEdit(
  * so it can check that against what the owner asked for and name each change
  * in its reply, and what in it the site's copy avoids (Epic 40, 4.2).
  */
-export function proposalResult(p: { summary: string; changes: FieldChange[]; warnings: AvoidWarning[] }): string {
+export function proposalResult(p: {
+  summary: string;
+  changes: FieldChange[];
+  warnings: AvoidWarning[];
+  /** The owner's own forms this added or changed that aren't live yet, with who will be emailed. */
+  forms?: Array<{ title: string; url: string; emails: FormEmails }>;
+}): string {
   const lines = [`Proposed: ${p.summary}. The preview is building; the owner opens it with Preview and publishes from there.`];
   if (p.changes.length) {
     lines.push("", "What this changed on the site:", ...p.changes.map((c) => `- ${c.text}`));
@@ -374,6 +401,10 @@ export function proposalResult(p: { summary: string; changes: FieldChange[]; war
       "",
       "Check this list against what the owner asked for. If it changed anything they didn't ask for, put that back with another propose_change before you reply. Name each change in your reply.",
     );
+  }
+  for (const form of p.forms ?? []) {
+    lines.push("", `Once published, the form "${form.title}" is at ${form.url}. It isn't in the site's menu, so give the owner that link to share, and say it works once they publish. The form's card in the Forms tab copies the link too.`);
+    lines.push(`${emailsLine(form.emails)} Name them to the owner and ask whether to add or remove anyone, unless you already have.`);
   }
   if (p.warnings.length) {
     lines.push(
@@ -383,6 +414,16 @@ export function proposalResult(p: { summary: string; changes: FieldChange[]; war
     );
   }
   return lines.join("\n");
+}
+
+/** Who a form emails, for the model to tell the owner. */
+export function emailsLine(form: FormEmails): string {
+  if (!form.people.length) return `Nobody is emailed when someone sends "${form.title}". What they send is still kept in the Forms tab.`;
+  const people = form.people.map((p) => {
+    const who = p.name && p.name !== p.email ? `${p.name} (${p.email})` : p.email;
+    return p.confirmed ? who : `${who}, once they click the link they were emailed to confirm`;
+  });
+  return `Emailed when someone sends "${form.title}": ${people.join("; ")}.`;
 }
 
 /** What read_page tells the model: the page's lines, and which are the owner's to change. */
@@ -396,8 +437,16 @@ export function pageResult(page: PageText & { path: string }): string {
   return lines.join("\n");
 }
 
+/** What the model is told, at the start and again if it tries, when the chat was opened to make a form. */
+export const FORMS_ONLY =
+  "This chat works on the site's forms and nothing else. If the owner asks for any other change to the site, tell them in a sentence that Quick Edit is the place for it.";
+
+/** Whether a change reaches past the site's forms. */
+export const reachesPastForms = (ops: unknown): boolean =>
+  !Array.isArray(ops) || ops.some((op) => (op as { collection?: unknown } | null)?.collection !== "forms");
+
 async function runTool(
-  ctx: ToolContext,
+  ctx: ToolContext & { formsOnly: boolean },
   use: Anthropic.ToolUseBlock,
   conversationId: string | null,
   onProposed: (id: string) => void,
@@ -422,6 +471,7 @@ async function runTool(
       return result(pageResult(await readPage(ctx.accountId, typeof input.path === "string" ? input.path : "/")));
     }
     if (use.name === "propose_change") {
+      if (ctx.formsOnly && reachesPastForms(input.ops)) return result(`Nothing was changed. ${FORMS_ONLY}`, true);
       const proposed = await proposeChange(ctx, {
         summary: String(input.summary ?? ""),
         ops: input.ops,
@@ -429,7 +479,14 @@ async function runTool(
         allowLowResolution: input.allow_low_resolution === true,
       });
       onProposed(proposed.changeSetId);
-      return result(proposalResult(proposed));
+      const forms = await Promise.all(
+        proposed.forms.map(async (form) => ({ ...form, emails: await formEmails(ctx.accountId, form.id) })),
+      );
+      return result(proposalResult({ ...proposed, forms }));
+    }
+    if (use.name === "form_emails") {
+      const emails = Array.isArray(input.emails) ? input.emails.map(String) : undefined;
+      return result(emailsLine(await formEmails(ctx.accountId, String(input.form ?? ""), emails)));
     }
     if (use.name === "request_help") {
       const help = { accountId: ctx.accountId, userId: ctx.userId, actAsId: ctx.actAsId ?? null };

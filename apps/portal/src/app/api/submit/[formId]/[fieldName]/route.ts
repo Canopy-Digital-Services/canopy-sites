@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { validateOrigin, getClientIP, hashIP } from "@/lib/validation";
 import { isRateLimited } from "@/lib/rate-limit";
-import { queueNewSubmissionNotification } from "@/lib/email-queue";
-import { buildSubmissionEmailExtras } from "@/lib/submission-email";
+import { storeSubmission } from "@/lib/submit-stages";
 
 const POST_RATE_LIMIT = { max: 10, windowMs: 60 * 1000 };
 const MAX_PAYLOAD_SIZE = 64 * 1024;
@@ -38,12 +36,13 @@ export async function POST(
       where: { id: formId },
       include: {
         fields: {
+          where: { retiredAt: null },
           orderBy: { order: "asc" },
         },
       },
     });
 
-    if (!form) {
+    if (!form?.type) {
       return jsonResponse({ error: "Form not found" }, 404, origin);
     }
 
@@ -109,48 +108,17 @@ export async function POST(
       return jsonResponse({ error: "Validation failed", fields: errors }, 400, origin);
     }
 
-    // Check honeypot (should be empty or not present in single-field submission)
-    let isSpam = false;
-    if (form.honeypotField && formData[form.honeypotField]) {
-      isSpam = true;
-    }
-
-    // Store submission
-    const meta = {
+    const submission = await storeSubmission({
+      form,
+      fields: [field],
+      data: formData,
+      request,
       ipHash,
-      userAgent: request.headers.get("user-agent") || "unknown",
-      referrer: request.headers.get("referer") || null,
-      origin: origin || null,
-    };
-
-    const submission = await prisma.submission.create({
-      data: {
-        formId: form.id,
-        data: formData as Prisma.InputJsonValue,
-        meta: meta as Prisma.InputJsonValue,
-        isSpam,
-        status: "NEW",
-      },
+      // Its one field is the box people can't see.
+      spam: form.honeypotField && formData[form.honeypotField] ? "decoy" : null,
+      // The email lists this answer alone (src/lib/email-queue.ts).
+      meta: { onlyField: fieldName },
     });
-
-    // Send notifications if not spam
-    if (!isSpam && form.emailNotificationsEnabled && form.notifyEmails.length > 0) {
-      // Only the submitted field — the rest of the form was never sent here, so
-      // listing it would report every other question as blank.
-      const extras = form.emailIncludeResponses
-        ? buildSubmissionEmailExtras([field], formData, form.honeypotField)
-        : null;
-
-      queueNewSubmissionNotification({
-        formId: form.id,
-        formName: form.name,
-        accountId: form.accountId,
-        submittedAt: submission.createdAt,
-        notifyEmails: form.notifyEmails,
-        responses: extras?.responses,
-        replyTo: extras?.replyTo,
-      });
-    }
 
     return jsonResponse(
       { success: true, id: submission.id },

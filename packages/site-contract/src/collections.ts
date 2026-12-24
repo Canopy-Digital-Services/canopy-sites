@@ -2,6 +2,7 @@ import {
   AnnouncementsSchema,
   ClassesSchema,
   FaqsSchema,
+  FormsSchema,
   GallerySchema,
   PagesSchema,
   ReviewsSchema,
@@ -24,6 +25,7 @@ export const collections = {
   announcements: { file: "announcements.json", schema: AnnouncementsSchema, label: "Announcements" },
   classes: { file: "classes.json", schema: ClassesSchema, label: "Classes" },
   team: { file: "team.json", schema: TeamSchema, label: "Team" },
+  forms: { file: "forms.json", schema: FormsSchema, label: "Forms" },
 } as const;
 
 export type CollectionName = keyof typeof collections;

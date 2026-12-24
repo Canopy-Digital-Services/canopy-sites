@@ -25,12 +25,13 @@ model Account {
   // records the browser's; UTC is an account nobody has told us the zone of.
   timeZone               String        @default("UTC")
 
-  plan          Plan           @relation(fields: [planCode], references: [code])
-  memberships   Membership[]
-  forms         Form[]
-  notifications Notification[]
-  site          Site?
-  actAs         ActAs[]
+  plan            Plan            @relation(fields: [planCode], references: [code])
+  memberships     Membership[]
+  forms           Form[]
+  notifications   Notification[]
+  site            Site?
+  actAs           ActAs[]
+  notifyAddresses NotifyAddress[]
 
   @@index([planCode])
   @@map("accounts")
@@ -176,6 +177,7 @@ model Site {
   hold          SiteHold?
   welcomeVideos WelcomeVideo[]
   media         SiteMedia[]
+  forms         Form[]
 
   @@map("sites")
 }
@@ -270,25 +272,25 @@ model SiteHold {
 // site's draft (PRD D38), which every source writes. version counts its
 // saves, and publish needs a build of the current one.
 model ChangeSet {
-  id              String          @id @default(cuid())
-  siteId          String
-  source          ChangeSetSource
-  createdByUserId String?
+  id                String          @id @default(cuid())
+  siteId            String
+  source            ChangeSetSource
+  createdByUserId   String?
   // A draft passes from one person to the next (PRD D64), so who last
   // changed it and who published it are not whoever started it.
   updatedByUserId   String?
   publishedByUserId String?
-  conversationId  String?
-  summary         String
-  ops             Json
-  baseCommit      String
-  status          ChangeSetStatus @default(DRAFT)
-  version         Int             @default(0)
-  error           String?
-  publishedCommit String?
-  publishedAt     DateTime?
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  conversationId    String?
+  summary           String
+  ops               Json
+  baseCommit        String
+  status            ChangeSetStatus @default(DRAFT)
+  version           Int             @default(0)
+  error             String?
+  publishedCommit   String?
+  publishedAt       DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
 
   site         Site          @relation(fields: [siteId], references: [id], onDelete: Cascade)
   createdBy    User?         @relation("ChangeSetCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
@@ -445,9 +447,17 @@ model Form {
   maxSubmissions            Int? // Maximum number of submissions allowed
   published                 Boolean   @default(false) // Whether the form is accessible via hosted URL (/f/[formId])
   thumbnail                 Bytes? // JPEG thumbnail captured client-side from preview
-  type                      FormType // Whether the form is delivered via hosted page or embed snippet (locked at creation)
+  type                      FormType? // Whether the form is delivered via hosted page or embed snippet (locked at creation); null for a form that is only a site's
+  // A form on a Canopy Site: the entry `key` in the site's `forms` content,
+  // which this row and its fields are copied from (src/lib/site-forms/copy.ts).
+  // Both are null on a form built here.
+  siteId                    String?
+  key                       String?
+  ownerMade                 Boolean   @default(false) // A site's form its owner made in Quick Edit; false for one Canopy built
+  turnstile                 Boolean   @default(false) // The site's page shows Turnstile's check, so a response without its token is spam
   createdAt                 DateTime  @default(now())
 
+  site          Site?          @relation(fields: [siteId], references: [id], onDelete: SetNull)
   account       Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
   createdByUser User?          @relation("CreatedForms", fields: [createdByUserId], references: [id], onDelete: SetNull)
   fields        Field[]
@@ -455,22 +465,24 @@ model Form {
   notifications Notification[]
 
   @@unique([accountId, slug])
+  @@unique([siteId, key])
   @@index([accountId])
   @@index([createdByUserId])
   @@map("forms")
 }
 
 model Field {
-  id          String    @id @default(cuid())
-  formId      String
-  name        String
-  type        FieldType
-  label       String
-  required    Boolean   @default(false)
-  order       Int
-  options     Json?
-  validation  Json?
-  helpText    String?
+  id         String    @id @default(cuid())
+  formId     String
+  name       String
+  type       FieldType
+  label      String
+  required   Boolean   @default(false)
+  order      Int
+  options    Json?
+  validation Json?
+  helpText   String?
+  retiredAt  DateTime? // A site form's question that has left the page: kept to label the answers it got
 
   form Form @relation(fields: [formId], references: [id], onDelete: Cascade)
 
@@ -481,20 +493,63 @@ model Field {
 
 // Form submission
 model Submission {
-  id        String           @id @default(cuid())
-  formId    String
-  data      Json // Arbitrary form payload
-  meta      Json // IP hash, user agent, referrer, origin
-  isSpam    Boolean          @default(false)
-  status    SubmissionStatus @default(NEW)
-  createdAt DateTime         @default(now())
+  id         String           @id @default(cuid())
+  formId     String
+  data       Json // Arbitrary form payload
+  meta       Json // IP hash, user agent, referrer, origin
+  isSpam     Boolean          @default(false)
+  spamReason String? // What marked it: a SpamReason (src/lib/site-forms/spam.ts), or null when a person did
+  spamAt     DateTime? // When it was marked. A site form's spam is deleted 30 days later
+  status     SubmissionStatus @default(NEW)
+  // Who sent it, from the first question of each type that was answered:
+  // the email lowercased, the phone in E.164 (src/lib/submission-contact.ts).
+  name       String?
+  email      String?
+  phone      String?
+  createdAt  DateTime         @default(now())
+
+  // Its notification email (src/lib/email-queue.ts). Null status: none is
+  // owed (spam, or a form that emails nobody).
+  emailStatus   SubmissionEmailStatus?
+  emailTo       String[]               @default([]) // Who still has to be sent it
+  emailDueAt    DateTime? // When the sweep next tries; null once there is nothing left to do
+  emailAttempts Int                    @default(0)
+  emailSentAt   DateTime? // Counts toward the account's daily cap; null for one told of in a summary
 
   form Form @relation(fields: [formId], references: [id], onDelete: Cascade)
 
   @@index([formId])
+  @@index([formId, createdAt])
   @@index([status])
   @@index([isSpam])
+  @@index([spamAt])
+  @@index([emailDueAt])
   @@map("submissions")
+}
+
+enum SubmissionEmailStatus {
+  PENDING
+  HELD // Past the account's daily cap: told of in the next day's summary email
+  SENT
+  FAILED // The last try failed; tried again while emailDueAt is set
+}
+
+/// An address that is nobody's login on the account and was asked to get a
+/// form's emails. It gets none until its owner confirms by the emailed link
+/// (src/lib/notify-addresses.ts). Which form it is for is Form.notifyEmails.
+model NotifyAddress {
+  id          String    @id @default(cuid())
+  accountId   String
+  email       String // Lowercase
+  tokenHash   String?   @unique
+  expiresAt   DateTime?
+  confirmedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, email])
+  @@map("notify_addresses")
 }
 
 enum SubmissionStatus {
@@ -525,7 +580,10 @@ enum FormType {
 }
 
 // In-app notifications (bell). Dismiss-on-interaction — no retention.
-// One row per (accountId, formId, type); NEW_SUBMISSION increments `count`.
+// A limit reached on a form, one row per (accountId, formId, type), until
+// dismissed. Unread submissions are counted from `submissions`, not stored
+// here; NEW_SUBMISSION is the type the bell gives them, and no row has it
+// (src/lib/data-access/notifications.ts).
 // The account's, not a person's: one member dismissing it clears it for all.
 model Notification {
   id        String           @id @default(cuid())

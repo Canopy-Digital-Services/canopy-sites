@@ -131,7 +131,7 @@ Section 10, each in the commit that causes it.
 
 ### Michael (2026-12-14)
 
-- **All of this is after the MVP.** Until the check exists, a stopped portal is found by whoever next uses it, and alert mail (E49) waits for the reader.
+- **All of this is after the MVP.** Until the check exists, a stopped portal is found by whoever next uses it, and alert mail (5.30.0) reaches Michael by his mail app's notification.
 
 ### Agent calls inside scope (2026-12-09)
 

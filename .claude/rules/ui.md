@@ -43,7 +43,7 @@ These are the whole rule set for building or changing UI; `docs/UX_PATTERNS.md` 
 26. A larger radius to make something friendlier. Radius is not a design lever here.
 27. Hardcoded colors (`bg-[#005F6A]`, `style={{color:'#FF6B5A'}}`), hardcoded `green-600` for green text, or a new icon pack.
 28. Letting an editor or settings column span the full screen width. Constrain it (see UX_PATTERNS section 10 for the editor's exact widths). Data tables and multi-column dashboards are the exception.
-29. A label, caption, hover tag, or instruction line naming what the user can already see or do. Let visual feedback (the preview's hover outline and marker boxes, a pressed button) carry it.
+29. A label, caption, hover tag, or instruction line naming what the user can already see or do. Let visual feedback (the preview's hover outline and marker boxes, a pressed button) carry it. Nor an assurance ahead of the decision it is about ("You'll see a preview before anything goes live" at the top of a chat): reassure at the button that commits, or not at all.
 30. A dropdown for a choice of two to four short options in a settings panel, or loose buttons or a tab strip for any exclusive choice (a setting, a view, a filter). Use `ToggleGroup` (UX_PATTERNS section 6), which shows every option.
 31. A product's name, logo, or favicon chosen by route, or hardcoded where the account's product should decide it. Signed-in pages brand by `productFor(entitlements)`, signed-out pages by `getHostProduct()` (UX_PATTERNS section 12).
 32. `default`, `outline`, or `ghost` buttons on a `bg-primary` bar. Use `inverse` and `inverse-outline` (UX_PATTERNS section 6, On a filled bar).

@@ -5,6 +5,33 @@ All notable changes to the Canopy portal (Canopy Forms, and from 5.0.0 the Canop
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.31.0] - 2026-12-24
+
+### Added
+
+- Sites: a site's forms are part of the site. The portal copies each one from the site's content, its page sends to `/api/site-forms/v1/<key>`, and spam is marked with its reason and deleted after 30 days. `GET` on the same address says whether the form still takes responses
+- Sites: an owner makes a form by asking for it, with **+** beside **Custom** in the Forms tab or in Quick Edit. It gets a page and a link to share, and can have a last day, a limit, and its own thank-you
+- Sites: the Forms tab lists the account's forms in two sections, Built-in and Custom, each opening onto its submissions, with search, Reply by email and Call. A form is there from its draft on, and a card says when its form is full, closed or removed and copies its link
+- Notification emails are kept until sent and tried again when a send fails. An account gets 20 a day, and the rest of the day's arrive as one email the next day. A new address that is nobody's login confirms by a link before it gets any
+- Submissions keep the sender's name, email and phone in columns of their own, filled in for existing ones
+- Site contract 0.10.0: the `forms` collection, and the answer checks a form's page and the portal share
+- Help: "Your forms", and a front page for Sites accounts
+
+### Changed
+
+- Sites: every Sites account has the Forms tab, before it has a form
+- Opening a submission marks it read, and the bell counts unread submissions
+- Embedded forms, and a Sites account's hosted forms, no longer say Powered by Canopy Forms
+- Signed-out pages are branded Sites unless the host is a Forms one, and contact mail names the sender's product
+- Sites: Quick Edit's page opens with "How can I help?", and its examples are text, not buttons
+- Text fields are white on every surface, and the four Sites tabs share one page width
+
+### Fixed
+
+- Pages outside the account layouts, Preview included, have the Sites title and icon, and `/favicon.ico` answers
+- Sites: a page a draft adds shows empty on Preview until its build is ready, where it showed the live site's 404
+- CSV export keeps names stored before a question became a name question
+
 ## [5.30.0] - 2026-12-17
 
 ### Added

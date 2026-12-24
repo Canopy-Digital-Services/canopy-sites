@@ -87,8 +87,6 @@ export type FormDefinition = {
   defaultTheme?: Record<string, unknown>;
 };
 
-const FEEDBACK_EMAIL = "feedback@canopyds.com";
-
 type FormOptions = {
   formId?: string;
   themeOverrides?: Record<string, unknown>;
@@ -336,44 +334,6 @@ export class CanopyForm {
 
     this.container.appendChild(status);
     this.container.appendChild(form);
-    this.container.appendChild(this.renderWatermark(definition));
-  }
-
-  private renderWatermark(definition: FormDefinition | null): HTMLElement {
-    const wrapper = document.createElement("div");
-    wrapper.className = "canopy-watermark";
-
-    const brand = document.createElement("span");
-    brand.className = "canopy-watermark-brand";
-    brand.textContent = "Powered by Canopy Forms (Beta)";
-    wrapper.appendChild(brand);
-
-    const sep = document.createElement("span");
-    sep.className = "canopy-watermark-sep";
-    sep.setAttribute("aria-hidden", "true");
-    sep.textContent = "·";
-    wrapper.appendChild(sep);
-
-    const label = definition?.title || definition?.name || definition?.formId || "unknown form";
-    const formId = definition?.formId || "unknown";
-    const subject = `Canopy Forms issue — ${label}`;
-    const body = [
-      `Form: ${label}`,
-      `Form ID: ${formId}`,
-      "",
-      "Describe the issue:",
-      "",
-    ].join("\n");
-    const mailto = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-
-    const link = document.createElement("a");
-    link.className = "canopy-watermark-link";
-    link.href = mailto;
-    link.textContent = "Report an issue";
-    link.rel = "noopener";
-    wrapper.appendChild(link);
-
-    return wrapper;
   }
 
   private createField(field: FieldDefinition) {
@@ -1497,8 +1457,8 @@ export class CanopyForm {
     });
     card.appendChild(resetButton);
 
-    // In the form's place, above "Powered by", which stays at the bottom.
-    this.container.insertBefore(card, this.container.querySelector(".canopy-watermark"));
+    // In the hidden form's place.
+    this.container.appendChild(card);
   }
 
   private renderSkeleton() {
@@ -1564,7 +1524,6 @@ export class CanopyForm {
     status.className = "canopy-status canopy-status-error";
     status.textContent = message;
     this.container.appendChild(status);
-    this.container.appendChild(this.renderWatermark(this.formDefinition));
   }
 
   private renderInactive() {
@@ -1585,7 +1544,6 @@ export class CanopyForm {
     wrap.appendChild(body);
 
     this.container.appendChild(wrap);
-    this.container.appendChild(this.renderWatermark(this.formDefinition));
   }
 
   private renderHostedOnly() {
@@ -1606,6 +1564,5 @@ export class CanopyForm {
     wrap.appendChild(body);
 
     this.container.appendChild(wrap);
-    this.container.appendChild(this.renderWatermark(this.formDefinition));
   }
 }

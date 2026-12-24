@@ -27,10 +27,10 @@ services:
       # Database - update with your PostgreSQL credentials
       DATABASE_URL: "postgresql://user:password@postgres:5432/canopy-forms?schema=public"
       
-      # Public app URL (emailed links; https makes the session cookie Secure)
-      NEXTAUTH_URL: "http://localhost:3006"
-      NEXT_PUBLIC_APP_URL: "http://localhost:3006"
-      SITES_URL: "http://sites.localhost:3006"
+      # Public Forms and Sites URLs (emailed links, home hosts; https makes the session cookie Secure)
+      NEXTAUTH_URL: "http://forms.localhost:3006"
+      NEXT_PUBLIC_APP_URL: "http://forms.localhost:3006"
+      SITES_URL: "http://localhost:3006"
       
       # SMTP (Migadu or other)
       SMTP_HOST: "${SMTP_HOST}"

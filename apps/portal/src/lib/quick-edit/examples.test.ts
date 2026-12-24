@@ -43,7 +43,7 @@ describe("Quick Edit's examples", () => {
     };
     expect(exampleRequests(content, "2026-11-06")).toEqual([
       "Sparring is moving to 11:45 AM to 1:00 PM on Sundays",
-      'Change the answer to "Do you take walk-ins?"',
+      "Change the answer to ‘Do you take walk-ins?’",
     ]);
   });
 

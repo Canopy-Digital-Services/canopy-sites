@@ -32,6 +32,8 @@ function extractIds(pathname: string) {
 type HelpBubbleProps = {
   /** Passed from the admin layout's session; prefills the support reply address. */
   accountEmail: string;
+  /** Which product's help it opens. */
+  sitesEnabled: boolean;
   /**
    * The site's welcome videos, one for each tab that has one:
    * an item here on that tab's pages, and open by itself the first time the
@@ -40,12 +42,12 @@ type HelpBubbleProps = {
   welcome?: WelcomeVideo[];
 };
 
-export function HelpBubble({ accountEmail, welcome }: HelpBubbleProps) {
+export function HelpBubble({ accountEmail, sitesEnabled, welcome }: HelpBubbleProps) {
   const pathname = usePathname() ?? "";
   const searchParams = useSearchParams();
   const router = useRouter();
   const search = searchParams?.toString();
-  const href = getHelpHref(pathname, search);
+  const href = getHelpHref(pathname, search, sitesEnabled);
   const [contactKind, setContactKind] = useState<ContactKind | null>(null);
 
   const { formId, submissionId } = useMemo(() => extractIds(pathname), [pathname]);

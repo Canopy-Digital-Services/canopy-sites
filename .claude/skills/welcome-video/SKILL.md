@@ -8,7 +8,7 @@ argument-hint: <recording> <site> <tab>
 
 A recording becomes a tab's welcome video in four steps: the client's words, the prepare command, the captions read through, the upload. What the video is and how it plays is the `/welcome` entry in `.claude/rules/public-api.md`. The prepare command's own options are in its docstring, `apps/portal/scripts/prepare-welcome-video.py`.
 
-You need the recording's path, the site, and the tab (Quick Edit, Editor, Forms or Stats; the ids are in `apps/portal/src/lib/sites-tabs.ts`). Ask for whichever is missing. The portal is production (`https://sites.canopyds.com`) unless Michael names dev (`https://sites-dev.canopyds.com`) or local (`http://sites.localhost:3006`). Open the operator pages on that Sites host, not the Forms one: Act as client keeps the session on the host it starts from, and the two hosts don't share a sign-in. A recording is client media: never commit one. Inside this repo it goes in `temp/`, which git ignores.
+You need the recording's path, the site, and the tab (Quick Edit, Editor, Forms or Stats; the ids are in `apps/portal/src/lib/sites-tabs.ts`). Ask for whichever is missing. The portal is production (`https://sites.canopyds.com`) unless Michael names dev (`https://sites-dev.canopyds.com`) or local (`http://localhost:3006`). Open the operator pages on that Sites host, not the Forms one: Act as client keeps the session on the host it starts from, and the two hosts don't share a sign-in. A recording is client media: never commit one. Inside this repo it goes in `temp/`, which git ignores.
 
 ## 1. The client's words
 

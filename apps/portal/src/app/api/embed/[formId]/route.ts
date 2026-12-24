@@ -44,12 +44,13 @@ export async function GET(
       where: { id: formId },
       include: {
         fields: {
+          where: { retiredAt: null },
           orderBy: { order: "asc" },
         },
       },
     });
 
-    if (!form) {
+    if (!form?.type) {
       return jsonError("Form not found", 404, origin);
     }
 

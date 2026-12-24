@@ -70,7 +70,7 @@ describe("handlePublicSubmit: what is stored", () => {
       site: "https://example.com/about",
       phone: { number: "+12015550123" },
     });
-    expect(submission.isSpam).toBe(false);
+    expect(submission).toMatchObject({ isSpam: false, name: "Ann Lee", email: "ann@example.com", phone: "+12015550123" });
   });
 
   it("marks a filled honeypot as spam, and still stores only the fields", async () => {

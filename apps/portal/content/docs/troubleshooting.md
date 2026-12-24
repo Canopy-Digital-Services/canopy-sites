@@ -43,6 +43,7 @@ Quick fixes for the most common problems. If none of these match, check the brow
 - Open **Edit → Submission Settings** and confirm **Email notifications** is checked.
 - Check that your address is in the recipients list (your account email is added automatically on first enable).
 - Check your spam/junk folder. First-time deliveries from a new sender often land there.
+- After 20 submissions in a day, the rest of the day's come as one email the next day.
 - Spam submissions never trigger notifications. If you expect an email after a test, make sure the honeypot field (if you configured one) is **empty**.
 - If email never arrives for any form, the platform SMTP configuration may not be set up. Use **Contact support** in the **?** menu to report it.
 

@@ -104,8 +104,10 @@ export async function GET(
           columns.push({
             header: `${key}_${part}`,
             getValue: (data) => {
-              const obj = data[key] as Record<string, unknown> | undefined;
-              return obj?.[part] != null ? String(obj[part]) : "";
+              const value = data[key] as Record<string, unknown> | string | undefined;
+              // An answer from before the question took this type is plain text: it goes in the first column.
+              if (typeof value === "string") return part === composite.parts[0] ? value : "";
+              return value?.[part] != null ? String(value[part]) : "";
             },
           });
         }

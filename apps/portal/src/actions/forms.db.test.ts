@@ -140,6 +140,17 @@ describe("a form's actions reach only that form", () => {
     await expectUntouched(mine);
   });
 
+  it("takes a purged answer out of who sent the submission too", async () => {
+    const { mine } = await twoAccounts();
+    const submission = await prisma.submission.create({
+      data: { formId: mine.form.id, data: { email: "ann@example.com" }, meta: {}, email: "ann@example.com" },
+    });
+
+    await deleteField(mine.form.id, mine.field.id, true);
+
+    expect(await prisma.submission.findUniqueOrThrow({ where: { id: submission.id } })).toMatchObject({ data: {}, email: null });
+  });
+
   it("refuses a field id that isn't a string", async () => {
     const { mine, theirs } = await twoAccounts();
     const notStrings = [{ not: "" }, { in: [mine.field.id, theirs.field.id] }, null, 7] as unknown as string[];

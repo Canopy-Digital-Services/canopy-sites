@@ -9,6 +9,9 @@
 
 import { prisma } from "@/lib/db";
 import { requireId } from "@/lib/ids";
+import { UNREAD_SUBMISSION } from "@/lib/data-access/notifications";
+import { productFor, type Product } from "@/lib/product";
+import { formState } from "@/lib/site-forms/state";
 
 /**
  * Get a form owned by the given account.
@@ -77,6 +80,7 @@ export async function getPublishedForm(formId: string) {
       redirectUrl: true,
       defaultTheme: true,
       fields: {
+        where: { retiredAt: null },
         orderBy: { order: "asc" },
         select: {
           name: true,
@@ -94,24 +98,24 @@ export async function getPublishedForm(formId: string) {
 }
 
 /**
- * Check if a form exists by ID (public, no auth).
- * Used to distinguish 404 from "not published".
+ * The product of the account that owns a form (public, no auth), or null when
+ * there is no such form, which tells a 404 from "not published". The hosted
+ * page carries Canopy Forms branding only for a Forms account's form.
  */
-export async function formExists(formId: string) {
-  const count = await prisma.form.count({
+export async function getFormProduct(formId: string): Promise<Product | null> {
+  const form = await prisma.form.findUnique({
     where: { id: requireId(formId, "form id") },
+    select: { account: { select: { plan: { select: { sitesEnabled: true } } } } },
   });
-  return count > 0;
+  return form ? productFor(form.account.plan) : null;
 }
 
-/** Whether the account has a form of its own, published or not. */
-export async function accountHasForm(accountId: string): Promise<boolean> {
-  const form = await prisma.form.findFirst({
-    where: { accountId: requireId(accountId, "account id") },
-    select: { id: true },
-  });
-  return form !== null;
-}
+/**
+ * A site's form with nothing in it that isn't on the site: one made in a
+ * draft and not published yet, or taken off before anyone sent it. The Forms
+ * tab leaves it out.
+ */
+const EMPTY_AND_OFF_THE_SITE = { siteId: { not: null }, published: false, submissions: { none: {} } };
 
 /**
  * Get all forms for an account with new-submission counts.
@@ -119,7 +123,7 @@ export async function accountHasForm(accountId: string): Promise<boolean> {
  */
 export async function getUserForms(accountId: string) {
   const forms = await prisma.form.findMany({
-    where: { accountId },
+    where: { accountId, NOT: EMPTY_AND_OFF_THE_SITE },
     select: {
       id: true,
       accountId: true,
@@ -140,7 +144,12 @@ export async function getUserForms(accountId: string) {
       maxSubmissions: true,
       published: true,
       type: true,
+      siteId: true,
+      key: true,
+      ownerMade: true,
       createdAt: true,
+      // What a card has room to draw.
+      fields: { where: { retiredAt: null }, orderBy: { order: "asc" }, take: 5, select: { id: true, type: true, label: true, options: true } },
       _count: { select: { submissions: true, fields: true } },
     },
     orderBy: { createdAt: "desc" },
@@ -151,14 +160,22 @@ export async function getUserForms(accountId: string) {
     _count: true,
     where: {
       formId: { in: forms.map((f) => f.id) },
-      status: "NEW",
-      isSpam: false,
+      ...UNREAD_SUBMISSION,
     },
   });
 
+  // What a form's limit counts: every response but spam (`closedBy`).
+  const counted = await prisma.submission.groupBy({
+    by: ["formId"],
+    _count: true,
+    where: { formId: { in: forms.filter((f) => f.maxSubmissions).map((f) => f.id) }, isSpam: false },
+  });
+
   const newCountMap = new Map(newCounts.map((c) => [c.formId, c._count]));
+  const countedMap = new Map(counted.map((c) => [c.formId, c._count]));
   return forms.map((form) => ({
     ...form,
     newSubmissionsCount: newCountMap.get(form.id) ?? 0,
+    state: formState(form, countedMap.get(form.id) ?? 0),
   }));
 }

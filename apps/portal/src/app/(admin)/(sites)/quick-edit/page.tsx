@@ -1,6 +1,5 @@
 // UI: see docs/UX_PATTERNS.md for layout and component conventions.
 import { Suspense } from "react";
-import Image from "next/image";
 import { ExternalLink } from "lucide-react";
 import { getCurrentAccountId, requireAuth } from "@/lib/auth-utils";
 import { getAccountSite } from "@/lib/data-access/sites";
@@ -26,7 +25,7 @@ export default async function QuickEditPage() {
 
   if (!site || !builderConfigured()) {
     return (
-      <PageContent>
+      <PageContent width="wide">
         <div className="space-y-6">
           <PageHeader title="Quick Edit" />
           <EmptyState
@@ -60,82 +59,56 @@ export default async function QuickEditPage() {
   return (
     <PageContent width="wide">
       <div className="space-y-6">
-        <div className="flex items-end gap-4">
-          {/* In the header until the page gutter has room for him (below). */}
-          <Image
-            src="/illustrations/canopy-boy.svg"
-            alt=""
-            width={409}
-            height={656}
-            unoptimized
-            priority
-            className="h-24 w-auto shrink-0 sm:h-32 min-[1720px]:hidden"
+        <PageHeader
+          title="Quick Edit"
+          actions={
+            liveUrl ? (
+              <Button variant="outline" asChild>
+                <a href={liveUrl} target="_blank" rel="noopener">
+                  View site
+                  <ExternalLink className="h-4 w-4" />
+                </a>
+              </Button>
+            ) : null
+          }
+        />
+        <SiteHoldProvider initial={editing}>
+          <QuickEditWorkspace
+            siteId={site.id}
+            examples={examples}
+            pagesCard={
+              <Suspense fallback={<PagesCardSkeleton />}>
+                <PagesCard pages={pages} liveUrl={liveUrl} />
+              </Suspense>
+            }
+            pending={
+              changes.pending
+                ? {
+                    id: changes.pending.id,
+                    summary: changes.pending.summary,
+                    status: changes.pending.status,
+                    buildStatus: changes.pending.buildStatus,
+                    version: changes.pending.version,
+                    error: changes.pending.error,
+                    by: changes.pending.by,
+                  }
+                : null
+            }
+            recent={changes.recent.map((c) => ({
+              id: c.id,
+              summary: c.summary,
+              publishedAt: c.publishedAt?.toISOString() ?? null,
+              by: c.by,
+            }))}
+            requests={requests.map((r) => ({
+              id: r.id,
+              summary: r.summary,
+              status: r.status as "OPEN" | "DONE" | "DECLINED",
+              sentAt: r.sentAt?.toISOString() ?? null,
+              note: r.note,
+            }))}
           />
-          <div className="min-w-0 flex-1 pb-1">
-            <PageHeader
-              title="Quick Edit"
-              description={site.name}
-              actions={
-                liveUrl ? (
-                  <Button variant="outline" asChild>
-                    <a href={liveUrl} target="_blank" rel="noopener">
-                      View site
-                      <ExternalLink className="h-4 w-4" />
-                    </a>
-                  </Button>
-                ) : null
-              }
-            />
-          </div>
-        </div>
-        <div className="relative">
-          {/* Wide screens: standing in the left gutter beside the chat. */}
-          <Image
-            src="/illustrations/canopy-boy.svg"
-            alt=""
-            width={409}
-            height={656}
-            unoptimized
-            className="absolute right-full top-0 mr-6 hidden h-auto w-44 min-[1720px]:block"
-          />
-          <SiteHoldProvider initial={editing}>
-            <QuickEditWorkspace
-              siteId={site.id}
-              examples={examples}
-              pagesCard={
-                <Suspense fallback={<PagesCardSkeleton />}>
-                  <PagesCard pages={pages} liveUrl={liveUrl} />
-                </Suspense>
-              }
-              pending={
-                changes.pending
-                  ? {
-                      id: changes.pending.id,
-                      summary: changes.pending.summary,
-                      status: changes.pending.status,
-                      buildStatus: changes.pending.buildStatus,
-                      version: changes.pending.version,
-                      error: changes.pending.error,
-                      by: changes.pending.by,
-                    }
-                  : null
-              }
-              recent={changes.recent.map((c) => ({
-                id: c.id,
-                summary: c.summary,
-                publishedAt: c.publishedAt?.toISOString() ?? null,
-                by: c.by,
-              }))}
-              requests={requests.map((r) => ({
-                id: r.id,
-                summary: r.summary,
-                status: r.status as "OPEN" | "DONE" | "DECLINED",
-                sentAt: r.sentAt?.toISOString() ?? null,
-                note: r.note,
-              }))}
-            />
-          </SiteHoldProvider>
-        </div>
+        </SiteHoldProvider>
       </div>
     </PageContent>
   );

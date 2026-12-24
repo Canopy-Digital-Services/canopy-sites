@@ -1,5 +1,9 @@
 import { getUserForms } from "@/lib/data-access/forms";
-import { getCurrentAccountId } from "@/lib/auth-utils";
+import { getAccountSite } from "@/lib/data-access/sites";
+import { canBuildForms, getCurrentAccountId, getCurrentEntitlements, requireAuth } from "@/lib/auth-utils";
+import { getEditorChanges, getSiteEditing } from "@/lib/site-tools";
+import { liveSite, liveUrl } from "@/lib/site-live";
+import { siteFormsTab } from "@/lib/site-forms/tab";
 import { PageHeader } from "@/components/patterns/page-header";
 import { DataTable } from "@/components/patterns/data-table";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -12,6 +16,9 @@ import {
 } from "@/components/ui/tooltip";
 import { DeleteFormIcon } from "@/components/delete-form-icon";
 import { FormCard } from "@/components/forms/form-card";
+import { NewFormButton } from "@/components/forms/new-form-button";
+import { DraftFormCard, SitesFormCard } from "@/components/forms/sites-form-card";
+import { SiteHoldProvider } from "@/components/sites/site-hold";
 import { ViewToggle } from "@/components/forms/view-toggle";
 import Link from "next/link";
 import { FileText, Plus, ClipboardList } from "lucide-react";
@@ -28,6 +35,11 @@ export default async function FormsPage({
   const view = viewParam === "list" ? "list" : "grid";
 
   const accountId = await getCurrentAccountId();
+
+  if ((await getCurrentEntitlements()).sitesEnabled) {
+    return <SitesForms accountId={accountId} />;
+  }
+
   const forms = await getUserForms(accountId);
 
   const totalSubmissions = forms.reduce((sum, f) => sum + f._count.submissions, 0);
@@ -80,6 +92,79 @@ export default async function FormsPage({
         )}
       </div>
     </PageContent>
+  );
+}
+
+/** A Sites account's forms: the ones Canopy built into the site, and the ones the owner makes in Quick Edit (PRD D68). */
+async function SitesForms({ accountId }: { accountId: string }) {
+  const session = await requireAuth();
+  const canBuild = await canBuildForms();
+  // The site first: reading it brings the rows in line with it.
+  const tab = await siteFormsTab(accountId);
+  const forms = await getUserForms(accountId);
+  // A form with a hosted page stands alone, whoever made it.
+  const isCustom = (f: (typeof forms)[number]) => f.ownerMade || (!f.siteId && f.type === "HOSTED");
+  const builtIn = forms.filter((f) => !isCustom(f));
+  const custom = forms.filter(isCustom);
+  const drafts = tab?.drafts ?? [];
+  const [site, changes, editing] = tab?.takesForms
+    ? await Promise.all([getAccountSite(accountId), getEditorChanges(accountId, session.user.id), getSiteEditing(accountId, session.user.id)])
+    : [await getAccountSite(accountId), null, null];
+  const live = site ? liveSite(site) : null;
+  /** Where a form the owner made is on the site, while it is there. */
+  const linkOf = (f: (typeof forms)[number]) => (live && f.ownerMade && f.key && f.published ? liveUrl(live, `/forms/${f.key}`) : null);
+  const showCustom = Boolean(tab?.takesForms) || custom.length > 0 || drafts.length > 0;
+
+  return (
+    <PageContent width="wide">
+      <div className="space-y-6">
+        <PageHeader title="Forms" actions={canBuild ? <CreateFormButton /> : undefined} />
+        {builtIn.length === 0 && !showCustom ? <EmptyState icon={<FileText className="h-9 w-9" />} title="No forms yet" /> : null}
+        {builtIn.length > 0 ? (
+          <FormSection title="Built-in">
+            {builtIn.map((form) => (
+              <SitesFormCard key={form.id} form={form} canBuild={canBuild} />
+            ))}
+          </FormSection>
+        ) : null}
+        {showCustom ? (
+          <FormSection
+            title="Custom"
+            empty="No custom forms yet"
+            action={
+              tab?.takesForms && editing ? (
+                <SiteHoldProvider initial={editing}>
+                  <NewFormButton siteId={tab.siteId} pending={changes?.pending ?? null} />
+                </SiteHoldProvider>
+              ) : null
+            }
+          >
+            {drafts.map((draft) => (
+              <DraftFormCard key={draft.id} title={draft.title} questions={draft.questions} previewHref={`/preview/${tab!.siteId}/forms/${draft.id}`} />
+            ))}
+            {custom.map((form) => (
+              <SitesFormCard key={form.id} form={form} canBuild={canBuild} link={linkOf(form)} />
+            ))}
+          </FormSection>
+        ) : null}
+      </div>
+    </PageContent>
+  );
+}
+
+function FormSection({ title, empty, action, children }: { title: string; empty?: string; action?: React.ReactNode; children: React.ReactNode[] }) {
+  return (
+    <section className="space-y-4">
+      <div className="flex items-center gap-3">
+        <h2 className="font-heading text-xl font-semibold tracking-tight">{title}</h2>
+        {action}
+      </div>
+      {children.flat().length > 0 ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
+      ) : (
+        <p className="text-sm text-muted-foreground">{empty}</p>
+      )}
+    </section>
   );
 }
 

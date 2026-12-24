@@ -26,7 +26,7 @@ beforeEach(async () => {
   vi.stubEnv("BUILDER_TOKEN", TOKEN);
 });
 
-describe("POST /api/builder/alerts (Epic 49)", () => {
+describe("POST /api/builder/alerts", () => {
   it("mails a failed nightly rebuild of a site the portal has", async () => {
     const { account } = await createAccount({ planCode: "SITES" });
     await createSite(account.id, { slug: "bramble-bakery" });

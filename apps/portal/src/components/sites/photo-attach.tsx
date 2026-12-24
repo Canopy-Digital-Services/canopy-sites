@@ -114,7 +114,7 @@ export function AttachPhotoButton({ onFiles, disabled }: { onFiles: (files: File
       />
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button type="button" variant="ghost" size="icon-sm" className="mb-2 shrink-0" aria-label="Add a photo" disabled={disabled} onClick={() => input.current?.click()}>
+          <Button type="button" variant="ghost" size="icon-sm" className="mb-0.5 shrink-0" aria-label="Add a photo" disabled={disabled} onClick={() => input.current?.click()}>
             <ImagePlus className="h-4 w-4" />
           </Button>
         </TooltipTrigger>

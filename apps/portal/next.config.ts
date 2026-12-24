@@ -34,9 +34,9 @@ const nextConfig: NextConfig = {
         // Nothing may frame the admin, operator, or sign-in pages
         // (clickjacking). Hosted forms (/f/*), the embed script, and the
         // public submission endpoints are meant to be used from other sites.
-        // /demo and /canvas set their own CSP (sandbox plus frame-ancestors):
+        // /demo, /canvas, and a form's picture set their own CSP (sandbox plus frame-ancestors):
         // a header set here would replace the route's.
-        source: "/((?!f/|api/embed/|api/submit/|embed\\.js|demo(?:/|$)|canvas/).*)",
+        source: "/((?!f/|api/embed/|api/submit/|api/site-forms/|embed\\.js|demo(?:/|$)|canvas/|api/forms/[^/]+/picture$).*)",
         headers: [
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
