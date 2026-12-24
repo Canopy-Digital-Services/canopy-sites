@@ -14,7 +14,8 @@ import { randomBytes } from "node:crypto";
 import type { Prisma, SiteStaging } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { BuilderError, dropStaging, fetchBuild, requestStaging } from "@/lib/builder-client";
-import { sessionCanUseAccount } from "@/lib/data-access/memberships";
+import { getAccountOwner, sessionCanUseAccount } from "@/lib/data-access/memberships";
+import { personName } from "@/lib/person";
 import type { SessionContext } from "@/lib/session";
 import { branchError } from "@/lib/sites";
 import { isStagingHost } from "./host";
@@ -59,16 +60,21 @@ export async function stagedSite(token: string | undefined) {
  * The staged site for someone signed in: on its account, or an operator.
  * Null for anyone else, and while there is nothing staged to see. `commit`
  * is the version the link shows now; `actAsId` is set while they act as its client.
+ * `approver` names who approves in their place, or is null when they do:
+ * approving is the admin's, as publishing is (PRD D63), or an operator's.
  */
 export async function stagedSiteFor(session: SessionContext, siteId: string) {
   const site = await prisma.site.findUnique({ where: { id: siteId }, select: { id: true, name: true, accountId: true } });
   if (!site || !(session.user.role === "GLOBAL_ADMIN" || (await sessionCanUseAccount(session, site.accountId)))) return null;
   const row = await getStaging(site.id);
   if (!row?.shownBuildId || !stagingOrigin()) return null;
+  const admin = await getAccountOwner(site.accountId);
+  const approves = session.user.role === "GLOBAL_ADMIN" || admin?.id === session.user.id;
   return {
     siteId: site.id,
     name: site.name,
     commit: row.shownCommit,
+    approver: approves ? null : admin ? personName(admin) : "the account's admin",
     actAsId: session.actingAs?.accountId === site.accountId ? session.actingAs.id : null,
     link: (page?: string | null) => stagingLink(row.token, page)!,
   };

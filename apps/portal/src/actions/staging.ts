@@ -21,6 +21,7 @@ export async function answerStaging(
   const staged = await stagedSiteFor(session, requireId(siteId, "site id"));
   if (!staged) return { error: "This preview isn't available any more." };
   if (kind !== "APPROVAL" && kind !== "CHANGE") return { error: "That couldn't be read." };
+  if (kind === "APPROVAL" && staged.approver) return { error: `Only ${staged.approver} can approve.` };
   const page = ownPath(input.page);
   const seen = staged.commit !== null && staged.commit === input.commit;
   // An approval is of what they saw. Words about an older version still say what they want.

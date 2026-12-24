@@ -37,12 +37,11 @@ beforeEach(async () => {
 
 describe("answering a staged site", () => {
   it("records an approval as the person signed in, and publishes nothing", async () => {
-    const { id, accountId } = await staged();
-    const member = await createMember(accountId);
-    await signInAs(member.id);
+    const { id, accountId, user } = await staged();
+    await signInAs(user.id);
     expect(await answerStaging(id, "APPROVAL", { ...HERE, message: "not kept" })).toEqual({ url: `https://staging.example.com/_staging/open/${TOKEN}?page=%2Fservices` });
     expect(await prisma.helpRequest.findMany()).toMatchObject([
-      { siteId: id, stagingKind: "APPROVAL", status: "OPEN", createdByUserId: member.id, actAsId: null, message: "", stagedCommit: COMMIT, pagePath: "/services" },
+      { siteId: id, stagingKind: "APPROVAL", status: "OPEN", createdByUserId: user.id, actAsId: null, message: "", stagedCommit: COMMIT, pagePath: "/services" },
     ]);
     expect(await prisma.changeSet.count()).toBe(0);
     // It asks for nothing, so it isn't among what they asked for.
@@ -90,6 +89,17 @@ describe("answering a staged site", () => {
     expect(await answerStaging(id, "CHANGE", { ...HERE, message: "Shorter" })).toHaveProperty("url");
     expect(await prisma.helpRequest.findFirst({ where: { stagingKind: "CHANGE" } })).toMatchObject({ actAsId: actAs.id, createdByUserId: operator.id });
     expect(sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes a change from anyone on the account, and an approval from its admin alone", async () => {
+    const { id, accountId, user } = await staged();
+    await prisma.user.update({ where: { id: user.id }, data: { name: "Ana B" } });
+    const member = await createMember(accountId);
+    await signInAs(member.id);
+    expect(await answerStaging(id, "APPROVAL", HERE)).toEqual({ error: "Only Ana B can approve." });
+    expect(await prisma.helpRequest.count()).toBe(0);
+    expect(await answerStaging(id, "CHANGE", { ...HERE, message: "Shorter" })).toHaveProperty("url");
+    expect(await prisma.helpRequest.findMany()).toMatchObject([{ stagingKind: "CHANGE", createdByUserId: member.id }]);
   });
 
   it("approves only the version they saw, and still takes words about an older one", async () => {
