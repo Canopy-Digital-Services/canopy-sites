@@ -1198,7 +1198,7 @@ async function rebuildLost(changeSet: Awaited<ReturnType<typeof ownedChange>>, l
  * current version, can go live, so an edit made after the page loaded can't
  * be published unseen. The builder refuses if the site moved since.
  */
-export async function publishChange(ctx: ToolContext, changeSetId: string, buildId: string, author: { name: string; email: string }) {
+export async function publishChange(ctx: ToolContext, changeSetId: string, buildId: string) {
   const changeSet = await ownedChange(ctx.accountId, changeSetId);
   await requireHold(changeSet.siteId, ctx);
   const build = changeSet.builds[0];
@@ -1234,9 +1234,7 @@ export async function publishChange(ctx: ToolContext, changeSetId: string, build
         buildId: build.id,
         ops: builderOps(sent),
         baseCommit: changeSet.baseCommit,
-        message: `${changeSet.summary}\n\nPublished from Canopy Sites by ${author.email}`,
-        authorName: author.name,
-        authorEmail: author.email,
+        message: `${changeSet.summary}\n\nPublished from Canopy Sites`,
         media: builderMedia(media),
       }),
     ));
