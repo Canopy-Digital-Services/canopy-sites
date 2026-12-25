@@ -386,26 +386,37 @@ enum BuildStatus {
 // A quick edit conversation (E32): the model's message history, its token
 // use, and the estimated spend, per account through its site (PRD D7, D21).
 model Conversation {
-  id               String   @id @default(cuid())
+  id               String           @id @default(cuid())
   siteId           String
   userId           String?
   model            String
-  messages         Json     @default("[]")
-  inputTokens      Int      @default(0)
-  outputTokens     Int      @default(0)
-  cacheReadTokens  Int      @default(0)
-  cacheWriteTokens Int      @default(0)
-  costUsd          Decimal  @default(0) @db.Decimal(12, 6)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  // Where it was opened: a chat comes back to its person in the same place.
+  kind             ConversationKind @default(QUICK_EDIT)
+  // What the model saw, and what the person saw (src/lib/quick-edit/conversation.ts).
+  messages         Json             @default("[]")
+  transcript       Json             @default("[]")
+  inputTokens      Int              @default(0)
+  outputTokens     Int              @default(0)
+  cacheReadTokens  Int              @default(0)
+  cacheWriteTokens Int              @default(0)
+  costUsd          Decimal          @default(0) @db.Decimal(12, 6)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
   site         Site          @relation(fields: [siteId], references: [id], onDelete: Cascade)
-  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  // A person's conversations are deleted with them.
+  user         User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
   changeSets   ChangeSet[]
   helpRequests HelpRequest[]
 
   @@index([siteId, createdAt])
   @@map("conversations")
+}
+
+enum ConversationKind {
+  QUICK_EDIT // Quick Edit's page
+  NEW_FORM // The Forms tab: New form, and a form's card
+  FIELD // One field on the Editor's canvas
 }
 
 // Something an owner asked for that Quick Edit can't do, sent to Canopy
@@ -675,8 +686,8 @@ model Session {
 // A Global Admin inside a client's account, for acceptance, support, or
 // building a form, never with the client's password (PRD D49). The row is the
 // record of who was in which account when; writes made meanwhile name the
-// operator wherever a row names its author (a ChangeSet, a form's creator, a
-// published commit).
+// operator wherever a row names its author (a ChangeSet, a form's creator).
+// A published commit names nobody (PRD D72).
 model ActAs {
   id             String    @id @default(cuid())
   // Null once the operator's user is deleted; the record stays.

@@ -16,7 +16,8 @@ import type { PageText } from "@/lib/site-tools/page-text";
 import { BUILDER_FAILED } from "@/lib/site-tools/builder-failure";
 import { formEmails, type FormEmails } from "@/lib/site-forms/emails";
 import { draftHelpRequest, type HelpRequestView } from "@/lib/site-tools/help-requests";
-import { NEW_FORM_OPENING } from "./new-form";
+import { continued, kindOf, type ChatTurn } from "./conversation";
+import { EDIT_FORM_OPENING, NEW_FORM_OPENING } from "./new-form";
 import { photosForModel, uploadRef } from "@/lib/site-tools/media";
 import { PHOTOS_PER_MESSAGE } from "@/lib/site-media/upload";
 import { BASE_RUNBOOK } from "./runbook";
@@ -186,6 +187,18 @@ async function hydrate(siteId: string, history: Anthropic.MessageParam[]): Promi
   });
 }
 
+/** The form a chat was opened on, from its card in the Forms tab: looked up in the site's content, so the note never carries the browser's text. */
+export function openedForm(content: unknown, id: string | null | undefined): { id: string; title: string } | null {
+  const forms = (content as { forms?: unknown } | null)?.forms;
+  const form = id && Array.isArray(forms) ? (forms as Array<{ id?: unknown; title?: unknown } | null>).find((f) => f?.id === id) : null;
+  return form ? { id: String(form.id), title: String(form.title ?? "") } : null;
+}
+
+/** What the model is told with the first message of a chat opened from a form's card. */
+export function formNote(form: { id: string; title: string }): string {
+  return `[The owner opened the form "${form.title}" (id ${form.id} in the forms collection) from its card in the Forms tab. Their request is about that form unless they say otherwise. ${FORMS_ONLY}]`;
+}
+
 /** What the model hears after a refusal that's Canopy's call (PRD D34): offer Michael, don't look for another way. */
 export const OUT_OF_LANE =
   "This is Canopy's to change, so don't try it another way. Call request_help now with what the owner asked for, in their words, then tell them in a sentence that it's Canopy's and they can send it to Michael from the card.";
@@ -218,10 +231,6 @@ export interface QuickEditReply {
   helpRequest: HelpRequestView | null;
 }
 
-/**
- * One owner message through the model, possibly several tool rounds, to a
- * reply. Persists the whole exchange, append-only, with usage and cost.
- */
 /** The field the owner clicked on the Editor's canvas, when quick edit opens from it (PRD D37). */
 export interface QuickEditScope {
   address: string;
@@ -229,9 +238,22 @@ export interface QuickEditScope {
   value: string;
 }
 
+/**
+ * One owner message through the model, possibly several tool rounds, to a
+ * reply. Persists the whole exchange, append-only, with usage and cost: what
+ * the model saw, and what the owner saw (`conversation.ts`).
+ */
 export async function runQuickEdit(
   ctx: ToolContext & { userId: string },
-  input: { conversationId?: string | null; message: string; scope?: QuickEditScope | null; newForm?: boolean; photoIds?: string[] },
+  input: {
+    conversationId?: string | null;
+    message: string;
+    scope?: QuickEditScope | null;
+    newForm?: boolean;
+    /** The form whose card the chat was opened from, with the first message sent after it; only in the Forms tab's chat. */
+    form?: string | null;
+    photoIds?: string[];
+  },
 ): Promise<QuickEditReply> {
   const message = input.message.trim();
   const photoIds = [...new Set((input.photoIds ?? []).map(String))];
@@ -251,9 +273,9 @@ export async function runQuickEdit(
   });
   const site = { id: view.site.id, name: view.site.name };
 
-  const existing = input.conversationId
-    ? await prisma.conversation.findFirst({ where: { id: String(input.conversationId), siteId: site.id } })
-    : null;
+  // A chat that is over (`conversation.ts`) isn't carried on: this message starts the next one.
+  const kind = kindOf(input);
+  const existing = await continued(site, ctx.userId, kind, input.conversationId);
   const stored = (existing?.messages as unknown as Anthropic.MessageParam[] | undefined) ?? [];
   const history = await hydrate(site.id, stored);
   const photos = await photosForModel(site.id, photoIds);
@@ -261,12 +283,15 @@ export async function runQuickEdit(
   // A conversation opened from a field starts with which field it was; it goes in the
   // conversation, not the system prompt, so the cached prefix stays shared (PRD D37).
   const scope = input.scope && history.length === 0 ? input.scope : null;
+  const opened = input.newForm ? openedForm(view.content, input.form) : null;
   const said = message || "(The owner sent the photo with no message.)";
   const opening = scope
     ? `[The owner clicked "${scope.label.slice(0, 80)}" on their site in the Editor (field ${scope.address.slice(0, 300)}), which currently reads: "${scope.value.slice(0, 1200)}". Their request is about that field unless they say otherwise.]\n\n${said}`
-    : input.newForm && history.length === 0
-      ? `[The owner pressed New form in the Forms tab and was asked: "${NEW_FORM_OPENING}" This is their answer. ${FORMS_ONLY}]\n\n${said}`
-      : said;
+    : opened
+      ? `${formNote(opened)}\n\n${said}`
+      : input.newForm && history.length === 0
+        ? `[The owner pressed New form in the Forms tab and was asked: "${NEW_FORM_OPENING}" This is their answer. ${FORMS_ONLY}]\n\n${said}`
+        : said;
   // A photo goes ahead of the words about it, each with the note that names it. The stored
   // conversation holds the photo's id, never its bytes.
   const withPhotos = (block: (p: (typeof photos)[number]) => unknown) =>
@@ -344,10 +369,17 @@ export async function runQuickEdit(
         : "Sorry, I couldn't finish that. Try saying it another way.";
   }
 
+  const drafted = helpRequest as HelpRequestView | null;
+  const seen: ChatTurn[] = [
+    ...(input.newForm && !existing ? [{ role: "assistant" as const, text: opened ? EDIT_FORM_OPENING : NEW_FORM_OPENING }] : []),
+    { role: "owner", text: message, ...(photos.length ? { photos: photos.map((p) => ({ id: p.id, name: p.name })) } : {}) },
+    { role: "assistant", text: reply, ...(changeSetId ? { changeSetId } : {}), ...(drafted ? { helpRequestId: drafted.id } : {}) },
+  ];
   const cost = estimateCostUsd(QUICK_EDIT_MODEL, usage);
   const data = {
     // As stored before, then this turn with its photos by id, then what the model and the tools said.
     messages: [...stored, storedTurn, ...messages.slice(history.length + 1)] as unknown as Prisma.InputJsonValue,
+    transcript: [...((existing?.transcript as unknown as ChatTurn[] | undefined) ?? []), ...seen] as unknown as Prisma.InputJsonValue,
     inputTokens: { increment: usage.input },
     outputTokens: { increment: usage.output },
     cacheReadTokens: { increment: usage.cacheRead },
@@ -361,7 +393,9 @@ export async function runQuickEdit(
           siteId: site.id,
           userId: ctx.userId,
           model: QUICK_EDIT_MODEL,
+          kind,
           messages: data.messages,
+          transcript: data.transcript,
           inputTokens: usage.input,
           outputTokens: usage.output,
           cacheReadTokens: usage.cacheRead,
@@ -372,7 +406,6 @@ export async function runQuickEdit(
   if (changeSetId) {
     await prisma.changeSet.updateMany({ where: { id: changeSetId, conversationId: null }, data: { conversationId: conversation.id } });
   }
-  const drafted = helpRequest as HelpRequestView | null;
   if (drafted) {
     await prisma.helpRequest.updateMany({ where: { id: drafted.id, conversationId: null }, data: { conversationId: conversation.id } });
   }

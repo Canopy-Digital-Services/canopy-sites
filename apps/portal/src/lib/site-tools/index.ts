@@ -28,6 +28,7 @@ import {
   avoidWarnings,
   countIssues,
   limitIssues,
+  minimumIssues,
   refusalIssues,
   COLLECTION_NAMES,
   fieldInfo,
@@ -476,7 +477,7 @@ function valueAt(content: RawContent, address: string): unknown {
 /**
  * The guide's rules this edit breaks (PRD D40): a limit or a refused phrase
  * on a field whose value it changed or added, a count on a list it made
- * longer. Fields and lists are compared by address, as `avoidWarnings` does,
+ * longer, a minimum on one it made shorter. Fields and lists are compared by address, as `avoidWarnings` does,
  * so a field that kept its value is never reported, however its list moved.
  * A rule the published site already breaks never refuses an owner's edit
  * elsewhere: the operator's site page lists those (`publishedGuideIssues`).
@@ -491,7 +492,11 @@ function guideIssues(published: RawContent, after: RawContent, parsed: RawConten
     return !Array.isArray(was) || (Array.isArray(now) && now.length > was.length);
   };
   return {
-    fit: [...located(parsed, limitIssues(parsed, guide.limits)).filter(changed), ...located(parsed, countIssues(parsed, guide.counts)).filter(grew)],
+    fit: [
+      ...located(parsed, limitIssues(parsed, guide.limits)).filter(changed),
+      ...located(parsed, countIssues(parsed, guide.counts)).filter(grew),
+      ...located(parsed, minimumIssues(parsed, guide.minimums, published)),
+    ],
     refused: located(parsed, refusalIssues(parsed, guide.refuse)).filter(changed),
   };
 }
@@ -942,8 +947,8 @@ export async function publishedGuideIssues(siteId: string): Promise<PublishedGui
     if (err instanceof ToolError) return { status: "unreachable" };
     throw err;
   }
-  const { limits, counts, refuse } = read.guide;
-  const { issues } = validateContent(read.published, { limits, counts, refuse });
+  const { limits, counts, minimums, refuse } = read.guide;
+  const { issues } = validateContent(read.published, { limits, counts, minimums, refuse });
   return { status: "read", issues: located(read.published, issues).map((i) => ({ address: i.address ?? `${i.collection}${i.path}`, message: i.message })) };
 }
 
@@ -1198,7 +1203,7 @@ async function rebuildLost(changeSet: Awaited<ReturnType<typeof ownedChange>>, l
  * current version, can go live, so an edit made after the page loaded can't
  * be published unseen. The builder refuses if the site moved since.
  */
-export async function publishChange(ctx: ToolContext, changeSetId: string, buildId: string, author: { name: string; email: string }) {
+export async function publishChange(ctx: ToolContext, changeSetId: string, buildId: string) {
   const changeSet = await ownedChange(ctx.accountId, changeSetId);
   await requireHold(changeSet.siteId, ctx);
   const build = changeSet.builds[0];
@@ -1234,9 +1239,7 @@ export async function publishChange(ctx: ToolContext, changeSetId: string, build
         buildId: build.id,
         ops: builderOps(sent),
         baseCommit: changeSet.baseCommit,
-        message: `${changeSet.summary}\n\nPublished from Canopy Sites by ${author.email}`,
-        authorName: author.name,
-        authorEmail: author.email,
+        message: `${changeSet.summary}\n\nPublished from Canopy Sites`,
         media: builderMedia(media),
       }),
     ));
@@ -1249,11 +1252,14 @@ export async function publishChange(ctx: ToolContext, changeSetId: string, build
         await doneEditing(changeSet.siteId, ctx);
         return { commit: now.publishedCommit };
       }
-      // Only the change as it was read: a save that landed since is a draft to keep.
-      await prisma.changeSet.updateMany({
-        where: { id: changeSet.id, version: changeSet.version, status: "PREVIEWED" },
-        data: { status: "FAILED", error: err.message },
-      });
+      // A Canopy push the builder has now fetched: the draft moves onto it and builds again, as at
+      // any other read (`syncDraft`), so there is a preview to look at again. One that no longer
+      // fits the site fails there, and its reason is the answer.
+      const failed = await readSite(changeSet.site)
+        .then((moved) => syncDraft(changeSet.site, moved))
+        .then(() => prisma.changeSet.findUnique({ where: { id: changeSet.id }, select: { status: true, error: true } }))
+        .catch(() => null);
+      if (failed?.status === "FAILED" && failed.error) throw new ToolError(failed.error);
       // The one builder message written for the owner: the site moved since the preview.
       throw new ToolError(err.message);
     }

@@ -20,8 +20,8 @@ Phase 5  Client 1                     [its repo]           E40                  
 Phase 6  Site kit                     [site-kit, starter]  E41                        (before the next client site)
 Phase 7  New client builds            [webber, this repo]  E43 → E44, E45             (before the next site built from scratch)
 Phase 8  Launch readiness             [this repo, webber]  E65                        (after the MVP; alert mail shipped in 5.30.0)
-Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E52   (Services now, then button and menu text; after the MVP: the tab for images, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
-Phase 10 Keeping a site true          [this repo]          E58, E59, E60, E61         (order to decide)
+Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E67, E52   (Services now, then button and menu text; after the MVP: the tab for images, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
+Phase 10 Keeping a site true          [this repo]          E58, E59, E60, E61, E66    (E66 in the MVP; the rest, order to decide)
 Phase 11 Passkeys                     [this repo]          E62                        (after the MVP)
 ```
 
@@ -43,10 +43,11 @@ Nothing has launched (PRD D51). The MVP is the owners of today's client sites (t
 
 **Client 2's request form** (E55's first step) is in the MVP with no place in the order: the site's booking buttons stop working on a date the client sets, which Canopy doesn't have yet. When, and what the form asks, are on the Nextcloud page "Client Sites". Services (E56) is built first. This paragraph goes when the form is live.
 
+**Texting Cannon** (E66) is in the MVP by Michael's decision (2026-12-24), with no place in the order: its number's registration waits on public policy pages and then on Twilio's review, and the build runs beside that wait. This paragraph goes when a text works on production.
+
 **To decide before launch:**
 
 - The Editor on phones. If it isn't offered below a width, Quick Edit is the whole product on a phone. The Editor at a phone's width is unchecked.
-- Quick Edit's conversation surviving a reload or a tab switch. `quick-edit-workspace.tsx` keeps it in component state, so a reload empties the chat, and an unsent request card stays `DRAFT` with nothing listing it. It weighs more if phones get Quick Edit only.
 - Dated notices on client sites (E63, banners): whether it is in the MVP. Only the demo has `announcements`, so "we're closed Friday" is a request to Michael, and nothing rebuilds a client site at midnight before E36; a nightly redeploy of the site's app would cover it until then.
 - Quick Edit's model. The default has been `claude-opus-5-5` since Quick Edit was first built; Michael wants the least costly model that passes the eval (2026-12-11), tried as E64's section 6 says.
 - Quick Edit spend the operator can see. Cost is recorded per conversation and shown nowhere; the only bound is 60 messages an hour per account. An owner turn cost 1 to 7 cents (2026-11-09).
@@ -127,12 +128,13 @@ Goal: the code every Sites repo copies today lives in one versioned package, so 
   - **Portal flags**: `inEditor` and `inPreview`, the editor-at-rest CSS (reveals shown, transitions off), and a helper that opens anything hiding marked text.
   - **Schedule views** for any site with `classes`: week board blocks by part of day, day and time formatting, a class's times, appointment windows, and the structured data's opening hours (Client 1's `schedule.ts`, made general).
   - **Marks**: `field` and a check that every marked element's text equals its content value, run on a build.
+  - **Lists** (E67, PRD D71): `list`, and a check on the same build that no list was left undecided. A list whose entries have marked fields on a page needs a fewest and a most in the guide's `counts` (the most alone where it may be empty) and, on a page that shows every entry, a list mark on the element holding them, or it is a fixed list. The failure names the page and the list's address. It can't see repeating text that was never put in the content, which stays with the Site Build Checklist.
   - **Measure**: the guide's limits as a command that renders the built site at 360 and 1440 px and writes or checks `SITE_GUIDE.md`'s `limits` (each field at most one line past today's copy, or the longest in its list), plus renders at the counts. Run when a template's layout changes; a check fails when the guide no longer matches the layout.
   - **Build parity**: a check that the builder-style build and the production image name the same `_astro` files.
 - The starter (`canopy-site-template`): an Astro 7 repo wired to the kit and the contract, with the Dockerfile (`npm ci --ignore-scripts`), `nginx.conf` with CORS, Tailwind reading `src/` only, Umami with `data-domains`, and a `SITE_GUIDE.md` skeleton. The Sites Onboarding Runbook's section 2 starts from it.
 - canopyds.com and every client site move onto the kit; the demo with its contract upgrade.
-- Open for the epic doc: whether fixed lists move from the `Site` row into the guide's front matter, beside counts, since both are facts of the design, and locks with them, so the marks check can refuse a mark on a locked address (PRD D56); whether that check also refuses a marked element that holds more than its text (a drawing set inside a heading, as beside canopyds.com's door names), since the bridge writes a closed field back as plain text; and a job that bumps the contract or kit on every site, builds, compares, and pushes, since a bump across 50 sites is otherwise 50 repo changes.
-- Acceptance: a new site from the starter passes the runbook's section 2 with no code copied from another site; a fix in the kit reaches canopyds.com and Client 1 by a version bump; the measure command reproduces Client 1's limits and catches a layout change that makes one stale.
+- Open for the epic doc: whether fixed lists move from the `Site` row into the guide's front matter, beside counts, since both are facts of the design, and locks with them, so the marks check can refuse a mark on a locked address (PRD D56) and the list check can tell a fixed list from a forgotten one (a build can't read the `Site` row); whether that check also refuses a marked element that holds more than its text (a drawing set inside a heading, as beside canopyds.com's door names), since the bridge writes a closed field back as plain text; and a job that bumps the contract or kit on every site, builds, compares, and pushes, since a bump across 50 sites is otherwise 50 repo changes.
+- Acceptance: a new site from the starter passes the runbook's section 2 with no code copied from another site; a fix in the kit reaches canopyds.com and Client 1 by a version bump; the measure command reproduces Client 1's limits and catches a layout change that makes one stale; a build with a list mark or a list's count taken out fails, naming the list.
 
 ---
 
@@ -243,6 +245,10 @@ Goal: an owner changes the words on a button or a menu item where they see it, a
 - Each site: its buttons' and menu items' labels move from the templates into content and are marked, and its guide gets a limit for each, measured at 360 and 1440 px, since a menu label that wraps breaks a header
 - Open for the epic doc: whether eyebrows follow; an analytics event named by a button's label, which must keep its name when the label changes; a label that names where it goes ("Book on <provider>")
 
+### E67 · Lists on the canvas
+
+`docs/epics/epic-67-lists-on-the-canvas.md`. An owner adds, removes, and moves a list's items where they see them, between a minimum and a maximum its site guide sets (PRD D71). The minimum and the list mark come first; the controls follow E50, which changes the same Editor files.
+
 ### E63 · Banners
 
 Goal: an owner puts a notice across the top of their site (a closure, an event, a sale) by saying it in Quick Edit, sees it on the preview page, and it comes down by itself when its dates pass. The demo does this today and no client site does (as of 2026-12-01). The content is the contract's `announcements` collection (PRD D42): a message of 160 characters or fewer, optional `startsOn` and `endsOn`, an optional link, at most 5.
@@ -276,6 +282,10 @@ An owner does from a phone what they came to do in the rest of the portal (Quick
 ### E61 · Export
 
 A client who leaves takes their site with them, with none of Canopy's contract in it (PRD D58): the work is stripping out the contract, the marks, and the content loader. Plain code and WordPress are different exports; which are offered is open.
+
+### E66 · Texting Cannon
+
+`docs/epics/epic-66-texting-cannon.md`. In the MVP (Michael, 2026-12-24; PRD D70). An owner texts Cannon from their own phone and gets back what changed and a link to the preview, where they publish: one number on Twilio, a phone connected by texting a code, the same Quick Edit turn behind it, and a link that signs its person in. Drafted 2026-12-23, nothing built. Its number's registration waits on a privacy policy and terms that cover texting, and its section 7 is what waits on Michael.
 
 ---
 
@@ -312,13 +322,14 @@ Goal: anyone on Forms or Sites can add a passkey beside their password and sign 
 - A Canopy Sites management app for Michael's phone, with alerts that push as they happen (Michael, 2026-12-22). Until then alert mail is enough: the mail app's notification shows it at once, where Duet's watch reads the mailbox hourly
 - Stripe or FreshBooks sync
 - SEO/report tier tooling
-- SMS intake
 - The public MCP endpoint and its OAuth (E34; PRD D59)
 - Tests for the builder's queue, publish, pruning, and nightly rebuild; it has one test file, in the service that pushes to client repos
 - Compatibility code to remove: `lockedFieldViolations` in the contract (only its own test uses it), and the pointer-op draft paths in the tool layer (`isDraftOps`, the rewrite on a draft's first write, the pre-draft failure in `syncDraft`), after discarding any pending pointer-op drafts
 - The tool-result warnings `.claude/rules/quick-edit.md` plans (stale mentions, dates, duplicates, links, expired announcements); only "what the copy avoids" is built, and the announcement ones are E63's
+- What Quick Edit's conversations are for once a chat is over (Michael, 2026-12-24): finding trends in what owners ask and where they get frustrated, and they are kept only as long as that takes. Until then each is deleted three months after its last message, or with its person (`src/lib/quick-edit/conversation.ts`), and nothing reads them for trends. To settle: who or what reads them and how often, what is kept of a trend once its conversations are gone (nothing that names a person or a client), and whether three months is longer than that needs. The privacy policy states the purpose and the period, so it changes with them
 - Quick Edit's model names list entries by position in `propose_change`, and the tool layer rewrites them as addresses: a miscount edits the wrong entry, caught only by the change report
 - Small:
+  - A request card nobody sent or dismissed is listed nowhere once its chat is over: it stays `DRAFT` in `help_requests`
   - Quick Edit sends no refusal fallback (`fallbacks` on `client.beta.messages`), so a decline by the API's safety classifiers ends at "send him a text" (`src/lib/quick-edit/index.ts`)
   - The eval sets don't count an owner's turns to a finished change, and none checks that "ignore my last message, I meant Tuesday" isn't taken as an attack on Quick Edit's instructions
   - The canvas's field panel covers the neighbouring text, and a selected field's text takes the site's own selection color (coral on canopyds.com), close to the red of a value past its limit

@@ -70,7 +70,7 @@ export default async function AdminLayout({
         }
         navItems={product === "sites" ? <SitesNav tabs={sitesTabs} /> : undefined}
         userMenu={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3 md:flex-nowrap">
             {product === "sites" ? <DraftStatus /> : null}
             <NotificationBell initialItems={notifications} />
             <UserMenu

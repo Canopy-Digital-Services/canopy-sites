@@ -10,7 +10,7 @@ const builder = vi.hoisted(() => ({
   commit: "a".repeat(40),
   content: {} as Record<string, unknown>,
   previews: [] as Array<{ buildId: string; ops: unknown[]; baseCommit: string }>,
-  publishes: [] as Array<{ buildId: string; baseCommit: string; ops: unknown[] }>,
+  publishes: [] as Array<{ buildId: string; baseCommit: string; ops: unknown[]; message: string }>,
   guide: null as string | null,
   buildStatus: "succeeded" as "queued" | "running" | "succeeded" | "failed",
   /** The publish the builder is running, and something to run in the middle of one. */
@@ -35,7 +35,7 @@ vi.mock("@/lib/builder-client", async () => {
       if (builder.buildGone) throw new actual.BuilderError("No such build", undefined, 404);
       return { id, status: builder.buildStatus, log: "", error: builder.buildStatus === "failed" ? "boom" : undefined };
     }),
-    requestPublish: vi.fn(async (_site, args: { buildId: string; baseCommit: string; ops: unknown[] }) => {
+    requestPublish: vi.fn(async (_site, args: { buildId: string; baseCommit: string; ops: unknown[]; message: string }) => {
       // The builder runs one job per site: a second publish of a build waits for the
       // first, then finds the branch moved (apps/builder/src/sites.ts, publish).
       if (builder.moved || builder.publishes.some((p) => p.buildId === args.buildId)) {
@@ -310,6 +310,25 @@ describe("the lane (PRD D50)", () => {
     expect(await prisma.changeSet.count()).toBe(0);
   });
 
+  it("keeps a list at its minimum, for the canvas and the model alike", async () => {
+    const { ctx, site } = await siteAccount();
+    const menu = builder.content.services as Menu;
+    menu[0].services.push({ id: "trim", name: "Trim", priceLabel: "$40" });
+    builder.guide = "---\ncounts:\n  services/*/services: 2-3\n---\n";
+    const editor = { ...ctx, source: "EDITOR" as const };
+    await expect(tools.saveDraft(editor, site.id, { ops: [{ op: "remove", address: "services/haircuts/services/trim" }] })).rejects.toThrow(/at least 2 on this site/);
+    await expect(
+      tools.proposeChange(ctx, { summary: "No trims", ops: [{ collection: "services", op: "remove", path: "/0/services/1" }] }),
+    ).rejects.toThrow(/at least 2 on this site/);
+    expect(await prisma.changeSet.count()).toBe(0);
+    // One in, one out keeps the count.
+    const swap = [
+      { op: "add", address: "services/haircuts/services", value: { id: "gloss", name: "Gloss", priceLabel: "$60" } },
+      { op: "remove", address: "services/haircuts/services/trim" },
+    ];
+    expect((await tools.saveDraft(editor, site.id, { ops: swap })).changeSetId).toBeTruthy();
+  });
+
   it("enforces the site guide's counts and refused phrases", async () => {
     const { ctx } = await siteAccount();
     builder.guide = "---\ncounts:\n  services/*/services: 1\nrefuse:\n  - free trial\n---\n";
@@ -472,7 +491,7 @@ describe("ownership", () => {
     const { changeSetId, buildId } = await tools.proposeChange(a.ctx, { summary: "Haircut to $90", ops: PRICE });
     await tools.refreshChange(a.ctx.accountId, changeSetId);
     await expect(tools.refreshChange(b.ctx.accountId, changeSetId)).rejects.toThrow("No such change.");
-    await expect(tools.publishChange(b.ctx, changeSetId, buildId, { name: "B", email: "b@test.invalid" })).rejects.toThrow("No such change.");
+    await expect(tools.publishChange(b.ctx, changeSetId, buildId)).rejects.toThrow("No such change.");
     await expect(tools.discardChange(b.ctx, changeSetId)).rejects.toThrow("No such change.");
     expect(builder.publishes).toHaveLength(0);
     expect((await prisma.changeSet.findUniqueOrThrow({ where: { id: changeSetId } })).status).toBe("PREVIEWED");
@@ -504,11 +523,13 @@ describe("refresh and publish", () => {
     const { ctx } = await siteAccount();
     const { changeSetId, buildId } = await tools.proposeChange(ctx, { summary: "Haircut to $90", ops: PRICE });
     expect(await tools.refreshChange(ctx.accountId, changeSetId)).toMatchObject({ status: "PREVIEWED", buildStatus: "SUCCEEDED" });
-    const { commit } = await tools.publishChange(ctx, changeSetId, buildId, { name: "Owner", email: "owner@test.invalid" });
+    const { commit } = await tools.publishChange(ctx, changeSetId, buildId);
     expect(commit).toBe("b".repeat(40));
-    expect(builder.publishes).toMatchObject([{ buildId, baseCommit: builder.commit }]);
+    // The commit names no person (PRD D72): who published is on the ChangeSet.
+    expect(builder.publishes).toMatchObject([{ buildId, baseCommit: builder.commit, message: "Haircut to $90\n\nPublished from Canopy Sites" }]);
+    expect(Object.keys(builder.publishes[0])).not.toEqual(expect.arrayContaining(["authorName"]));
     const cs = await prisma.changeSet.findUniqueOrThrow({ where: { id: changeSetId } });
-    expect(cs).toMatchObject({ status: "PUBLISHED", publishedCommit: "b".repeat(40) });
+    expect(cs).toMatchObject({ status: "PUBLISHED", publishedCommit: "b".repeat(40), publishedByUserId: ctx.userId });
   });
 
   it("copies the site's forms when it is read, and as published without waiting for the next read", async () => {
@@ -519,7 +540,7 @@ describe("refresh and publish", () => {
     const label = async () => (await prisma.field.findFirstOrThrow({ where: { form: { siteId: site.id, key: "contact" }, name: "email" } })).label;
     expect(await label()).toBe("Email");
     await tools.refreshChange(ctx.accountId, changeSetId);
-    await tools.publishChange(ctx, changeSetId, buildId, { name: "Owner", email: "owner@test.invalid" });
+    await tools.publishChange(ctx, changeSetId, buildId);
     expect(await label()).toBe("Your email");
 
     await expect(
@@ -532,12 +553,12 @@ describe("refresh and publish", () => {
     builder.buildStatus = "running";
     const { changeSetId, buildId } = await tools.proposeChange(ctx, { summary: "Haircut to $90", ops: PRICE });
     await tools.refreshChange(ctx.accountId, changeSetId);
-    await expect(tools.publishChange(ctx, changeSetId, buildId, { name: "O", email: "o@test.invalid" })).rejects.toThrow(/finished preview/);
+    await expect(tools.publishChange(ctx, changeSetId, buildId)).rejects.toThrow(/finished preview/);
 
     // A failed build keeps the draft, so no edit is lost.
     builder.buildStatus = "failed";
     expect(await tools.refreshChange(ctx.accountId, changeSetId)).toMatchObject({ status: "DRAFT", buildStatus: "FAILED", error: BUILDER_FAILED.build });
-    await expect(tools.publishChange(ctx, changeSetId, buildId, { name: "O", email: "o@test.invalid" })).rejects.toThrow(/finished preview/);
+    await expect(tools.publishChange(ctx, changeSetId, buildId)).rejects.toThrow(/finished preview/);
     expect(builder.publishes).toHaveLength(0);
   });
 
@@ -546,7 +567,7 @@ describe("refresh and publish", () => {
     const { changeSetId } = await tools.proposeChange(ctx, { summary: "Haircut to $90", ops: PRICE });
     await tools.refreshChange(ctx.accountId, changeSetId);
     const failed = await prisma.build.create({ data: { siteId: site.id, changeSetId, status: "FAILED" } });
-    await expect(tools.publishChange(ctx, changeSetId, failed.id, { name: "O", email: "o@test.invalid" })).rejects.toThrow(/finished preview/);
+    await expect(tools.publishChange(ctx, changeSetId, failed.id)).rejects.toThrow(/finished preview/);
   });
 
   it("publishes only the build the preview page showed", async () => {
@@ -554,9 +575,9 @@ describe("refresh and publish", () => {
     const { changeSetId, buildId } = await tools.proposeChange(ctx, { summary: "Haircut to $90", ops: PRICE });
     await tools.refreshChange(ctx.accountId, changeSetId);
     // The page loaded an earlier build (or none): an edit since then must be seen first.
-    await expect(tools.publishChange(ctx, changeSetId, "an-older-build", { name: "O", email: "o@test.invalid" })).rejects.toThrow(/changed since this page loaded/);
+    await expect(tools.publishChange(ctx, changeSetId, "an-older-build")).rejects.toThrow(/changed since this page loaded/);
     expect(builder.publishes).toHaveLength(0);
-    await tools.publishChange(ctx, changeSetId, buildId, { name: "O", email: "o@test.invalid" });
+    await tools.publishChange(ctx, changeSetId, buildId);
     expect(builder.publishes).toMatchObject([{ buildId }]);
   });
 
@@ -564,10 +585,9 @@ describe("refresh and publish", () => {
     const { ctx } = await siteAccount();
     const { changeSetId, buildId } = await tools.proposeChange(ctx, { summary: "Haircut to $90", ops: PRICE });
     await tools.refreshChange(ctx.accountId, changeSetId);
-    const author = { name: "O", email: "o@test.invalid" };
     const results = await Promise.all([
-      tools.publishChange(ctx, changeSetId, buildId, author),
-      tools.publishChange(ctx, changeSetId, buildId, author),
+      tools.publishChange(ctx, changeSetId, buildId),
+      tools.publishChange(ctx, changeSetId, buildId),
     ]);
     // The builder published once and refused the second; the change that went live reads as published.
     expect(builder.publishes).toHaveLength(1);
@@ -584,9 +604,35 @@ describe("refresh and publish", () => {
     builder.moved = true;
     builder.duringPublish = () =>
       tools.saveDraft({ ...ctx, source: "EDITOR" }, site.id, { ops: [{ op: "replace", address: "site/name", value: "Demo Salon & Spa" }] });
-    await expect(tools.publishChange(ctx, changeSetId, buildId, { name: "O", email: "o@test.invalid" })).rejects.toThrow(/changed since this preview/);
+    await expect(tools.publishChange(ctx, changeSetId, buildId)).rejects.toThrow(/changed since this preview/);
     const cs = await prisma.changeSet.findUniqueOrThrow({ where: { id: changeSetId } });
     expect(cs).toMatchObject({ status: "DRAFT", version: 2 });
+  });
+
+  it("moves the draft onto a Canopy push the builder found at publish, and builds it again", async () => {
+    const { ctx } = await siteAccount();
+    const { changeSetId, buildId } = await tools.proposeChange(ctx, { summary: "Haircut to $90", ops: PRICE });
+    await tools.refreshChange(ctx.accountId, changeSetId);
+    // Canopy pushed after the preview was built, and the owner pressed Publish on the page they had open.
+    builder.commit = "c".repeat(40);
+    builder.moved = true;
+    await expect(tools.publishChange(ctx, changeSetId, buildId)).rejects.toThrow(/changed since this preview/);
+    // The draft is still theirs, on the new commit, with a preview to look at again.
+    expect(await prisma.changeSet.findUniqueOrThrow({ where: { id: changeSetId } })).toMatchObject({ status: "DRAFT", baseCommit: "c".repeat(40), version: 2, error: null });
+    expect(builder.previews.at(-1)).toMatchObject({ baseCommit: "c".repeat(40), ops: [PRICE_OP] });
+    expect((await tools.getEditorChanges(ctx.accountId)).pending).toMatchObject({ id: changeSetId, summary: "Haircut to $90" });
+  });
+
+  it("says why when the draft no longer fits the push the builder found at publish", async () => {
+    const { ctx } = await siteAccount();
+    const { changeSetId, buildId } = await tools.proposeChange(ctx, { summary: "Haircut to $90", ops: PRICE });
+    await tools.refreshChange(ctx.accountId, changeSetId);
+    builder.commit = "c".repeat(40);
+    builder.moved = true;
+    // The push took the haircut off the menu.
+    (builder.content.services as Menu)[0].services = [{ id: "trim", name: "Trim", priceLabel: "$30" }];
+    await expect(tools.publishChange(ctx, changeSetId, buildId)).rejects.toThrow(/no longer fits/);
+    expect(await prisma.changeSet.findUniqueOrThrow({ where: { id: changeSetId } })).toMatchObject({ status: "FAILED" });
   });
 
   it("answers a publish the builder fails with a plain try-again, logged, and the change stays ready to publish", async () => {
@@ -597,14 +643,13 @@ describe("refresh and publish", () => {
       await tools.refreshChange(ctx.accountId, changeSetId);
       const { BuilderError, requestPublish } = await import("@/lib/builder-client");
       vi.mocked(requestPublish).mockRejectedValueOnce(new BuilderError("git push exited with 128"));
-      const author = { name: "O", email: "o@test.invalid" };
-      await expect(tools.publishChange(ctx, changeSetId, buildId, author)).rejects.toMatchObject({ message: BUILDER_FAILED.publish });
+      await expect(tools.publishChange(ctx, changeSetId, buildId)).rejects.toMatchObject({ message: BUILDER_FAILED.publish });
       expect(loggedEvents(logged, "builder_publish_failed")).toEqual([
         { event: "builder_publish_failed", slug: site.slug, changeSetId, message: "git push exited with 128" },
       ]);
       expect(await prisma.changeSet.findUniqueOrThrow({ where: { id: changeSetId } })).toMatchObject({ status: "PREVIEWED", error: null });
       // Trying again is all it takes.
-      expect(await tools.publishChange(ctx, changeSetId, buildId, author)).toEqual({ commit: "b".repeat(40) });
+      expect(await tools.publishChange(ctx, changeSetId, buildId)).toEqual({ commit: "b".repeat(40) });
     } finally {
       logged.mockRestore();
     }
@@ -620,7 +665,7 @@ describe("refresh and publish", () => {
       builder.commit = "b".repeat(40);
       (builder.content.services as Menu)[0].services[0].priceLabel = "$90";
     };
-    await tools.publishChange(ctx, changeSetId, buildId, { name: "O", email: "o@test.invalid" });
+    await tools.publishChange(ctx, changeSetId, buildId);
 
     // What went live is recorded as it was sent: the price, and not the name.
     expect(builder.publishes[0].ops).toEqual([PRICE_OP]);
@@ -681,7 +726,6 @@ describe("refresh and publish", () => {
   it("runs the guardrails again at publish, so a rule added since the draft was saved applies to it", async () => {
     const { ctx, site } = await siteAccount();
     const editor = { ...ctx, source: "EDITOR" as const };
-    const author = { name: "O", email: "o@test.invalid" };
     const previewed = async (op: Record<string, unknown>) => {
       const saved = await tools.saveDraft(editor, site.id, { ops: [op] });
       await tools.refreshChange(ctx.accountId, saved.changeSetId!);
@@ -692,7 +736,7 @@ describe("refresh and publish", () => {
       // A lock added after the draft was saved.
       const named = await previewed({ op: "replace", address: "site/name", value: "Demo Salon & Spa" });
       await prisma.site.update({ where: { id: site.id }, data: { lockedFields: { push: "site/name" } } });
-      await expect(tools.publishChange(ctx, named.changeSetId, named.buildId, author)).rejects.toMatchObject({
+      await expect(tools.publishChange(ctx, named.changeSetId, named.buildId)).rejects.toMatchObject({
         message: expect.stringMatching(/locked/),
         outOfLane: true,
       });
@@ -704,7 +748,7 @@ describe("refresh and publish", () => {
       // A guide limit added after: refused too, and nothing went to the builder.
       const priced = await previewed(PRICE_OP);
       builder.guide = "---\nlimits:\n  services/*/services/*/priceLabel: 2\n---\n";
-      await expect(tools.publishChange(ctx, priced.changeSetId, priced.buildId, author)).rejects.toThrow(/2 characters or fewer/);
+      await expect(tools.publishChange(ctx, priced.changeSetId, priced.buildId)).rejects.toThrow(/2 characters or fewer/);
       expect(builder.publishes).toHaveLength(0);
 
       // A read that fails is a plain try-again, and the draft stays ready to publish.
@@ -712,9 +756,9 @@ describe("refresh and publish", () => {
       const announced = await previewed(ANNOUNCE_OP);
       const { BuilderError, fetchContent } = await import("@/lib/builder-client");
       vi.mocked(fetchContent).mockRejectedValueOnce(new BuilderError("git fetch exited with 128"));
-      await expect(tools.publishChange(ctx, announced.changeSetId, announced.buildId, author)).rejects.toMatchObject({ message: BUILDER_FAILED.read });
+      await expect(tools.publishChange(ctx, announced.changeSetId, announced.buildId)).rejects.toMatchObject({ message: BUILDER_FAILED.read });
       expect(await prisma.changeSet.findUniqueOrThrow({ where: { id: announced.changeSetId } })).toMatchObject({ status: "PREVIEWED" });
-      expect(await tools.publishChange(ctx, announced.changeSetId, announced.buildId, author)).toEqual({ commit: "b".repeat(40) });
+      expect(await tools.publishChange(ctx, announced.changeSetId, announced.buildId)).toEqual({ commit: "b".repeat(40) });
     } finally {
       logged.mockRestore();
     }
@@ -830,10 +874,10 @@ describe("saveDraft (the canvas)", () => {
     builder.buildStatus = "running";
     const v2 = await tools.saveDraft(ctx, site.id, { ops: price("$90") });
     expect(await prisma.changeSet.findUniqueOrThrow({ where: { id: v1.changeSetId! } })).toMatchObject({ status: "DRAFT", version: 2 });
-    await expect(tools.publishChange(ctx, v1.changeSetId!, v2.buildId!, { name: "O", email: "o@test.invalid" })).rejects.toThrow(/finished preview/);
+    await expect(tools.publishChange(ctx, v1.changeSetId!, v2.buildId!)).rejects.toThrow(/finished preview/);
     builder.buildStatus = "succeeded";
     await tools.refreshChange(ctx.accountId, v1.changeSetId!);
-    await tools.publishChange(ctx, v1.changeSetId!, v2.buildId!, { name: "O", email: "o@test.invalid" });
+    await tools.publishChange(ctx, v1.changeSetId!, v2.buildId!);
     expect(builder.publishes).toMatchObject([{ buildId: v2.buildId }]);
   });
 
@@ -844,7 +888,7 @@ describe("saveDraft (the canvas)", () => {
     // A refresh that raced the second save: version 1's build, finished and latest.
     const stale = await prisma.build.create({ data: { siteId: site.id, changeSetId: v1.changeSetId, status: "SUCCEEDED", draftVersion: 1 } });
     await prisma.changeSet.update({ where: { id: v1.changeSetId! }, data: { status: "PREVIEWED" } });
-    await expect(tools.publishChange(ctx, v1.changeSetId!, stale.id, { name: "O", email: "o@test.invalid" })).rejects.toThrow(/finished preview/);
+    await expect(tools.publishChange(ctx, v1.changeSetId!, stale.id)).rejects.toThrow(/finished preview/);
     expect(builder.publishes).toHaveLength(0);
   });
 });
@@ -893,7 +937,6 @@ describe("the canvas and the preview page (PRD D47)", () => {
 
 describe("one person edits at a time (PRD D64)", () => {
   const price = (value: string) => [{ op: "replace", address: PRICE_AT, value }];
-  const author = { name: "O", email: "o@test.invalid" };
 
   /** A site with its owner, who is editing, and a second person on the account. */
   async function twoPeople() {
@@ -926,7 +969,7 @@ describe("one person edits at a time (PRD D64)", () => {
     await tools.refreshChange(jane.accountId, changeSetId);
 
     await expect(tools.proposeChange(bob, { summary: "Closed Monday", ops: ANNOUNCE })).rejects.toMatchObject({ heldBy: "Jane Doe" });
-    await expect(tools.publishChange(bob, changeSetId, buildId, author)).rejects.toMatchObject({ heldBy: "Jane Doe" });
+    await expect(tools.publishChange(bob, changeSetId, buildId)).rejects.toMatchObject({ heldBy: "Jane Doe" });
     await expect(tools.discardChange(bob, changeSetId)).rejects.toMatchObject({ heldBy: "Jane Doe" });
     await expect(tools.holdSite(bob)).rejects.toMatchObject({ heldBy: "Jane Doe" });
 
@@ -954,7 +997,7 @@ describe("one person edits at a time (PRD D64)", () => {
     await tools.saveDraft({ ...jane, source: "EDITOR" }, site.id, { ops: price("$90") });
     const { changeSetId, buildId } = await tools.proposeChange(jane, { summary: "Closed Monday", ops: ANNOUNCE });
     await tools.refreshChange(jane.accountId, changeSetId);
-    await tools.publishChange(jane, changeSetId, buildId, author);
+    await tools.publishChange(jane, changeSetId, buildId);
     expect(builder.publishes).toHaveLength(1);
   });
 
@@ -996,7 +1039,7 @@ describe("one person edits at a time (PRD D64)", () => {
     await lapse(site.id);
 
     // Bob looks it over and publishes it: recorded as hers to edit, his to publish.
-    await tools.publishChange(bob, first.changeSetId!, first.buildId!, author);
+    await tools.publishChange(bob, first.changeSetId!, first.buildId!);
     expect(await prisma.changeSet.findUniqueOrThrow({ where: { id: first.changeSetId! } })).toMatchObject({
       status: "PUBLISHED",
       updatedByUserId: jane.userId,
@@ -1124,7 +1167,7 @@ describe("one person edits at a time (PRD D64)", () => {
     // Between edits, with a draft: still hers.
     await expect(tools.saveDraft(bob, site.id, { ops: price("$95") })).rejects.toMatchObject({ heldBy: "Jane Doe" });
 
-    await tools.publishChange(jane, changeSetId, buildId, author);
+    await tools.publishChange(jane, changeSetId, buildId);
     expect(await hold.currentHold(site.id)).toBeNull();
 
     // Bob edits at once, then discards: free again.
@@ -1143,7 +1186,7 @@ describe("one person edits at a time (PRD D64)", () => {
       builder.commit = "b".repeat(40);
       (builder.content.services as Menu)[0].services[0].priceLabel = "$90";
     };
-    await tools.publishChange(jane, changeSetId, buildId, author);
+    await tools.publishChange(jane, changeSetId, buildId);
     expect(await hold.currentHold(site.id)).toMatchObject({ userId: jane.userId });
   });
 
@@ -1159,7 +1202,7 @@ describe("one person edits at a time (PRD D64)", () => {
     await tools.refreshChange(bob.accountId, changeSetId);
     // The preview finishing is not the site moving.
     expect((await tools.keepSiteHold({ ...bob, userId: bobId })).marker).toBe(drafted.marker);
-    await tools.publishChange(bob, changeSetId, buildId, author);
+    await tools.publishChange(bob, changeSetId, buildId);
 
     const back = await tools.keepSiteHold(jane);
     expect(back).toMatchObject({ by: null, mine: false, hasDraft: false });
@@ -1179,7 +1222,7 @@ describe("one person edits at a time (PRD D64)", () => {
     // Jane goes quiet; Bob publishes her draft.
     await tools.refreshChange(jane.accountId, first.changeSetId!);
     await lapse(site.id);
-    await tools.publishChange(bob, first.changeSetId!, first.buildId!, author);
+    await tools.publishChange(bob, first.changeSetId!, first.buildId!);
     // The published list names who published, not whose draft it was.
     const { recent } = await tools.getEditorChanges(jane.accountId, jane.userId);
     expect(recent[0].by).toEqual(expect.stringContaining("@test.invalid"));
@@ -1195,7 +1238,7 @@ describe("one person edits at a time (PRD D64)", () => {
       builder.commit = "b".repeat(40);
       (builder.content.services as Menu)[0].services[0].priceLabel = "$90";
     };
-    await tools.publishChange(jane, changeSetId, buildId, author);
+    await tools.publishChange(jane, changeSetId, buildId);
     const draft = await prisma.changeSet.findFirstOrThrow({ where: { siteId: site.id, status: { in: ["DRAFT", "PREVIEWED"] } } });
     expect(draft).toMatchObject({ createdByUserId: jane.userId, updatedByUserId: jane.userId, publishedByUserId: null });
   });
@@ -1289,9 +1332,10 @@ describe("a site's forms", () => {
     const { getUserForms } = await import("@/lib/data-access/forms");
     const { siteFormsTab } = await import("@/lib/site-forms/tab");
     const { ctx, user, site } = await formsSite([]);
-    expect(await siteFormsTab(ctx.accountId)).toEqual({ siteId: site.id, takesForms: true, drafts: [] });
+    expect(await siteFormsTab(ctx.accountId)).toEqual({ siteId: site.id, takesForms: true, inSite: [], drafts: [] });
     await tools.proposeChange(ctx, add(RIDE));
-    // The Forms tab has it from the draft on, before there is a row.
+    // The Forms tab has it from the draft on, before there is a row, and its card can open Quick Edit on it.
+    expect((await siteFormsTab(ctx.accountId))?.inSite).toEqual([RIDE.id]);
     expect((await siteFormsTab(ctx.accountId))?.drafts).toMatchObject([{ id: RIDE.id, title: RIDE.title, questions: [{ id: "name", type: "NAME" }, { id: "pace", type: "CHOOSE_ONE" }] }]);
     const everyone = await formEmails(ctx.accountId, RIDE.id);
     expect(everyone.people).toEqual([{ email: user.email, name: expect.any(String), confirmed: true }]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OUT_OF_LANE, pageResult, proposalResult, reachesPastForms, systemPrompt } from "./index";
+import { FORMS_ONLY, formNote, openedForm, OUT_OF_LANE, pageResult, proposalResult, reachesPastForms, systemPrompt } from "./index";
 import { BASE_RUNBOOK, INJECTION_REPLY } from "./runbook";
 
 describe("the system prompt", () => {
@@ -91,5 +91,23 @@ describe("a page's result", () => {
     expect(text).toContain("A line with none is part of the site Canopy built, and Canopy's to change.");
     expect(text).toContain("[pages/plans/hero/headline] Train with us\nUnlimited");
     expect(text).toContain("Pages it links to: /, /classes");
+  });
+});
+
+describe("a chat opened from a form's card", () => {
+  const content = { forms: [{ id: "spring-ride-2027", title: "Spring ride signup" }, { id: "waitlist", title: "Waitlist" }] };
+
+  it("tells the model which form, by what the site's content calls it", () => {
+    const form = openedForm(content, "waitlist");
+    expect(form).toEqual({ id: "waitlist", title: "Waitlist" });
+    expect(formNote(form!)).toBe(
+      `[The owner opened the form "Waitlist" (id waitlist in the forms collection) from its card in the Forms tab. Their request is about that form unless they say otherwise. ${FORMS_ONLY}]`,
+    );
+  });
+
+  it("names no form the site doesn't have", () => {
+    expect(openedForm(content, "not-a-form")).toBeNull();
+    expect(openedForm(content, null)).toBeNull();
+    expect(openedForm({ pages: [] }, "waitlist")).toBeNull();
   });
 });
