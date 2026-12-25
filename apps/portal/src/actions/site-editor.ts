@@ -78,8 +78,10 @@ export async function sendQuickEdit(input: {
   message: string;
   /** Set when quick edit opens from a field on the Editor's canvas. */
   scope?: QuickEditScope | null;
-  /** Set when quick edit opens from New form in the Forms tab. */
+  /** Set in the Forms tab's chat. */
   newForm?: boolean;
+  /** The form whose card it was opened from there, with the first message sent after it. */
+  form?: string | null;
   /** Photos the owner attached, by the ids the upload route gave (`/site-photos`). */
   photoIds?: string[];
 }): Promise<Result<{ conversationId: string; reply: string; changeSetId: string | null; helpRequest: HelpRequestView | null }>> {
@@ -90,7 +92,8 @@ export async function sendQuickEdit(input: {
       : null;
     const conversationId = input.conversationId ? String(input.conversationId) : null;
     const photoIds = Array.isArray(input.photoIds) ? input.photoIds.slice(0, 20).map(String) : [];
-    const result = await runQuickEdit(ctx, { conversationId, message: String(input.message ?? ""), scope, newForm: input.newForm === true, photoIds });
+    const form = input.form ? String(input.form) : null;
+    const result = await runQuickEdit(ctx, { conversationId, message: String(input.message ?? ""), scope, newForm: input.newForm === true, form, photoIds });
     if (result.changeSetId) revalidatePath("/quick-edit");
     return { success: true, ...result };
   } catch (err) {

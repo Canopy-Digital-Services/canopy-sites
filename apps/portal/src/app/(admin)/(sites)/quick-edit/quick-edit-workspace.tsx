@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { discardPendingChange } from "@/actions/site-editor";
 import { announceDraft } from "@/components/sites/draft-status";
-import { QuickEditChat } from "@/components/sites/quick-edit-chat";
+import { QuickEditChat, useChat, type RestoredChat } from "@/components/sites/quick-edit-chat";
 import { useDraftBuild, type DraftState } from "@/components/sites/use-draft-build";
 import { blockedNotice, SiteNotice, useSiteHold } from "@/components/sites/site-hold";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -25,12 +25,15 @@ type Recent = { id: string; summary: string; publishedAt: string | null; by: str
 export function QuickEditWorkspace({
   siteId,
   examples,
+  restored,
   pagesCard,
   pending,
   recent,
   sentRequests,
 }: {
   siteId: string;
+  /** The chat this person left here, when it isn't over. */
+  restored: RestoredChat | null;
   /** Example requests from the site's own content (src/lib/quick-edit/examples.ts), streamed with it. */
   examples: Promise<string[]>;
   /** Streamed by the server: listing pages waits on the site's content. */
@@ -48,6 +51,7 @@ export function QuickEditWorkspace({
   const hold = useSiteHold();
   const blocked = blockedNotice(hold);
   const previewHref = `/preview/${siteId}`;
+  const chat = useChat(restored);
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="min-w-0">
@@ -59,6 +63,7 @@ export function QuickEditWorkspace({
             </CardHeader>
             <QuickEditChat
               examples={examples}
+              chat={chat}
               label="How can I help?"
               previewHref={previewHref}
               pendingId={pending?.id ?? null}

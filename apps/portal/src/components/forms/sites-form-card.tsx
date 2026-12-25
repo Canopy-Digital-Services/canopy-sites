@@ -4,6 +4,7 @@ import type { FieldType, Prisma } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { EditFormButton } from "@/components/forms/forms-chat";
 import { CopyLinkButton } from "@/components/forms/copy-link-button";
 import { FormPicture } from "@/components/forms/form-picture";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -30,7 +31,19 @@ export function FormStateBadge({ state }: { state: FormState }) {
  * An operator acting as the client (`canBuild`) also gets the way into the
  * builder, for a form that isn't built in the site's content.
  */
-export function SitesFormCard({ form, canBuild, link }: { form: SitesForm; canBuild: boolean; /** Where the form is on the site, for one the owner shares. */ link?: string | null }) {
+export function SitesFormCard({
+  form,
+  canBuild,
+  link,
+  editId,
+}: {
+  form: SitesForm;
+  canBuild: boolean;
+  /** Where the form is on the site, for one the owner shares. */
+  link?: string | null;
+  /** The form's id in the site's content, when Quick Edit can change it there. */
+  editId?: string | null;
+}) {
   return (
     <Card className="relative gap-0 overflow-hidden py-0 transition-shadow hover:shadow-md">
       <div aria-hidden className="relative aspect-[16/10] overflow-hidden bg-muted">
@@ -59,38 +72,44 @@ export function SitesFormCard({ form, canBuild, link }: { form: SitesForm; canBu
             {form.state ? <FormStateBadge state={form.state} /> : null}
           </p>
         </div>
-        {link ? <CopyLinkButton link={link} className="relative z-10" /> : null}
-        {canBuild && !form.siteId ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon-sm" className="relative z-10" aria-label="Edit form" asChild>
-                <Link href={`/forms/${form.id}?mode=edit`}>
-                  <Pencil className="h-4 w-4" />
-                </Link>
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Edit form</TooltipContent>
-          </Tooltip>
-        ) : null}
+        <div className="flex shrink-0 gap-1">
+          {link ? <CopyLinkButton link={link} className="relative z-10" /> : null}
+          {editId ? <EditFormButton form={{ id: editId, name: form.name }} /> : null}
+          {canBuild && !form.siteId ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon-sm" className="relative z-10" aria-label="Edit form" asChild>
+                  <Link href={`/forms/${form.id}?mode=edit`}>
+                    <Pencil className="h-4 w-4" />
+                  </Link>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Edit form</TooltipContent>
+            </Tooltip>
+          ) : null}
+        </div>
       </div>
     </Card>
   );
 }
 
 /** A form the owner is making, from the moment it is in the draft: it opens on its page in the preview, where it is published from. */
-export function DraftFormCard({ title, questions, previewHref }: { title: string; questions: Question[]; previewHref: string }) {
+export function DraftFormCard({ id, title, questions, previewHref }: { id: string; title: string; questions: Question[]; previewHref: string }) {
   return (
     <Card className="relative gap-0 overflow-hidden py-0 transition-shadow hover:shadow-md">
       <div aria-hidden className="relative aspect-[16/10] overflow-hidden bg-muted">
         <FormThumbnail title={title} questions={questions} />
       </div>
-      <div className="min-w-0 space-y-1 border-t px-4 py-3">
-        <a href={previewHref} target="_blank" rel="opener" className="block truncate text-base font-semibold tracking-tight after:absolute after:inset-0">
-          {title}
-        </a>
-        <p className="text-sm">
-          <FormStateBadge state="draft" />
-        </p>
+      <div className="flex items-start justify-between gap-2 border-t px-4 py-3">
+        <div className="min-w-0 space-y-1">
+          <a href={previewHref} target="_blank" rel="opener" className="block truncate text-base font-semibold tracking-tight after:absolute after:inset-0">
+            {title}
+          </a>
+          <p className="text-sm">
+            <FormStateBadge state="draft" />
+          </p>
+        </div>
+        <EditFormButton form={{ id, name: title }} />
       </div>
     </Card>
   );
