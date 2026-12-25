@@ -25,7 +25,7 @@ export async function operatorSite(siteId: string) {
  * (no access to the repo, no builder) is on the site page too, not only in a
  * toast.
  */
-export async function buildAndPublish(siteId: string, actorEmail: string): Promise<string> {
+export async function buildAndPublish(siteId: string): Promise<string> {
   const { site, ref } = await operatorSite(siteId);
   const build = await prisma.build.create({ data: { siteId: site.id, status: "RUNNING", startedAt: new Date() } });
   const fail = (error: string) =>
@@ -61,8 +61,6 @@ export async function buildAndPublish(siteId: string, actorEmail: string): Promi
     ops: [],
     baseCommit: commit,
     message: "Publish the repository as it is",
-    authorName: "Canopy",
-    authorEmail: actorEmail,
   });
   await prisma.site.update({ where: { id: site.id }, data: { contractVersion } });
   return commit;

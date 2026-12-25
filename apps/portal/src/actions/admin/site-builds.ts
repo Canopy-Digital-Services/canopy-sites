@@ -24,7 +24,7 @@ function failure(err: unknown): { error: string } {
 export async function publishSiteFromRepo(siteId: string): Promise<Result> {
   const session = await requireGlobalAdmin();
   try {
-    const commit = await buildAndPublish(siteId, session.user.email);
+    const commit = await buildAndPublish(siteId);
     console.log(JSON.stringify({ event: "publishSiteFromRepo", actorEmail: session.user.email, siteId, commit, at: new Date().toISOString() }));
     revalidatePath(`/operator/sites/${siteId}`);
     return { success: true, message: `Published ${commit.slice(0, 7)}.` };
@@ -45,7 +45,7 @@ export async function resetDemoSite(siteId: string): Promise<Result> {
       prisma.changeSet.deleteMany({ where: { siteId: site.id } }),
       prisma.conversation.deleteMany({ where: { siteId: site.id } }),
     ]);
-    const commit = await buildAndPublish(site.id, session.user.email);
+    const commit = await buildAndPublish(site.id);
     console.log(JSON.stringify({ event: "resetDemoSite", actorEmail: session.user.email, siteId, commit, at: new Date().toISOString() }));
     revalidatePath(`/operator/sites/${siteId}`);
     return { success: true, message: "The demo is back at its baseline and published." };
