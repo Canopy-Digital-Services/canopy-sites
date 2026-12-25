@@ -45,7 +45,7 @@ What the sites on the contract share (canopyds.com and Clients 1 to 3, read 2026
 |---|---|
 | Navigation, hours, and schedule views | No two sites share one. A menu is the design's, and hours are shown and grouped differently on each |
 | The image lookup | Five lines around Vite's `import.meta.glob`, which has to name the site's own folder, so the starter carries them |
-| The measure command (a guide's limits, rendered and checked) | After the starter: it saves time on each site and blocks none. Until then limits are measured by hand, as the Site Build Checklist says; one client site's repo has scripts to start from |
+| The measure command: renders the built site at 360 and 1440 px, writes or checks the guide's `limits` (each field at most one line past today's copy, or the longest in its list), and renders each list at its counts | After the starter: it saves time on each site and blocks none. Until then limits are measured by hand, as the Site Build Checklist says; one client site's repo has scripts to start from |
 | The build parity check | The starter's Tailwind setting (`source("..")`) prevents the one cause seen. The runbook's section 2, step 9 still compares the two builds before a site is linked |
 | A job that bumps the kit on every site | A handful of sites is a handful of commits. Worth building when a bump is a day's work |
 | The banner | Epic 63 builds it with its feature; it joins the kit by the rule above |
@@ -55,7 +55,7 @@ What the sites on the contract share (canopyds.com and Clients 1 to 3, read 2026
 1. **4.1**, the loader. Built.
 2. **4.2 and 4.3**, both taken from canopyds.com.
 3. **The kit's first release, and 4.5**, the starter.
-4. **4.4**, the build check. It needs contract 0.11.0 (the list mark and a list's fewest, Epic 67), so it follows the starter unless that is out first; a site made before it takes it by a version bump.
+4. **4.4**, the build check. It needs contract 0.11.0 (the list mark and a list's fewest, Epic 67), on `dev` and not released as of 2026-12-25, so it follows the starter unless that is out first; a site made before it takes it by a version bump.
 5. **4.6**, canopyds.com first: it is Canopy's own, so a mistake there reaches no client.
 
 ## 4. Requirements
@@ -92,7 +92,7 @@ An Astro integration that reads the built pages at the end of `astro build` and 
 - **Lists** (Epic 67, PRD D71). A list whose entries have marked fields on a page has a fewest and a most in the guide's `counts` (the most alone where it may be empty), and a list mark on the element holding them on a page that shows every entry; or it is fixed. Text that repeats and was never put in the content can't be seen here, and stays with the Site Build Checklist.
 - **Limits.** Each marked text field has a line in the guide's `limits`. One client site tests this today, and that its content files are formatted the way a publish writes them; both move here.
 - **An owner's edit never fails it.** The check runs on every publish, so each rule is about the template and the guide. Any edit the tool layer accepts must still pass, an emptied list included.
-- **It needs a site's locks and fixed lists in its guide** (`locked` and `fixed` in the front matter, beside `counts`): a build can't read the `Site` row. Both are facts of the design, so they move there and the portal reads them from the guide, which also ends setting them by hand in the operator view. The portal has to know the two keys before any guide has them, since a guide with a key it doesn't know is refused whole. The lock on contact facts that linking sets by default needs a home in the same change.
+- **It needs a site's locks and fixed lists in its guide** (`locked` and `fixed` in the front matter, beside `counts`): a build can't read the `Site` row, so without them it can't tell a fixed list from a forgotten one. Both are facts of the design, so they move there and the portal reads them from the guide, which also ends setting them by hand in the operator view. The portal has to know the two keys before any guide has them, since a guide with a key it doesn't know is refused whole. The lock on contact facts that linking sets by default needs a home in the same change.
 
 ### 4.5 The starter
 
