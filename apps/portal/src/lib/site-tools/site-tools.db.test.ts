@@ -597,7 +597,7 @@ describe("refresh and publish", () => {
     // Canopy pushed after the preview was built, and the owner pressed Publish on the page they had open.
     builder.commit = "c".repeat(40);
     builder.moved = true;
-    await expect(tools.publishChange(ctx, changeSetId, buildId, { name: "O", email: "o@test.invalid" })).rejects.toThrow(/changed since this preview/);
+    await expect(tools.publishChange(ctx, changeSetId, buildId)).rejects.toThrow(/changed since this preview/);
     // The draft is still theirs, on the new commit, with a preview to look at again.
     expect(await prisma.changeSet.findUniqueOrThrow({ where: { id: changeSetId } })).toMatchObject({ status: "DRAFT", baseCommit: "c".repeat(40), version: 2, error: null });
     expect(builder.previews.at(-1)).toMatchObject({ baseCommit: "c".repeat(40), ops: [PRICE_OP] });
@@ -612,7 +612,7 @@ describe("refresh and publish", () => {
     builder.moved = true;
     // The push took the haircut off the menu.
     (builder.content.services as Menu)[0].services = [{ id: "trim", name: "Trim", priceLabel: "$30" }];
-    await expect(tools.publishChange(ctx, changeSetId, buildId, { name: "O", email: "o@test.invalid" })).rejects.toThrow(/no longer fits/);
+    await expect(tools.publishChange(ctx, changeSetId, buildId)).rejects.toThrow(/no longer fits/);
     expect(await prisma.changeSet.findUniqueOrThrow({ where: { id: changeSetId } })).toMatchObject({ status: "FAILED" });
   });
 
