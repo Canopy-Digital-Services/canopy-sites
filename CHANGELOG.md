@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Sites: the Images tab, for a site with a gallery. An owner adds photos, frames each one in turn, orders them, changes their alt text (written for them at first), and replaces or removes one. The photo tool offers preset shapes there, unless the site's guide declares its gallery's shape
+- Sites: the Images tab, for a site with a gallery. An owner adds photos, frames each one in turn, orders them, changes their alt text (written for them at first), and replaces or removes one. The photo tool offers preset shapes there, unless the site's guide declares its gallery's shape. Unpublished changes show above the photos, with Preview beside them
 - Sites: staging. An operator turns it on from a site's page, and the client opens a private link to the site's in-progress branch, with no login to look. From the bar on each page they sign in to ask for a change, or, as the account's admin, to approve. Needs `STAGING_URL`, its DNS record, and its domain on the portal app
 - Sites: a site is linked before it launches, with no hostname. Until it has one, its editing tabs say so and link to the staged site
 - Sites: a Quick Edit chat is there again after a reload, in the Forms tab's pop-up too, until its draft is published or discarded or it has been idle for 12 hours
