@@ -17,7 +17,7 @@ import teamJson from "../content/team.json";
 export { field } from "@canopy/site-contract";
 export { cardById, sectionById } from "@canopy/site-kit";
 
-export const { site, pages, team, pageById, nav, phone, socialsOn } = loadContent({
+export const { site, pages, team, pageById, phone, social } = loadContent({
   site: siteJson,
   pages: pagesJson,
   team: teamJson,

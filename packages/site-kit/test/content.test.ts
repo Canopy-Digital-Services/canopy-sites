@@ -7,7 +7,6 @@ const site = {
   contact: { phone: "(555) 010-0199" },
   socials: [
     { id: "yelp", network: "yelp", url: "https://example.com/yelp" },
-    { id: "forum", network: "other", url: "https://example.com/forum" },
     { id: "instagram", network: "instagram", url: "https://example.com/ig", handle: "@harborstreet" },
   ],
 };
@@ -15,7 +14,6 @@ const pages = [
   {
     id: "home",
     path: "/",
-    navLabel: "Home",
     title: "Harbor Street Cycles",
     description: "Repairs and rentals.",
     sections: [{ id: "steps", cards: [{ id: "drop-off", title: "Drop it off" }] }],
@@ -44,17 +42,10 @@ describe("loadContent", () => {
     expect(() => pageById("repairs")).toThrow('no page with id "repairs"');
   });
 
-  it("lists the pages by menu label, or title where there is none", () => {
-    expect(loadContent({ site, pages }).nav).toEqual([
-      { href: "/", label: "Home" },
-      { href: "/rentals", label: "Rentals" },
-    ]);
-  });
-
-  it("gives the socials on the networks asked for, in content order", () => {
-    const { socialsOn } = loadContent({ site, pages });
-    expect(socialsOn("instagram", "yelp", "tiktok").map((s) => s.label)).toEqual(["Yelp", "Instagram"]);
-    expect(socialsOn("instagram")[0]).toMatchObject({ url: "https://example.com/ig", handle: "@harborstreet" });
+  it("finds a social by its network", () => {
+    const { social } = loadContent({ site, pages });
+    expect(social("instagram")?.handle).toBe("@harborstreet");
+    expect(social("tiktok")).toBeUndefined();
   });
 });
 
@@ -74,10 +65,14 @@ describe("phone", () => {
 });
 
 describe("sections and cards", () => {
-  it("are undefined when the content leaves them out", () => {
-    const home = loadContent({ site, pages }).pageById("home");
+  const home = loadContent({ site, pages }).pageById("home");
+
+  it("throws on a section the page doesn't have", () => {
+    expect(() => sectionById(home, "reviews")).toThrow('page "home" has no section with id "reviews"');
+  });
+
+  it("finds a card, or gives undefined for one that was removed", () => {
     expect(cardById(sectionById(home, "steps"), "drop-off")?.title).toBe("Drop it off");
     expect(cardById(sectionById(home, "steps"), "pick-up")).toBeUndefined();
-    expect(cardById(sectionById(home, "reviews"), "any")).toBeUndefined();
   });
 });

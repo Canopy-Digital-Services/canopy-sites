@@ -8,22 +8,10 @@ import {
   type SiteContent,
 } from "@canopy/site-contract";
 
+type Social = Site["socials"][number];
+
 /** The collections a site passed in, each present once valid. */
 type Loaded<K extends CollectionName> = { [N in K]-?: NonNullable<SiteContent[N]> };
-
-const NETWORK_LABELS = {
-  instagram: "Instagram",
-  facebook: "Facebook",
-  tiktok: "TikTok",
-  google: "Google",
-  yelp: "Yelp",
-  x: "X",
-  youtube: "YouTube",
-  pinterest: "Pinterest",
-} as const;
-
-/** A social network with a name to show, which is every one but "other". */
-export type NamedNetwork = keyof typeof NETWORK_LABELS;
 
 /**
  * The one way a site's templates read its content. Takes the site's
@@ -49,28 +37,27 @@ export function loadContent<K extends CollectionName>(raw: Record<K | "site" | "
       return page;
     },
 
-    /** Every page in content order, by its menu label. */
-    nav: pages.map((p) => ({ href: p.path, label: p.navLabel ?? p.title })),
-
     phone: site.contact.phone ? phoneForms(site.contact.phone) : undefined,
 
-    /** The site's socials on these networks, in content order, each with its network's name. */
-    socialsOn<N extends NamedNetwork>(...networks: N[]) {
-      return site.socials.flatMap((s) => {
-        const network = networks.find((n) => n === s.network);
-        return network ? [{ ...s, network, label: NETWORK_LABELS[network] }] : [];
-      });
+    social(network: Social["network"]): Social | undefined {
+      return site.socials.find((s) => s.network === network);
     },
   };
 }
 
-/** A page's section, or undefined when the content leaves it out (the template then skips it). */
-export function sectionById(page: Page, id: string): Section | undefined {
-  return page.sections.find((s) => s.id === id);
+/**
+ * A page's section. Sections are fixed on every site (PRD D50), so a missing
+ * one is a mistake in the repo and fails the build.
+ */
+export function sectionById(page: Page, id: string): Section {
+  const section = page.sections.find((s) => s.id === id);
+  if (!section) throw new Error(`src/content/pages.json: page "${page.id}" has no section with id "${id}"`);
+  return section;
 }
 
-export function cardById(section: Section | undefined, id: string): Card | undefined {
-  return section?.cards?.find((c) => c.id === id);
+/** A section's card, or undefined: an owner can remove a card unless the site fixes its list. */
+export function cardById(section: Section, id: string): Card | undefined {
+  return section.cards?.find((c) => c.id === id);
 }
 
 /**

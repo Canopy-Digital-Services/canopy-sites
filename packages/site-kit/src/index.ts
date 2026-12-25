@@ -1,1 +1,1 @@
-export { cardById, loadContent, sectionById, type NamedNetwork } from "./content.js";
+export { cardById, loadContent, sectionById } from "./content.js";

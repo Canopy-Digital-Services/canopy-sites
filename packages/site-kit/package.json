@@ -19,7 +19,7 @@
     "prepack": "npm run build"
   },
   "peerDependencies": {
-    "@canopy/site-contract": ">=0.9.0"
+    "@canopy/site-contract": ">=0.10.0"
   },
   "devDependencies": {
     "typescript": "^5.9.3"
