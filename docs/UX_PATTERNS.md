@@ -153,7 +153,15 @@ With `asChild`, put props on the element itself. A wrapper component breaks ref 
 <TooltipTrigger asChild><DragHandle dragHandleProps={…} /></TooltipTrigger>      // breaks
 ```
 
-**Disabled buttons** skip pointer events, so Radix never fires. Wrap in a focusable span:
+**A main button with nothing to do yet isn't shown.** In a dialog that starts empty it appears with the first change: Add photos has only Cancel until a photo is picked (Michael, 2026-12-25).
+
+**A main button that is there but has to wait says why, in its own label**, in two to four words: what it is waiting for ("Sending 2 photos…"), then what it will do ("Add 2 photos"). Nothing is added around it. A tooltip needs a hover, so on a phone it never shows and the owner has only a grey button. The label has to be readable, which the usual half opacity isn't: add `disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100`. Reference: `addLabel` in [add-photos.tsx](src/components/sites/add-photos.tsx). Three exceptions:
+
+- An icon button has no room for it.
+- The reason is already beside the button, such as an error under its field.
+- Several things can be missing at once, as in a form with empty fields: keep the button enabled, and have a click point at what is missing.
+
+**A tooltip on a disabled button** is for one a label can't serve that is used with a mouse, never the only place its reason is given. The button skips pointer events, so Radix never fires. Wrap it in a focusable span:
 
 ```tsx
 <TooltipTrigger asChild>
@@ -163,7 +171,7 @@ With `asChild`, put props on the element itself. A wrapper component breaks ref 
 </TooltipTrigger>
 ```
 
-Only when the disabled state has a reason worth showing. Loading and in-flight states need no tooltip. Reference: [publish-content.tsx](src/components/forms/publish-content.tsx) on a form with no fields, or at the `maxPublishedForms` cap.
+Loading and in-flight states need no tooltip. Existing example, from before the label rule: [publish-content.tsx](src/components/forms/publish-content.tsx) on a form with no fields, or at the `maxPublishedForms` cap.
 
 **On focus, a tooltip opens only when Tab or an arrow key moved focus there.** `TooltipTrigger` in [tooltip.tsx](src/components/ui/tooltip.tsx) goes by the last key pressed, so focus handed back by a list or dialog as it closes (Escape, a pick), or set from code, opens nothing; Radix's own trigger opens on every focus, which named the control the user had just used. Hover is unaffected.
 
@@ -395,7 +403,7 @@ Baseline-aligned, since it's a parenthetical to the title rather than a chip bes
 
 `PageHeader` ([page-header.tsx](src/components/patterns/page-header.tsx)): prefer its `backHref` (an ArrowLeft before the title) over a "Back to X" action button.
 
-`TopNavLayout` ([top-nav-layout.tsx](src/components/patterns/top-nav-layout.tsx)) is the admin and operator chrome: a bar from `md` up, and below it a hamburger opening a Sheet with the logo, nav, and user menu, which closes once the page it led to is showing. The `logo` slot renders in **both** places, so anything in it appears in both with no mobile handling. Sites accounts get `SitesNav` ([sites-nav.tsx](src/components/sites/sites-nav.tsx)) as its nav items (the account's tabs from `sitesTabsFor`: all of them, with Images only while the site has a gallery), the current section `variant="secondary"` with `aria-current="page"` (the same soft highlight as a pressed `ToggleGroup` option); Forms-only accounts get none. Sites accounts also get `DraftStatus` ([draft-status.tsx](src/components/sites/draft-status.tsx)) at the start of the user menu slot: the draft's state as dot plus text, Discard behind `ConfirmDialog`, and Preview, which opens the preview page in a new tab, the only place to publish (PRD D47). Anything that changes the draft calls `announceDraft("changed")` so the chrome catches up at once, and `announceDraft("published")` after a publish or discard.
+`TopNavLayout` ([top-nav-layout.tsx](src/components/patterns/top-nav-layout.tsx)) is the admin and operator chrome: a bar from `md` up, and below it a hamburger opening a Sheet with the logo, nav, and user menu, which closes once the page it led to is showing. The `logo` slot renders in **both** places, so anything in it appears in both with no mobile handling. Sites accounts get `SitesNav` ([sites-nav.tsx](src/components/sites/sites-nav.tsx)) as its nav items (the account's tabs from `sitesTabsFor`: all of them, with Images only while the site has a gallery), the current section `variant="secondary"` with `aria-current="page"` (the same soft highlight as a pressed `ToggleGroup` option); Forms-only accounts get none. Sites accounts also get `DraftStatus` ([draft-status.tsx](src/components/sites/draft-status.tsx)) at the start of the user menu slot: the draft's state as dot plus text, Discard behind `ConfirmDialog`, and Preview, which opens the preview page in a new tab, the only place to publish (PRD D47). Anything that changes the draft calls `announceDraft("changed")` so the chrome catches up at once, and `announceDraft("published")` after a publish or discard. The draft is read once, by `DraftProvider` round the whole admin shell. **On a phone the chrome's copy is inside the menu**, so a page whose changes save as they are made shows `DraftRow` beside what was changed: the same dot, words, and Preview, from the same state (the Images tab).
 
 **Asking Canopy (PRD D34).** A request Quick Edit drafts shows as `HelpRequestCard` ([help-request-card.tsx](src/components/sites/help-request-card.tsx)) under the reply that offered it, in Quick Edit's chat and the canvas popover alike: the owner's words, a primary send button and a ghost Not now, then dot plus text once sent. What was sent, and the operator's `/operator/requests`, list each request with dot plus status.
 
