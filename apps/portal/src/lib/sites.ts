@@ -31,7 +31,7 @@ const ADDRESS_PATTERN = /^([a-z][A-Za-z0-9]*)(?:\/(?:[A-Za-z0-9_-]+|\*))*$/;
 // The repo URL shape the builder accepts (apps/builder/src/git.ts).
 const GITHUB_REPO = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/;
 
-/** What the operator types to link a live site (PRD D49). */
+/** What the operator types to link a site (PRD D49). */
 export type LinkSiteInput = {
   email: string;
   /** What the owner is called to the other people on the account (PRD D63). Optional. */
@@ -153,7 +153,8 @@ function parseHostnames(values: string[]): { hostnames: string[]; error?: string
   return { hostnames };
 }
 
-function branchError(branch: string): string | undefined {
+/** Why a branch name can't be one the builder checks out, or undefined. */
+export function branchError(branch: string): string | undefined {
   if (!branch) return "Branch is required";
   if (branch.length > SITE_BRANCH_MAX_LENGTH) return `Branch must be ${SITE_BRANCH_MAX_LENGTH} characters or fewer`;
   if (!BRANCH_PATTERN.test(branch) || branch.includes("..") || branch.endsWith(".lock")) {
@@ -183,7 +184,7 @@ function firstDuplicate(values: string[]): string | undefined {
   return values.find((v, i) => values.indexOf(v) !== i);
 }
 
-/** Validates and normalizes the Link a site form. A linked site is live, so it has a production hostname. */
+/** Validates and normalizes the Link a site form. A site linked before it launches has no production hostname yet. */
 export function parseLinkSite(input: LinkSiteInput): Parsed<LinkSite, LinkSiteInput> {
   const email = input.email.trim().toLowerCase();
   const ownerName = parsePersonName(input.ownerName);
@@ -206,7 +207,7 @@ export function parseLinkSite(input: LinkSiteInput): Parsed<LinkSite, LinkSiteIn
           ? "Enter a GitHub repository URL, such as https://github.com/owner/repo"
           : undefined,
     slug: slugError(slug),
-    productionHostnames: hostnamesError ?? (hostnames.length === 0 ? "Add the site's hostname" : undefined),
+    productionHostnames: hostnamesError,
     umamiWebsiteId: umamiError(umamiWebsiteId),
   };
   const found = stripEmpty(errors);

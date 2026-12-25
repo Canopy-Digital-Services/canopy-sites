@@ -6,7 +6,7 @@
  */
 
 import { prisma } from "@/lib/db";
-import type { MembershipRole } from "@prisma/client";
+import type { MembershipRole, Prisma } from "@prisma/client";
 import type { SessionContext } from "@/lib/session";
 
 export class MultipleMembershipsError extends Error {
@@ -78,14 +78,19 @@ export async function ownMembershipId(session: SessionAccess, accountId: string)
   return membership?.id ?? null;
 }
 
-/** The email of the account's first owner, or null when it has none. */
-export async function getAccountOwnerEmail(accountId: string): Promise<string | null> {
+/** The account's admin (PRD D63): its first owner, or null when it has none. */
+export async function getAccountOwner(accountId: string): Promise<{ id: string; name: string | null; email: string } | null> {
   const owner = await prisma.membership.findFirst({
     where: { accountId, role: "OWNER" },
     orderBy: { createdAt: "asc" },
-    select: { user: { select: { email: true } } },
+    select: { user: { select: { id: true, name: true, email: true } } },
   });
-  return owner?.user.email ?? null;
+  return owner?.user ?? null;
+}
+
+/** The email of the account's first owner, or null when it has none. */
+export async function getAccountOwnerEmail(accountId: string): Promise<string | null> {
+  return (await getAccountOwner(accountId))?.email ?? null;
 }
 
 /** Lowercased emails of every user who can sign in to the account. */
@@ -95,6 +100,17 @@ export async function listAccountMemberEmails(accountId: string): Promise<string
     select: { user: { select: { email: true } } },
   });
   return rows.map((r) => r.user.email.trim().toLowerCase());
+}
+
+/**
+ * Deletes users. Their conversations go first, in a statement of their own:
+ * left to the user's cascade, Postgres refuses the delete of anyone who
+ * changed a site in a chat, because their change still names the chat when it
+ * checks the row (change_sets has a SET NULL key to each).
+ */
+export async function deleteUsers(tx: Prisma.TransactionClient, userIds: string[]): Promise<void> {
+  await tx.conversation.deleteMany({ where: { userId: { in: userIds } } });
+  await tx.user.deleteMany({ where: { id: { in: userIds } } });
 }
 
 /**
@@ -120,8 +136,6 @@ export async function deleteAccountAndSoleMembers(accountId: string): Promise<vo
       .map((m) => m.userId);
 
     await tx.account.delete({ where: { id: accountId } });
-    if (soleMemberIds.length > 0) {
-      await tx.user.deleteMany({ where: { id: { in: soleMemberIds } } });
-    }
+    await deleteUsers(tx, soleMemberIds);
   });
 }

@@ -127,9 +127,18 @@ describe("linkSite (PRD D49)", () => {
     expect(await prisma.user.count({ where: { email: "owner@example.com" } })).toBe(0);
   });
 
+  it("links a site that hasn't launched, with no hostname, beside another with none", async () => {
+    await signInAsAdmin();
+    const { account } = await createAccount({ planCode: "SITES" });
+    await insertSite(account.id, { productionHostnames: [] });
+    const result = await linkSite({ ...thistle, productionHostnames: [""] });
+    expect(result).toMatchObject({ success: true });
+    expect(await prisma.site.findUniqueOrThrow({ where: { slug: "thistle" } })).toMatchObject({ productionHostnames: [] });
+  });
+
   it("refuses input in the wrong shape before touching the database", async () => {
     await signInAsAdmin();
-    const result = await linkSite({ ...thistle, repoUrl: "https://gitlab.com/x/y", productionHostnames: [] });
+    const result = await linkSite({ ...thistle, repoUrl: "https://gitlab.com/x/y", productionHostnames: ["https://thistle.example"] });
     expect(result).toHaveProperty("fieldErrors.repoUrl");
     expect(result).toHaveProperty("fieldErrors.productionHostnames");
     expect(await prisma.user.count()).toBe(1);

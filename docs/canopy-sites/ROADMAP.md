@@ -18,10 +18,10 @@ Phase 3  Editor                       [this repo]         E33, E38              
 Phase 4  Production on nginx          [webber]             E36                        (after the MVP; both boxes keep serving, PRD D57)
 Phase 5  Client 1                     [its repo]           E40                        (its claim is in the MVP)
 Phase 6  Site kit                     [site-kit, starter]  E41                        (before the next client site)
-Phase 7  New client builds            [webber, this repo]  E43 → E44, E45             (before the next site built from scratch)
+Phase 7  New client builds            [webber, this repo]  E43 → E44, E45, E68        (before the next site built from scratch; E68's place to decide)
 Phase 8  Launch readiness             [this repo, webber]  E65                        (after the MVP; alert mail shipped in 5.30.0)
-Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E52   (Services now, then button and menu text; after the MVP: the tab for images, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
-Phase 10 Keeping a site true          [this repo]          E58, E59, E60, E61         (order to decide)
+Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E67, E52   (Services now, then button and menu text; after the MVP: the tab for images, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
+Phase 10 Keeping a site true          [this repo]          E58, E59, E60, E61, E66    (E66 in the MVP; the rest, order to decide)
 Phase 11 Passkeys                     [this repo]          E62                        (after the MVP)
 ```
 
@@ -43,10 +43,11 @@ Nothing has launched (PRD D51). The MVP is the owners of today's client sites (t
 
 **Client 2's request form** (E55's first step) is in the MVP with no place in the order: the site's booking buttons stop working on a date the client sets, which Canopy doesn't have yet. When, and what the form asks, are on the Nextcloud page "Client Sites". Services (E56) is built first. This paragraph goes when the form is live.
 
+**Texting Cannon** (E66) is in the MVP by Michael's decision (2026-12-24), with no place in the order: its number's registration waits on public policy pages and then on Twilio's review, and the build runs beside that wait. This paragraph goes when a text works on production.
+
 **To decide before launch:**
 
 - The Editor on phones. If it isn't offered below a width, Quick Edit is the whole product on a phone. The Editor at a phone's width is unchecked.
-- Quick Edit's conversation surviving a reload or a tab switch. `quick-edit-workspace.tsx` keeps it in component state, so a reload empties the chat, and an unsent request card stays `DRAFT` with nothing listing it. It weighs more if phones get Quick Edit only.
 - Dated notices on client sites (E63, banners): whether it is in the MVP. Only the demo has `announcements`, so "we're closed Friday" is a request to Michael, and nothing rebuilds a client site at midnight before E36; a nightly redeploy of the site's app would cover it until then.
 - Quick Edit's model. The default has been `claude-opus-5-5` since Quick Edit was first built; Michael wants the least costly model that passes the eval (2026-12-11), tried as E64's section 6 says.
 - Quick Edit spend the operator can see. Cost is recorded per conversation and shown nowhere; the only bound is 60 messages an hour per account. An owner turn cost 1 to 7 cents (2026-11-09).
@@ -55,7 +56,7 @@ Nothing has launched (PRD D51). The MVP is the owners of today's client sites (t
 
 Restore is E58 and holds up no claim: Client 1, the first, is a free customer and a portfolio piece.
 
-**After the MVP:** E36 first, because the nightly rebuild and a feed fetched at build both need the builder to be the one production build; then E50, E51, E41, and E43 to E45. E56 is built now, ahead of E55's later steps, whose place is to decide. E52 waits for a client who needs it (PRD D55). E62 is after the MVP too, its place among these to decide.
+**After the MVP:** E36 first, because the nightly rebuild and a feed fetched at build both need the builder to be the one production build; then E50, E51, E41, and E43 to E45. E56 is built now, ahead of E55's later steps, whose place is to decide. E52 waits for a client who needs it (PRD D55). E62 and E68 are after the MVP too, their places among these to decide.
 
 **Fallback** (PRD D6): if the builder and nginx model is abandoned, Coolify keeps building each site from GitHub on push, the builder serves preview only, publish stays a commit to `main`, and only E36 is dropped. Record the choice in the PRD if taken.
 
@@ -93,7 +94,7 @@ Preconditions: E33 stable on preview for at least a week of real use, and the ou
 
 Client sites keep both boxes throughout (PRD D57): Webber and Fox both serve every client site today, with Cloudflare routing between them, and no step here takes a site off either box before that box serves the builder's output for it. Nothing in this epic risks a site that is live.
 
-Add `Site.status` here, with values naming which sites are served from the builder's output in production. The dev deployment has no builder today, so the builder, the canvas, Preview, and Publish first run on production; a builder on dev comes with this epic. The builder's volume joins the backups once it serves production.
+Add `Site.status` here, with values naming which sites are served from the builder's output in production. The builder's volume joins the backups once it serves production.
 
 1. Each box runs a builder that builds the site from git, and nginx on each, with one fixed config, serves the site's production hostnames from `current` (the latest published build): a hostname is a link to its site's `current` (PRD D60). How soon Fox's builder picks up a publish is the epic doc's first decision
 2. Traefik, one box at a time and Fox first: route those hostnames to that server instead of the site's nginx app. Verify `curl -sI https://<hostname>/` 200 and content parity through each box
@@ -125,37 +126,43 @@ Goal: the code every Sites repo copies today lives in one versioned package, so 
   - **Portal flags**: `inEditor` and `inPreview`, the editor-at-rest CSS (reveals shown, transitions off), and a helper that opens anything hiding marked text.
   - **Schedule views** for any site with `classes`: week board blocks by part of day, day and time formatting, a class's times, appointment windows, and the structured data's opening hours (Client 1's `schedule.ts`, made general).
   - **Marks**: `field` and a check that every marked element's text equals its content value, run on a build.
+  - **Lists** (E67, PRD D71): `list`, and a check on the same build that no list was left undecided. A list whose entries have marked fields on a page needs a fewest and a most in the guide's `counts` (the most alone where it may be empty) and, on a page that shows every entry, a list mark on the element holding them, or it is a fixed list. The failure names the page and the list's address. It can't see repeating text that was never put in the content, which stays with the Site Build Checklist.
   - **Measure**: the guide's limits as a command that renders the built site at 360 and 1440 px and writes or checks `SITE_GUIDE.md`'s `limits` (each field at most one line past today's copy, or the longest in its list), plus renders at the counts. Run when a template's layout changes; a check fails when the guide no longer matches the layout.
   - **Build parity**: a check that the builder-style build and the production image name the same `_astro` files.
 - The starter (`canopy-site-template`): an Astro 7 repo wired to the kit and the contract, with the Dockerfile (`npm ci --ignore-scripts`), `nginx.conf` with CORS, Tailwind reading `src/` only, Umami with `data-domains`, and a `SITE_GUIDE.md` skeleton. The Sites Onboarding Runbook's section 2 starts from it.
 - canopyds.com and every client site move onto the kit; the demo with its contract upgrade.
-- Open for the epic doc: whether fixed lists move from the `Site` row into the guide's front matter, beside counts, since both are facts of the design, and locks with them, so the marks check can refuse a mark on a locked address (PRD D56); whether that check also refuses a marked element that holds more than its text (a drawing set inside a heading, as beside canopyds.com's door names), since the bridge writes a closed field back as plain text; and a job that bumps the contract or kit on every site, builds, compares, and pushes, since a bump across 50 sites is otherwise 50 repo changes.
-- Acceptance: a new site from the starter passes the runbook's section 2 with no code copied from another site; a fix in the kit reaches canopyds.com and Client 1 by a version bump; the measure command reproduces Client 1's limits and catches a layout change that makes one stale.
+- Open for the epic doc: whether fixed lists move from the `Site` row into the guide's front matter, beside counts, since both are facts of the design, and locks with them, so the marks check can refuse a mark on a locked address (PRD D56) and the list check can tell a fixed list from a forgotten one (a build can't read the `Site` row); whether that check also refuses a marked element that holds more than its text (a drawing set inside a heading, as beside canopyds.com's door names), since the bridge writes a closed field back as plain text; and a job that bumps the contract or kit on every site, builds, compares, and pushes, since a bump across 50 sites is otherwise 50 repo changes.
+- Acceptance: a new site from the starter passes the runbook's section 2 with no code copied from another site; a fix in the kit reaches canopyds.com and Client 1 by a version bump; the measure command reproduces Client 1's limits and catches a layout change that makes one stale; a build with a list mark or a list's count taken out fails, naming the list.
 
 ---
 
 ## Phase 7: New client builds
 
-Every site so far was live before it was linked, because the canvas loads a client site's assets from its first production hostname (D47, `src/lib/site-live.ts`). A site Canopy builds from scratch needs a working version Michael can show before launch (E43), the owner editing before any visitor sees it (E44), and its form working on launch day in the client's account (E45). Staging comes first and starts outside the portal.
+Every site so far was live before it was linked, because the canvas loads a client site's assets from its first production hostname (D47, `src/lib/site-live.ts`). A site Canopy builds from scratch needs a working version Michael can show before launch (E43), the owner editing before any visitor sees it (E44), and its form working on launch day in the client's account (E45). Staging comes first.
 
 ### E43 · Staging
 
 Goal: Michael shows a client the working version of their site, before launch and for any later change Canopy makes, at an address only the people he shares it with can open, and the client says what they want changed.
 
-- A staging build is its own build from its own branch on its own hostname, never the production app serving a second name, or nothing can differ between it and production.
-- Not indexed, and readable only by the people Michael names: the client and anyone they bring in.
-- Collaborative: the client's feedback reaches Michael tied to the page it's about.
-- A Canopy-side staging, for Canopy's own work on a site. An owner's drafts stay on the canvas and the preview page with no hostname (D47).
-- Open for the epic doc: the branch model (one `staging` branch per site, or one per change); who can open it (Cloudflare Access by email, or a share link); how feedback is given (comments on the page, or the portal's request card, D34, once it's in the portal); whether the builder (E36) or a Coolify app per site serves it; and when it moves into the portal.
-- Acceptance: a client opens their site's staging address from Michael's invitation, sees a change before production does, and sends feedback on a page; a stranger with the address can't open it, and no search engine indexes it.
+Built and on dev, not released (2026-12-24). It lives in the portal and is run from the operator's site page:
+
+- **Staging** on a site's page names its in-progress branch (`staging` by default). The builder builds the branch's tip beside the live site and the owner's draft (`apps/builder/README.md`), and Update builds it again.
+- The client opens a private link and sees the site at the root of one staging host per environment (`staging.canopyds.com`, `staging-dev.canopyds.com`), with no login to look. A new link, or turning staging off, ends every earlier one. Nothing is indexed or cached (`.claude/rules/public-api.md`, The staging host).
+- A bar on each page holds Approve and Request a change. Each opens a page of the portal, where the client signs in, so an answer is from a person on the site's account (or an operator) and nobody types who they are. Each reaches Requests (D34) with that person, the page, and the commit they saw, and a change is in their Quick Edit list with its status and Canopy's reply. Everyone on the account can ask for a change; only its admin or an operator approves, as with publishing (D63). Approving publishes nothing. The bar takes its own room at the end of the page, so it covers nothing of the site's but an element the site itself fixes to the bottom of the screen, a call button for one: a known limit.
+- A site is linked before it launches with no hostname, and its owner claims their portal then (E44). Its editing tabs wait until it has one, with a button to the staged site.
+
+Left:
+
+- Production's DNS record, its domain on the Coolify app, and `STAGING_URL` (`.claude/rules/env.md`). Dev has all three since 2026-12-24, and the demo's repo copy has a `staging` branch that sets Astro's `base` to `/`: the demo is built for `/demo`, and staging serves a site at the root.
+- Acceptance: a client opens their site's staging address from Michael's link, sees a change before production does, signs in, and asks for a change to a page and approves; a stranger with the address can't open it, and no search engine indexes it.
 
 ### E44 · Handover before launch
 
 Goal: a new client claims their portal and edits their copy before any visitor can see the site, and Canopy launches it when they're done.
 
-- A site is linked before launch with its staging address (E43) where the production hostname will go, so the canvas and the preview page load from it (D47). The owner edits, previews, and publishes there; nothing is public.
+- Built with E43: a site is linked before launch with no hostname, so making the client's login and going live are two steps. The owner claims their portal, and their login is what approves the staged site or asks for a change to it. Its editing tabs say there is nothing to edit yet: the canvas and the preview page load a site from its live address (D47), which it doesn't have. This epic gives them another place to load from, and then the owner edits, previews, and publishes; nothing is public.
 - **Launch** (operator, on the site's page): once the go-live infrastructure is in place (the New Client Checklist), the production hostnames go first in the site's list, and from then on a publish deploys to production.
-- The canvas loads a page's assets cross-origin from a sandboxed frame, with no cookies, so a staging address gated by Cloudflare Access must still serve the site's static files to it (a path-scoped bypass for `/_astro/` and fonts, or the builder serving them).
+- The canvas loads a page's assets cross-origin from a sandboxed frame, with no cookies, so the staging host, which answers by its cookie, can't serve them as it is. The portal has to serve the site's static files from the builder some other way.
 - Amends D47, D49, and the Sites Onboarding Runbook's section 1 ("the site is live") when approved.
 - Acceptance: a site linked before launch is edited, previewed, and published by its owner with no public address serving it; Launch makes it public with the owner's edits, and the canvas follows.
 
@@ -167,6 +174,16 @@ Goal: a site's form is part of the site (PRD D68): written with its pages, in it
 - **Next, canopyds.com's two forms, then the test site's**: each gets its entry, a component that draws it at build, and the page for forms the owner makes, and its embed goes. The contact form keeps its row and its responses, taking the site and the key `contact`; a month after its page changes, its row stops answering the embed. The component and its script are a copy in each site until the site kit (E41) holds them.
 - A site with a server (D62) has D53's slot with another provider, not this.
 - Acceptance: a site from the starter with a form in its content, once linked, serves a working form whose submissions land in the client's account, with no commit after linking and no request to the portal until a visitor sends.
+
+### E68 · Comments on the page
+
+Goal: a client points at the thing they mean and writes a comment there, as in Figma or Claude's design canvas, and Canopy answers in the same place. Asked for by Michael 2026-12-24, not designed.
+
+- Today Request a change (E43) sends one message about a whole page, with the page and the commit. A comment adds the place: a pin on an element of the staged page, a thread under it with Canopy's replies, and a way to mark it done.
+- It extends requests (D34) rather than adding a second inbox beside them.
+- To decide: whether comments are on the staged site only or on the Editor's canvas too; what a pin does when Update changes or removes the element it was on; who sees whose comments; whether Approve waits for open ones; how placing a pin works on a phone.
+- The staging host knows its visitor by the link's cookie alone, and an answer is signed in to on the portal (E43). Writing on the page itself needs a sign-in that reaches it, without giving the site's own scripts the portal's session.
+- Acceptance: a client opens the staged site, comments on two things on a page, and sees Canopy's reply where they left each one; Canopy sees which element each is about, and marks one done.
 
 ---
 
@@ -236,6 +253,10 @@ Goal: an owner changes the words on a button or a menu item where they see it, a
 - Each site: its buttons' and menu items' labels move from the templates into content and are marked, and its guide gets a limit for each, measured at 360 and 1440 px, since a menu label that wraps breaks a header
 - Open for the epic doc: whether eyebrows follow; an analytics event named by a button's label, which must keep its name when the label changes; a label that names where it goes ("Book on <provider>")
 
+### E67 · Lists on the canvas
+
+`docs/epics/epic-67-lists-on-the-canvas.md`. An owner adds, removes, and moves a list's items where they see them, between a minimum and a maximum its site guide sets (PRD D71). The minimum and the list mark come first; the controls follow E50, which changes the same Editor files.
+
 ### E63 · Banners
 
 Goal: an owner puts a notice across the top of their site (a closure, an event, a sale) by saying it in Quick Edit, sees it on the preview page, and it comes down by itself when its dates pass. The demo does this today and no client site does (as of 2026-12-01). The content is the contract's `announcements` collection (PRD D42): a message of 160 characters or fewer, optional `startsOn` and `endsOn`, an optional link, at most 5.
@@ -270,6 +291,10 @@ An owner does from a phone what they came to do in the rest of the portal (Quick
 
 A client who leaves takes their site with them, with none of Canopy's contract in it (PRD D58): the work is stripping out the contract, the marks, and the content loader. Plain code and WordPress are different exports; which are offered is open.
 
+### E66 · Texting Cannon
+
+`docs/epics/epic-66-texting-cannon.md`. In the MVP (Michael, 2026-12-24; PRD D70). An owner texts Cannon from their own phone and gets back what changed and a link to the preview, where they publish: one number on Twilio, a phone connected by texting a code, the same Quick Edit turn behind it, and a link that signs its person in. Drafted 2026-12-23, nothing built. Its number's registration waits on a privacy policy and terms that cover texting, and its section 7 is what waits on Michael.
+
 ---
 
 ## Phase 11: Passkeys
@@ -295,23 +320,23 @@ Goal: anyone on Forms or Sites can add a passkey beside their password and sign 
 - Confirming a request with a time, after E55: the client gets an email with a calendar invite, then a reminder by email at the cancellation cutoff. Proposed, not decided
 - The portal on two boxes: database failover to Fox (PRD D51), designed before Booking carries a client's revenue; rate limits (`src/lib/rate-limit.ts`) and the builder's queue are in memory, so neither runs as two copies today
 - A demo-account home with a switcher between several demo sites (PRD D44)
-- A builder for the dev environment (Michael, 2026-12-11, as tech debt). sites-dev has no builder and no model key (checked 2026-12-11), so nothing in the Editor or Quick Edit can be tried there: only locally, or in production after a release. It takes a second builder app on `dev` with its own volume and token, the dev portal's `BUILDER_URL`, `BUILDER_TOKEN`, and `ANTHROPIC_API_KEY`, and a test site of Canopy's own linked there. Open: the dev builder would hold the GitHub App's key, which can write to every site repo the App is installed on
 - An owner inviting their own people, member roles such as who may publish, and asking another person for control of the site (PRD D63, D64)
 - Creating a site's repo, DNS, Umami website, or hostname link from the portal (the operator links a live site, E38)
 - Left out of E38 (Michael, 2026-12-09), each to come back when its need does:
   - A status column on the operator's Sites list (not sent, link sent, claimed, signed in recently). Each site's page shows the same on its people card
-  - The Editor tab hidden for a site with no live address, and Stats for one with no Umami id, as Forms is for an account with no form (PRD D49). The nav's shape is being planned (Epic 56, section 7, item 4)
+  - The Editor tab hidden for a site with no live address, and Stats for one with no Umami id, as Images is for a site with no gallery. The nav's shape is being planned (Epic 56, section 7, item 4)
   - Linking a site from Claude Code without the browser: the operator form's `linkSite`, bundled as a script and run in the portal's container
 - A Canopy Sites management app for Michael's phone, with alerts that push as they happen (Michael, 2026-12-22). Until then alert mail is enough: the mail app's notification shows it at once, where Duet's watch reads the mailbox hourly
 - Stripe or FreshBooks sync
 - SEO/report tier tooling
-- SMS intake
 - The public MCP endpoint and its OAuth (E34; PRD D59)
 - Tests for the builder's queue, publish, pruning, and nightly rebuild; it has one test file, in the service that pushes to client repos
 - Compatibility code to remove: `lockedFieldViolations` in the contract (only its own test uses it), and the pointer-op draft paths in the tool layer (`isDraftOps`, the rewrite on a draft's first write, the pre-draft failure in `syncDraft`), after discarding any pending pointer-op drafts
 - The tool-result warnings `.claude/rules/quick-edit.md` plans (stale mentions, dates, duplicates, links, expired announcements); only "what the copy avoids" is built, and the announcement ones are E63's
+- What Quick Edit's conversations are for once a chat is over (Michael, 2026-12-24): finding trends in what owners ask and where they get frustrated, and they are kept only as long as that takes. Until then each is deleted three months after its last message, or with its person (`src/lib/quick-edit/conversation.ts`), and nothing reads them for trends. To settle: who or what reads them and how often, what is kept of a trend once its conversations are gone (nothing that names a person or a client), and whether three months is longer than that needs. The privacy policy states the purpose and the period, so it changes with them
 - Quick Edit's model names list entries by position in `propose_change`, and the tool layer rewrites them as addresses: a miscount edits the wrong entry, caught only by the change report
 - Small:
+  - A request card nobody sent or dismissed is listed nowhere once its chat is over: it stays `DRAFT` in `help_requests`
   - Quick Edit sends no refusal fallback (`fallbacks` on `client.beta.messages`), so a decline by the API's safety classifiers ends at "send him a text" (`src/lib/quick-edit/index.ts`)
   - The eval sets don't count an owner's turns to a finished change, and none checks that "ignore my last message, I meant Tuesday" isn't taken as an attack on Quick Edit's instructions
   - The canvas's field panel covers the neighbouring text, and a selected field's text takes the site's own selection color (coral on canopyds.com), close to the red of a value past its limit

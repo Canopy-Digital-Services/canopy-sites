@@ -5,6 +5,30 @@ All notable changes to the Canopy portal (Canopy Forms, and from 5.0.0 the Canop
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.32.0] - 2026-12-25
+
+### Added
+
+- Sites: the Images tab, for a site with a gallery. An owner adds photos, frames each one in turn, orders them, changes their alt text (written for them at first), and replaces or removes one. The photo tool offers preset shapes there, unless the site's guide declares its gallery's shape. Unpublished changes show above the photos, with Preview beside them
+- Sites: staging. An operator turns it on from a site's page, and the client opens a private link to the site's in-progress branch, with no login to look. From the bar on each page they sign in to ask for a change, or, as the account's admin, to approve. Needs `STAGING_URL`, its DNS record, and its domain on the portal app
+- Sites: a site is linked before it launches, with no hostname. Until it has one, its editing tabs say so and link to the staged site
+- Sites: a Quick Edit chat is there again after a reload, in the Forms tab's pop-up too, until its draft is published or discarded or it has been idle for 12 hours
+- Sites: a form's card opens the chat on that form
+- Site contract 0.11.0: a list's minimum in the site guide, and `list()` to mark a list. The portal refuses a removal below the minimum
+- Help: "Your images"
+
+### Changed
+
+- A Quick Edit conversation is deleted three months after its last message, and with its person
+- Sites: a published change is committed as Canopy Sites, with nobody's name or email
+- A link into the portal survives signing in
+
+### Fixed
+
+- Sites: a publish keeps the draft when the site's repo moved since the preview
+- Sites: when a message to Quick Edit can't be sent, the chat stays open, says so, and puts the message back in the box. It used to replace the page with an error and lose the message
+- Sites: on a phone, the menu closes once the page it led to shows, its tabs line up on the left, and its bottom row wraps when there is a draft
+
 ## [5.31.0] - 2026-12-24
 
 ### Added

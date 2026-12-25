@@ -5,13 +5,15 @@ import { getCurrentAccountId, requireAuth } from "@/lib/auth-utils";
 import { getAccountSite } from "@/lib/data-access/sites";
 import { builderConfigured } from "@/lib/builder-client";
 import { getContentView, getEditorChanges, getSiteEditing, ToolError } from "@/lib/site-tools";
-import { listOwnHelpRequests } from "@/lib/site-tools/help-requests";
+import { openChat } from "@/lib/quick-edit/conversation";
 import { exampleRequests } from "@/lib/quick-edit/examples";
 import { liveSite, liveUrl as liveAddress } from "@/lib/site-live";
 import { PageContent } from "@/components/patterns/page-content";
 import { PageHeader } from "@/components/patterns/page-header";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Button } from "@/components/ui/button";
+import { NotLiveYet } from "@/components/sites/not-live-yet";
+import { SentRequests } from "@/components/sites/sent-requests";
 import { SiteHoldProvider } from "@/components/sites/site-hold";
 import { QuickEditWorkspace } from "./quick-edit-workspace";
 import { PagesCard, PagesCardSkeleton, type EditorPage } from "./pages-card";
@@ -39,15 +41,21 @@ export default async function QuickEditPage() {
 
   // Where the site is live: /demo for the demo, a client site's production hostname (PRD D47).
   const live = liveSite(site);
-  const liveUrl = live ? liveAddress(live, "/").replace(/\/$/, "") : null;
-  const [changes, requests, held] = await Promise.all([
+  if (!live) {
+    return (
+      <NotLiveYet title="Quick Edit" siteId={site.id}>
+        <SentRequests accountId={accountId} />
+      </NotLiveYet>
+    );
+  }
+  const liveUrl = liveAddress(live, "/").replace(/\/$/, "");
+  const [changes, chat, editing] = await Promise.all([
     getEditorChanges(accountId, session.user.id),
-    listOwnHelpRequests(accountId),
+    openChat(accountId, session.user.id, "QUICK_EDIT"),
     // Who has the site as the page renders (PRD D64). Opening the page takes nothing: the site
     // becomes this person's when they send a message.
     getSiteEditing(accountId, session.user.id),
   ]);
-  const editing = held ?? { by: null, marker: "", hasDraft: false, draftBy: null, draftSummary: null };
   // Not awaited: reading content fetches from GitHub, so the page renders
   // at once and the pages list and the examples stream in.
   const view: Promise<ContentView | Error> = getContentView(accountId).catch((err: unknown) =>
@@ -62,20 +70,19 @@ export default async function QuickEditPage() {
         <PageHeader
           title="Quick Edit"
           actions={
-            liveUrl ? (
-              <Button variant="outline" asChild>
-                <a href={liveUrl} target="_blank" rel="noopener">
-                  View site
-                  <ExternalLink className="h-4 w-4" />
-                </a>
-              </Button>
-            ) : null
+            <Button variant="outline" asChild>
+              <a href={liveUrl} target="_blank" rel="noopener">
+                View site
+                <ExternalLink className="h-4 w-4" />
+              </a>
+            </Button>
           }
         />
         <SiteHoldProvider initial={editing}>
           <QuickEditWorkspace
             siteId={site.id}
             examples={examples}
+            restored={chat}
             pagesCard={
               <Suspense fallback={<PagesCardSkeleton />}>
                 <PagesCard pages={pages} liveUrl={liveUrl} />
@@ -100,13 +107,7 @@ export default async function QuickEditPage() {
               publishedAt: c.publishedAt?.toISOString() ?? null,
               by: c.by,
             }))}
-            requests={requests.map((r) => ({
-              id: r.id,
-              summary: r.summary,
-              status: r.status as "OPEN" | "DONE" | "DECLINED",
-              sentAt: r.sentAt?.toISOString() ?? null,
-              note: r.note,
-            }))}
+            sentRequests={<SentRequests accountId={accountId} />}
           />
         </SiteHoldProvider>
       </div>

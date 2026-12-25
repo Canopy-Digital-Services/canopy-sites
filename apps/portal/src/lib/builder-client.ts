@@ -1,4 +1,4 @@
-import type { ChangeOp, ContentIssue, RawContent } from "@canopy/site-contract";
+import { AssetPath, type ChangeOp, type ContentIssue, type RawContent } from "@canopy/site-contract";
 
 /**
  * The portal's client for apps/builder, an internal service reached over the
@@ -122,15 +122,54 @@ export function fetchBuild(slug: string, buildId: string) {
   return call<BuilderBuild>(`/v1/sites/${slug}/builds/${buildId}`);
 }
 
+/** Queues a build of `site.branch`, a site's in-progress branch, as its staging (ROADMAP E43); `fetchBuild` follows it. */
+export function requestStaging(site: BuilderSite, buildId: string) {
+  return call<{ id: string; status: string }>(`/v1/sites/${site.slug}/staging`, {
+    method: "POST",
+    body: JSON.stringify({ ...siteBody(site), buildId }),
+  });
+}
+
+/** Staging turned off: the builder stops serving its build. */
+export function dropStaging(slug: string) {
+  return call<{ ok: true }>(`/v1/sites/${slug}/staging`, { method: "DELETE" });
+}
+
+/**
+ * A commit's author is Canopy Sites, never a person (PRD D72): a site's
+ * history is permanent and leaves with its repo, so no name or email goes
+ * into it. Who published is the ChangeSet's `publishedByUserId`.
+ */
+const COMMIT_AUTHOR = { authorName: "Canopy Sites", authorEmail: "sites@canopyds.com" };
+
 export function requestPublish(
   site: BuilderSite,
-  args: { buildId: string; ops: ChangeOp[]; baseCommit: string; message: string; authorName: string; authorEmail: string; media?: BuilderMedia[] },
+  args: { buildId: string; ops: ChangeOp[]; baseCommit: string; message: string; media?: BuilderMedia[] },
 ) {
   return call<{ commit: string | null; log: string }>(`/v1/sites/${site.slug}/publish`, {
     method: "POST",
-    body: JSON.stringify({ ...siteBody(site), ...args }),
+    body: JSON.stringify({ ...siteBody(site), ...args, ...COMMIT_AUTHOR }),
     timeoutMs: 120_000,
   });
+}
+
+/** An image under the repo's src/assets as the site's branch has it, or null when it has none there. */
+export async function fetchAsset(site: BuilderSite, assetPath: string): Promise<Buffer | null> {
+  const base = process.env.BUILDER_URL;
+  const token = process.env.BUILDER_TOKEN;
+  if (!base || !token) throw new BuilderError("The site builder isn't configured in this environment.");
+  if (!AssetPath.safeParse(assetPath).success) return null;
+  const url = new URL(`/v1/sites/${site.slug}/assets/${assetPath}`, base);
+  url.searchParams.set("branch", site.branch);
+  let res: Response;
+  try {
+    res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000), cache: "no-store" });
+    if (res.ok) return Buffer.from(await res.arrayBuffer());
+  } catch (err) {
+    throw new BuilderError(`The site builder didn't respond (${(err as Error).name}).`);
+  }
+  if (res.status === 404) return null;
+  throw new BuilderError(`The site builder returned ${res.status}.`, undefined, res.status);
 }
 
 /** Force the branch back to a baseline tag (demo reset). */
@@ -154,12 +193,12 @@ export function isSiteFilePath(segments: string[]): boolean {
 }
 
 /**
- * A built file for the portal to pass through (the /demo and /canvas routes).
+ * A built file for the portal to pass through (the /demo and /canvas routes, and the staging host).
  * `segments` are the request path as the route's params give it, and are not
  * decoded again. The request is for a file under the site's view and nothing
  * else: any other path is a 404 here, and the builder is not asked.
  */
-export async function fetchSiteFile(slug: string, view: "current" | "preview", segments: string[]): Promise<Response> {
+export async function fetchSiteFile(slug: string, view: "current" | "preview" | "staging", segments: string[]): Promise<Response> {
   const base = process.env.BUILDER_URL;
   const token = process.env.BUILDER_TOKEN;
   const notFound = () => new Response("Not found", { status: 404 });

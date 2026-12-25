@@ -138,8 +138,10 @@ Before merging a release PR (CLAUDE.md, Git and deployment), once dev has deploy
 
 1. **Forms account:** sign up at `https://forms-dev.canopyds.com/signup`, sign out from the user menu (lands on `/login`), sign in again.
 2. **A form, end to end:** create a form, add a field, publish, submit the hosted `/f/<id>` link as a signed-out visitor, and see the submission in the form's Submissions.
-3. **Sites account:** move the throwaway account to the `SITES` plan in the dev database (the host in the dev app's `DATABASE_URL`; `ssh webber`, then `psql` in that container: `update accounts set "planCode"='SITES' where id = '<accountId>'`). Sign in on the Forms host: it offers "Go to Canopy Sites", which lands on `https://sites-dev.canopyds.com/quick-edit` with Quick Edit, Editor, Forms and Stats in the chrome. Sign out there. Dev has no builder, so the Editor's empty state is expected.
-4. **Clean up:** sign in on the Sites host, Account, Delete Account, Confirm. It lands on `/login?deleted=1`.
+3. **Sites account:** move the throwaway account to the `SITES` plan in the dev database (the host in the dev app's `DATABASE_URL`; `ssh webber`, then `psql` in that container: `update accounts set "planCode"='SITES' where id = '<accountId>'`). Sign in on the Forms host: it offers "Go to Canopy Sites", which lands on `https://sites-dev.canopyds.com/quick-edit` with Quick Edit, Editor, Forms and Stats in the chrome. Sign out there.
+4. **The demo, edited and published:** on the demo's account on sites-dev, change a line of text in the Editor, Preview it, Publish, and see it at `https://sites-dev.canopyds.com/demo`. Then change it back the same way. Change a line in Quick Edit and add a photo in Images the same way.
+5. **Staging:** as an operator, turn staging on for the demo from its site page, and open the link signed out. Request a change from the bar, signing in as someone on the account, and see it in Operator, Requests. Approve as the account's admin: the bar says who approved. Turn staging off, and the link stops working. The demo's branch is `staging`, in the copy of its repo that dev reads.
+6. **Clean up:** sign in on the Sites host, Account, Delete Account, Confirm. It lands on `/login?deleted=1`.
 
 Any step that fails holds the release until it is fixed, or until Michael decides to ship with it.
 

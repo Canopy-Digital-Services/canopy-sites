@@ -22,7 +22,7 @@ import { cropMaster, MediaError, modelView, preflight, sizeVerdict, slotFor, typ
  * A change names a staged photo as "upload:<id>" where the photo's path would
  * be. `placeUploads` turns that into a path under the repo's src/assets, so
  * the draft's ops hold only paths, like any other change, and the photos a
- * draft needs are the staged rows whose paths its ops name (`draftMedia`).
+ * draft needs are the staged rows whose paths its content names (`draftMedia`).
  *
  * Refusals are `MediaError`s worded for the owner; the tool layer
  * (index.ts) hands them on as its own.
@@ -36,8 +36,8 @@ export const uploadRef = (id: string) => `upload:${id}`;
 
 /** A photo no draft uses is kept this long, for the conversation it was sent in. */
 const UNUSED_MS = 24 * 60 * 60 * 1000;
-/** A site's gallery holds at most this many, so nobody needs more waiting. */
-const MAX_STAGED = 60;
+/** A full gallery's photos, and each of them framed once. */
+const MAX_STAGED = 120;
 
 export interface StagedPhoto {
   id: string;
@@ -65,6 +65,12 @@ export async function cropStaged(siteId: string, userId: string | null, sourceId
   const source = await prisma.siteMedia.findFirst({ where: { siteId, id: sourceId }, select: { bytes: true, name: true } });
   if (!source) throw new MediaError("That photo isn't here any more. Pick it again.");
   return keep(siteId, userId, await cropMaster(Buffer.from(source.bytes), crop), source.name);
+}
+
+/** The same, from a photo the site's repo has: cut from its own master, which isn't kept. */
+export async function cropPublished(siteId: string, userId: string | null, source: { bytes: Buffer; name: string }, crop: Crop): Promise<StagedPhoto> {
+  const master = await preflight(source.bytes);
+  return keep(siteId, userId, await cropMaster(master.bytes, crop), cleanName(source.name));
 }
 
 async function keep(siteId: string, userId: string | null, master: Master, name: string): Promise<StagedPhoto> {
@@ -116,9 +122,22 @@ export interface DraftPhoto {
   sha256: string;
 }
 
-/** The staged photos a draft's ops name: what its preview and its publish send the builder. */
-export async function draftMedia(siteId: string, ops: readonly ChangeOp[]): Promise<DraftPhoto[]> {
-  const paths = [...new Set(opStrings(ops).filter((s) => AssetPath.safeParse(s).success))];
+/**
+ * The staged photos a draft brings to the site: what its preview and its
+ * publish send the builder. Its ops may also name one that a later op took
+ * out again, which the builder refuses since the content doesn't name it, and
+ * one the site has already (taken out and put back in one draft), which the
+ * builder refuses since the repo has the file. `published` is the content
+ * the ops apply to, or null when it couldn't be read: every photo they name.
+ */
+export async function draftMedia(siteId: string, published: RawContent | null, ops: ChangeOp[]): Promise<DraftPhoto[]> {
+  const named = new Set(opStrings(ops).filter((s) => AssetPath.safeParse(s).success));
+  if (published && named.size > 0) {
+    const has = new Set(strings(published));
+    const ends = new Set(strings(applyChanges(published as Record<string, unknown>, ops)));
+    for (const path of named) if (has.has(path) || !ends.has(path)) named.delete(path);
+  }
+  const paths = [...named];
   if (paths.length === 0) return [];
   const rows = await prisma.siteMedia.findMany({ where: { siteId, path: { in: paths } }, select: { id: true, path: true, sha256: true } });
   return rows.map((r) => ({ id: r.id, path: r.path as string, sha256: r.sha256 }));
@@ -130,19 +149,25 @@ export async function mediaBytes(siteId: string, sha256: string): Promise<Buffer
   return row ? Buffer.from(row.bytes) : null;
 }
 
+/** The staged photo a change put at a path under src/assets, or null when the site has none there. */
+export async function stagedAt(siteId: string, assetPath: string): Promise<{ id: string; bytes: Buffer } | null> {
+  const row = await prisma.siteMedia.findFirst({ where: { siteId, path: assetPath }, select: { id: true, bytes: true } });
+  return row && { id: row.id, bytes: Buffer.from(row.bytes) };
+}
+
 /** The photos went live with their change: the repo has them now. */
 export async function forgetMedia(siteId: string, photos: DraftPhoto[]): Promise<void> {
   if (photos.length) await prisma.siteMedia.deleteMany({ where: { siteId, id: { in: photos.map((p) => p.id) } } });
 }
 
 /** Staged photos as the model is shown them (PRD D33): what each is, and a small copy to look at. */
-export async function photosForModel(siteId: string, ids: string[]): Promise<Array<StagedPhoto & { view: Buffer }>> {
+export async function photosForModel(siteId: string, ids: string[]): Promise<Array<StagedPhoto & { sha256: string; view: Buffer }>> {
   if (ids.length === 0) return [];
   const rows = await prisma.siteMedia.findMany({ where: { siteId, id: { in: ids.map(String) } } });
-  const out: Array<StagedPhoto & { view: Buffer }> = [];
+  const out: Array<StagedPhoto & { sha256: string; view: Buffer }> = [];
   for (const id of ids) {
     const row = rows.find((r) => r.id === id);
-    if (row) out.push({ id: row.id, name: row.name, width: row.width, height: row.height, view: await modelView(Buffer.from(row.bytes)) });
+    if (row) out.push({ id: row.id, name: row.name, width: row.width, height: row.height, sha256: row.sha256, view: await modelView(Buffer.from(row.bytes)) });
   }
   return out;
 }

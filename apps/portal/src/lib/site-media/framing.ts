@@ -29,6 +29,34 @@ export interface Size {
   height: number;
 }
 
+/** A shape a frame may take: width over height, or null for the photo's own, whichever way it is turned. */
+export type FrameShape = { w: number; h: number } | null;
+
+/** The shapes offered for a photo whose place has none of its own. */
+export const PRESETS: ReadonlyArray<{ label: string; shape: FrameShape }> = [
+  { label: "Original", shape: null },
+  { label: "Square", shape: { w: 1, h: 1 } },
+  { label: "4:3", shape: { w: 4, h: 3 } },
+  { label: "3:4", shape: { w: 3, h: 4 } },
+  { label: "16:9", shape: { w: 16, h: 9 } },
+];
+
+/** Width over height of a frame of `shape` round a photo turned so many times. */
+export function ratioOf(size: Size, shape: FrameShape, turns: Turns): number {
+  if (shape) return shape.w / shape.h;
+  const t = turnedSize(size, turns);
+  return t.width / t.height;
+}
+
+/** The long edge, in pixels, of the most of a photo a frame of `ratio` can keep. */
+export function longEdge(size: Size, ratio: number, turns: Turns): number {
+  const c = cover(turnedSize(size, turns), ratio);
+  return Math.max(c.width, c.height);
+}
+
+/** Whether a crop leaves the photo as it is. */
+export const isWhole = (crop: Crop) => crop.turns === 0 && crop.width > 0.9999 && crop.height > 0.9999;
+
 /** A photo just placed: upright, whole, centered. */
 export const CENTERED: Framing = { turns: 0, zoom: 1, cx: 0.5, cy: 0.5 };
 
@@ -48,8 +76,7 @@ function cover(size: Size, ratio: number): Size {
  * edge (the spot's floor, `slots.ts`). `size` is the photo as the server keeps it. Never under 1.
  */
 export function maxZoom(size: Size, ratio: number, turns: Turns, floor: number): number {
-  const c = cover(turnedSize(size, turns), ratio);
-  return Math.max(1, Math.max(c.width, c.height) / floor);
+  return Math.max(1, longEdge(size, ratio, turns) / floor);
 }
 
 /** A framing brought inside what the photo allows: zoom between 1 and `max`, and the photo covering the frame. */

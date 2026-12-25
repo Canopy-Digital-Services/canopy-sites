@@ -60,14 +60,14 @@ describe("parseLinkSite", () => {
     expect(linkErrors({ ownerName: "x".repeat(81) })).toEqual({ ownerName: "A name can be 80 characters at most." });
   });
 
-  it("requires every field but the Umami ID, and a hostname", () => {
+  it("requires every field but the Umami ID and the hostnames, which a site has once it launches", () => {
     expect(linkErrors({ email: "", name: " ", repoUrl: "", slug: "", productionHostnames: [" "] })).toEqual({
       email: "Email is required",
       name: "Name is required",
       repoUrl: "Repository is required",
       slug: "Slug is required",
-      productionHostnames: "Add the site's hostname",
     });
+    expect(parseLinkSite({ ...link, productionHostnames: [""] })).toMatchObject({ ok: true, value: { productionHostnames: [] } });
   });
 
   it("refuses an email, repo, hostname, or Umami ID in the wrong shape", () => {

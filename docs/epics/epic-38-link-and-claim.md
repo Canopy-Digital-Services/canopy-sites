@@ -73,7 +73,7 @@ Checked 2026-11-05: the org's GitHub Apps are `canopyds-github` (Coolify's: all 
 - **The builder holds the App's id, installation id, and private key** (`GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID`, `GITHUB_APP_PRIVATE_KEY`, runtime only). It signs a JWT, mints an installation token limited to the one repo a job names (`repositories: [<name>]`, `permissions: { contents: write }`), and caches it until a few minutes before its hour is up. The token goes into git exactly as the PAT does (`x-access-token` in the environment's `extraheader`, never argv, the remote URL, or a log, `src/git.ts`). Site build steps still get no secret (`src/sandbox.ts`).
 - **`GET /v1/repos`** lists the installation's repositories (full name, private, default branch), so the portal's picker (4.3) needs no GitHub secret of its own: the key lives in one place.
 - **`GIT_TOKEN_<SLUG>` stays as a fallback** while the demo and canopyds.com move over, then goes: the code path, the README row, both PATs revoked on GitHub, both Expirables rows replaced by one for the App's key (no expiry; rotation means a new key in `canopy-builder`'s env and a redeploy).
-- Commits keep the publisher as author (`requestPublish`'s `authorName`/`authorEmail`); the push shows as the App, not as Michael. If `main` gets branch protection later, the App goes on its bypass list.
+- Commits are authored as Canopy Sites, never a person (PRD D72); the push shows as the App, not as Michael. If `main` gets branch protection later, the App goes on its bypass list.
 - `repoUrl` stays the site's identity. GitHub redirects a renamed repo's git URL, so a rename doesn't break a site.
 
 ### 4.3 Link (operator console)
@@ -82,7 +82,7 @@ Checked 2026-11-05: the org's GitHub Apps are `canopyds-github` (Coolify's: all 
 
 - **Client email** (normalized; the owner's sign-in).
 - **Business name** (`Site.name`, shown on the claim page and in the portal).
-- **Repository**, picked from the builder's `GET /v1/repos`, less repos another site already uses. With no builder configured (development, forms-dev), a URL field. The slug defaults from the repo name (lowercase, hyphens), shown and editable, since it names `/srv/sites/<slug>` and is fixed once created.
+- **Repository**, picked from the builder's `GET /v1/repos`, less repos another site already uses. With no builder configured, a URL field. The slug defaults from the repo name (lowercase, hyphens), shown and editable, since it names `/srv/sites/<slug>` and is fixed once created.
 - **Production hostnames** and **Umami website id**, typed (Michael, 2026-11-05).
 - Branch (`main`), time zone (`America/Los_Angeles`), and locked fields (`site/contact/phone`, `/email`, `/address`, addresses since Epic 40's 4.2) take their defaults and stay editable on the site page.
 
@@ -140,7 +140,7 @@ Never built: PRD section 6 and the Quick Edit brief named "edit as client", and 
 - **Act as client** on the operator site page (Global Admin only). It opens an `ActAs` row and points the operator's own session at it. The operator never holds the client's password or a membership in their account.
 - **While acting, the account is the client's.** `getCurrentAccountId` resolves the acted account when the session has an open `ActAs` and the user is still a Global Admin (re-read every request, as the role is). Everything that checks membership directly moves into `src/lib/data-access/memberships.ts` first and honors the same rule: `canPreviewSite` (`src/lib/site-tools/index.ts`, used by `/canvas` and `/preview`) and the form thumbnail route (`src/app/api/forms/[formId]/thumbnail/route.ts`), found by grep on 2026-11-05. `.claude/rules/auth.md` already says membership is resolved only there; those two break the rule.
 - **A banner on every page while acting**, the portal's chrome and the preview page's bar alike: "Acting as <business name> (<email>)" and **Stop**. Stop, sign-out, and the session's end close the `ActAs` row.
-- **The operator is the actor.** Sites writes already name the session user: a ChangeSet's `createdByUserId`, a Conversation's `userId`, the published commit's author. A form created while acting has the operator as `createdByUserId`. Forms edits record no actor for anyone today; the `ActAs` row (who, which account, from when to when) is their record, and this epic adds no per-row actor columns to Forms (section 7).
+- **The operator is the actor.** Sites writes already name the session user: a ChangeSet's `createdByUserId` and `publishedByUserId`, a Conversation's `userId`. A form created while acting has the operator as `createdByUserId`. Forms edits record no actor for anyone today; the `ActAs` row (who, which account, from when to when) is their record, and this epic adds no per-row actor columns to Forms (section 7).
 - **Off limits while acting**, refused in the actions as well as hidden: changing the password or email, deleting the account, and signing out the owner's other sessions. Acting never sets the owner's `lastLoginAt`, and one helper says whether a session is acting, for anything that must happen only for the owner (4.6).
 - Sites accounts only in this epic: the operator's own account is on the Sites host, and acting on a Forms-only account would send the session to the other host (D22).
 - **Tests (database):** a non-admin's session with an `actAsId` resolves their own account; a demoted admin's acting ends on the next request; `/canvas` and `/preview` admit an acting admin and still refuse anyone else; the off-limits actions refuse while acting; a ChangeSet made while acting names the operator.
@@ -165,7 +165,7 @@ The site page's owner card shows, for the owner:
 
 ### 4.8 The Forms tab
 
-**Every Sites account has the Forms tab**, with the other three (`SITES_TABS` in `src/lib/sites-tabs.ts`): making a form of your own comes with the membership, so a site with no form of Canopy's still has somewhere to make one (PRD D28, D68; Michael, 2026-12-23). It first shipped as a tab shown once the account had a form.
+**Every Sites account has the Forms tab**, with Quick Edit, Editor and Stats (`SITES_TABS` in `src/lib/sites-tabs.ts`): making a form of your own comes with the membership, so a site with no form of Canopy's still has somewhere to make one (PRD D28, D68; Michael, 2026-12-23). It first shipped as a tab shown once the account had a form.
 
 - A tool tab only some sites have (Services, Gallery; PRD D39) brings its own rule for when it shows.
 
@@ -179,7 +179,7 @@ With Client 1 as the first client, once its repo builds on the contract (E40):
 
 - [ ] The demo and canopyds.com build and publish through the Canopy Sites App; `GIT_TOKEN_DEMO` and `GIT_TOKEN_CANOPYDS` are gone from `canopy-builder` and revoked on GitHub; the Expirables Register has the App's key in place of both
 - [ ] Link a site lists Client 1's repo among the org's repos and none already linked; linking it with its email, business name, domain and `www`, and the Umami id creates the account, the unclaimed owner, and the site, and the first build publishes
-- [ ] Acting as Client 1, every item of the runbook's acceptance passes, under the banner. A publish while acting commits with Michael as author. The Forms tab shows while acting and not after Stop
+- [ ] Acting as Client 1, every item of the runbook's acceptance passes, under the banner. A publish while acting records Michael as its publisher on the ChangeSet; the commit's author is Canopy Sites (PRD D72). The Forms tab shows while acting and not after Stop
 - [ ] Copy claim link gives a link on `sites.canopyds.com`; texted to the owner, its preview leaves it working; on the owner's phone the claim page shows the business name and the email; the password manager offers to save the new password; Set password lands on Quick Edit
 - [ ] The operator page shows link sent, claimed, and last sign-in, each as it happened
 - [ ] Before claiming: sign-in fails as a wrong password does; Forgot password sends the claim email, not a reset. After: Forgot password sends a reset. A second use of a claim link, an expired one, and one replaced by a newer send each refuse

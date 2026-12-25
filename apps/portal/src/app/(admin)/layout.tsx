@@ -11,10 +11,12 @@ import { HelpBubble } from "@/components/help-bubble";
 import { prisma } from "@/lib/db";
 import { PlanResolutionDialog } from "@/components/plan/plan-resolution-dialog";
 import { SitesNav } from "@/components/sites/sites-nav";
-import { DraftStatus } from "@/components/sites/draft-status";
+import { DraftProvider, DraftStatus } from "@/components/sites/draft-status";
 import { ActingBanner } from "@/components/acting-banner";
 import { homePathFor, productFor, productMetadata, requireHomeHost } from "@/lib/product";
 import { welcomeVideosFor } from "@/lib/welcome-video";
+import { sitesTabsFor } from "@/lib/sites-tabs";
+import { accountHasGallery } from "@/lib/site-tools";
 import { listNotificationsForAccount } from "@/lib/data-access/notifications";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -35,6 +37,7 @@ export default async function AdminLayout({
   const product = productFor(entitlements);
   const welcome = product === "sites" ? await welcomeVideosFor(session, accountId) : [];
   const notifications = await listNotificationsForAccount(accountId);
+  const sitesTabs = product === "sites" ? sitesTabsFor({ hasGallery: await accountHasGallery(accountId) }) : [];
 
   // When a downgrade has unpublished all of the account's forms, block every
   // admin route with the resolution dialog. The user picks which forms stay
@@ -53,7 +56,7 @@ export default async function AdminLayout({
       })
     : [];
 
-  return (
+  const page = (
     <div
       className="min-h-screen bg-cover bg-center bg-no-repeat"
       style={{ backgroundImage: "url('/Forms%20Just%20Swoops.png')" }}
@@ -65,9 +68,9 @@ export default async function AdminLayout({
             <BrandMark size="sm" product={product} className="gap-2" />
           </Link>
         }
-        navItems={product === "sites" ? <SitesNav /> : undefined}
+        navItems={product === "sites" ? <SitesNav tabs={sitesTabs} /> : undefined}
         userMenu={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3 md:flex-nowrap">
             {product === "sites" ? <DraftStatus /> : null}
             <NotificationBell initialItems={notifications} />
             <UserMenu
@@ -98,4 +101,5 @@ export default async function AdminLayout({
       )}
     </div>
   );
+  return product === "sites" ? <DraftProvider>{page}</DraftProvider> : page;
 }
