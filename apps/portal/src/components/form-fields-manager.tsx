@@ -10,6 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { DeleteFieldDialog } from "@/components/delete-field-dialog";
 import { useFormContext, type FieldState } from "@/components/forms/form-context";
 import { AddFieldRow, FieldRow } from "@/components/forms/field-row";
+import { useFieldFocus } from "@/components/forms/use-field-focus";
 import { fieldProblem, isOptionsType, newFieldDefaults, savedField } from "@/lib/field-rules";
 
 /** Quiet time after the last edit before a field saves. */
@@ -88,27 +89,7 @@ export function FormFieldsManager({ formId }: FormFieldsManagerProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The open field is the one the preview marks, narrowed to the part whose
-  // settings have focus. Moving from one box to the next blurs one before
-  // focusing the other, so going back to the whole field waits a beat: two
-  // boxes marking the same part (a long Choose one's options all mark its dropdown)
-  // leave the mark as drawn instead of redrawing it.
-  const partLeft = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const focusPart = (name: string, part: string | null) => {
-    clearTimeout(partLeft.current);
-    if (part) setPreviewFocus(`field:${name}#${part}`);
-    else partLeft.current = setTimeout(() => setPreviewFocus(`field:${name}`), 0);
-  };
-  const openName = fields.find((f) => f.id === openId)?.name ?? null;
-  useEffect(() => {
-    // A closing row's last blur (its focus going to the title) mustn't mark it.
-    clearTimeout(partLeft.current);
-    setPreviewFocus(openName ? `field:${openName}` : null);
-    return () => {
-      clearTimeout(partLeft.current);
-      setPreviewFocus(null);
-    };
-  }, [openName, setPreviewFocus]);
+  const focusPart = useFieldFocus(fields.find((f) => f.id === openId)?.name ?? null, setPreviewFocus);
 
   const change = (fieldId: string, patch: Partial<FieldState>) => {
     patchField(fieldId, patch);

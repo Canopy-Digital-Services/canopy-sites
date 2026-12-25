@@ -8,6 +8,8 @@ import {
   useOptionalFormContext,
   HEADER_PLACEHOLDERS,
   FIELD_PLACEHOLDERS,
+  type EditorStep,
+  type PreviewFocus,
   type StyleGroup,
 } from "@/components/forms/form-context";
 import { PreviewMark, MARK_HOST } from "@/components/forms/preview-mark";
@@ -69,9 +71,11 @@ type FormPreviewProps = {
   mode: "embed" | "page";
   /** When true, reads live state from FormContext and debounces re-renders. */
   live?: boolean;
+  /** `form` is being edited somewhere other than FormContext: what to mark, and the step on screen, for its stand-ins. */
+  editing?: { focus: PreviewFocus; step: EditorStep };
 };
 
-export function FormPreview({ form, mode, live = false }: FormPreviewProps) {
+export function FormPreview({ form, mode, live = false, editing }: FormPreviewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   // The whole preview surface: what the marks are drawn in, and what appearance
   // mode picks from.
@@ -81,6 +85,8 @@ export function FormPreview({ form, mode, live = false }: FormPreviewProps) {
   // Always call the hook (Rules of Hooks) — returns null outside a FormProvider
   const ctx = useOptionalFormContext();
   const source = live && ctx ? ctx.state : form;
+  const edited = live || editing !== undefined;
+  const step = (live ? ctx?.editorStep : editing?.step) ?? null;
 
   // Extract page-level theme for "page" mode
   const themeObj =
@@ -91,7 +97,7 @@ export function FormPreview({ form, mode, live = false }: FormPreviewProps) {
 
   // Bumped after each live render, so the marker box can follow the layout.
   const [renderKey, setRenderKey] = useState(0);
-  const focus = live ? (ctx?.previewFocus ?? null) : null;
+  const focus = (live ? ctx?.previewFocus : editing?.focus) ?? null;
   const focusTarget =
     focus === "title"
       ? ".canopy-title"
@@ -153,19 +159,18 @@ export function FormPreview({ form, mode, live = false }: FormPreviewProps) {
 
   // Render from static form prop (no debounce)
   useEffect(() => {
-    if (live || !ready || !formInstanceRef.current || !form) return;
+    if (edited || !ready || !formInstanceRef.current || !form) return;
     formInstanceRef.current.renderFromDefinition(formToEmbedDefinition(form));
-  }, [live, ready, formInstanceRef, form]);
+  }, [edited, ready, formInstanceRef, form]);
 
-  // Render from live context state (debounced 150ms)
+  // Render a form being edited (debounced 150ms)
   useEffect(() => {
-    if (!live || !ready || !formInstanceRef.current || !source) return;
+    if (!edited || !ready || !formInstanceRef.current || !source) return;
 
     // Empty parts show stand-ins, so the user always has a form to look at:
     // the header on its own step, the fields on every step after it, and both
     // in appearance mode. Stand-ins shimmer like a skeleton so they don't read as
     // saved; they never are.
-    const step = ctx?.editorStep ?? null;
     const headerStandIn = step === "header" || appearanceMode;
     const fieldStandIns =
       (appearanceMode || (step !== null && step !== "header")) && source.fields.length === 0;
@@ -191,7 +196,7 @@ export function FormPreview({ form, mode, live = false }: FormPreviewProps) {
     }, 150);
 
     return () => clearTimeout(timer);
-  }, [live, ready, formInstanceRef, source, ctx?.editorStep, appearanceMode]);
+  }, [edited, ready, formInstanceRef, source, step, appearanceMode]);
 
   const preview = (
     <>
@@ -202,7 +207,7 @@ export function FormPreview({ form, mode, live = false }: FormPreviewProps) {
           </div>
         )}
       </div>
-      {live && (
+      {edited && (
         <PreviewMark hostRef={surfaceRef} target={markTarget} drawKey={drawKey} renderKey={renderKey} />
       )}
     </>

@@ -320,6 +320,7 @@ function FieldSettings({
             <ChoiceOptionsEditor
               value={choiceOptions(field.options)}
               onChange={(options) => onChange({ options })}
+              onFocusOption={(option) => onFocusPart?.(option === null ? null : `option-${option}`)}
               other={false}
               fixed={rules.wordingOnly}
             />

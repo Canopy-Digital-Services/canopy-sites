@@ -7,6 +7,8 @@ export type ChoiceOptions = {
   options: ChoiceOption[];
   /** Offers an "Other" choice whose answer the visitor types. */
   allowOther?: boolean;
+  /** Shows every choice however many there are, as a site's own forms do. For a preview; no field saves it. */
+  asButtons?: boolean;
 };
 
 /** A long Choose one's first line, which no answer can be, so that nothing
@@ -62,6 +64,7 @@ export function allowsOther(options: unknown): boolean {
 export const MOST_CHOICE_BUTTONS = 6;
 
 export const showsAsButtons = (options: unknown) =>
+  (options as ChoiceOptions | null)?.asButtons === true ||
   choiceList(options).length + (allowsOther(options) ? 1 : 0) <= MOST_CHOICE_BUTTONS;
 
 /**

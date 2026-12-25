@@ -15,14 +15,52 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { useFormContext } from "@/components/forms/form-context";
+import { useFormContext, type SaveStatus } from "@/components/forms/form-context";
+import { ProblemLabel, problemProps } from "@/components/forms/problem-label";
 import { STEP_TITLES } from "@/components/forms/editor-steps";
 
 const MAX_NOTIFY_EMAILS = 5;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export function AfterSubmissionSection({ ownerEmail }: { ownerEmail: string }) {
-  const { state, saveStatus, updateSubmissionSettings } = useFormContext();
+export type SubmissionSettings = {
+  successMessage: string | null;
+  redirectUrl: string | null;
+  emailNotificationsEnabled: boolean;
+  emailIncludeResponses: boolean;
+  notifyEmails: string[];
+  maxSubmissions: number | null;
+  /** When it stops, as its box (`stopType`) writes it; "" for never. */
+  stop: string;
+};
+
+/** What happens once a form is sent, who hears of it, and when it stops taking more. */
+export function SubmissionSettingsCard({
+  value: state,
+  status,
+  ownerEmail,
+  stopType,
+  messagePlaceholder,
+  offers = {},
+  unconfirmed = [],
+  problems = {},
+  onChange,
+}: {
+  value: SubmissionSettings;
+  status: SaveStatus;
+  /** The first recipient, when notifications go on with none listed. */
+  ownerEmail: string;
+  /** Whether it stops at a time, or at the end of a day. */
+  stopType: "datetime-local" | "date";
+  messagePlaceholder: string;
+  /** What this form can't set is false: its message, going to a page instead of showing one, when it stops. */
+  offers?: { message?: boolean; redirect?: boolean; limits?: boolean };
+  /** The recipients who get nothing until they click the link they were emailed. */
+  unconfirmed?: string[];
+  /** Why a box can't save yet. */
+  problems?: { message?: string; stop?: string; max?: string };
+  onChange: (patch: Partial<SubmissionSettings>) => void;
+}) {
+  const { message: offersMessage = true, redirect: offersRedirect = true, limits: offersLimits = true } = offers;
 
   // UI-only state
   const [afterSubmissionType, setAfterSubmissionType] = useState<"message" | "redirect">(
@@ -52,21 +90,21 @@ export function AfterSubmissionSection({ ownerEmail }: { ownerEmail: string }) {
   // Handle toggle on — auto-populate owner email if list is empty
   const handleToggleNotifications = (checked: boolean) => {
     if (checked && state.notifyEmails.length === 0 && ownerEmail) {
-      updateSubmissionSettings({ emailNotificationsEnabled: checked, notifyEmails: [ownerEmail] });
+      onChange({ emailNotificationsEnabled: checked, notifyEmails: [ownerEmail] });
     } else {
-      updateSubmissionSettings({ emailNotificationsEnabled: checked });
+      onChange({ emailNotificationsEnabled: checked });
     }
   };
 
   const handleAddEmail = () => {
     if (!canAddEmail) return;
-    updateSubmissionSettings({ notifyEmails: [...state.notifyEmails, trimmedNewEmail] });
+    onChange({ notifyEmails: [...state.notifyEmails, trimmedNewEmail] });
     setNewEmailInput("");
     setEmailInputTouched(false);
   };
 
   const handleRemoveEmail = (index: number) => {
-    updateSubmissionSettings({ notifyEmails: state.notifyEmails.filter((_, i) => i !== index) });
+    onChange({ notifyEmails: state.notifyEmails.filter((_, i) => i !== index) });
   };
 
   const handleEmailInputKeyDown = (e: React.KeyboardEvent) => {
@@ -80,23 +118,23 @@ export function AfterSubmissionSection({ ownerEmail }: { ownerEmail: string }) {
     setAfterSubmissionType(value);
     // Clear the inactive field
     if (value === "message") {
-      updateSubmissionSettings({ redirectUrl: null });
+      onChange({ redirectUrl: null });
     } else {
-      updateSubmissionSettings({ successMessage: null });
+      onChange({ successMessage: null });
     }
   };
 
-  // Format date for datetime-local input (YYYY-MM-DDTHH:MM)
-  const formatDatetimeLocal = (date: Date | null): string => {
-    if (!date) return "";
-    const d = new Date(date);
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    const hours = String(d.getHours()).padStart(2, "0");
-    const minutes = String(d.getMinutes()).padStart(2, "0");
-    return `${year}-${month}-${day}T${hours}:${minutes}`;
-  };
+  const message = (
+    <Textarea
+      id="successMessage"
+      value={state.successMessage ?? ""}
+      onChange={(e) => onChange({ successMessage: e.target.value || null })}
+      rows={2}
+      className="resize-none"
+      placeholder={messagePlaceholder}
+      {...problemProps("successMessage", problems.message)}
+    />
+  );
 
   return (
     <Card>
@@ -107,60 +145,59 @@ export function AfterSubmissionSection({ ownerEmail }: { ownerEmail: string }) {
             <CardDescription>Control responses, notifications, and limits</CardDescription>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <SaveIndicator status={saveStatus} />
+            <SaveIndicator status={status} />
           </div>
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
         {/* After Submission */}
-        <div className="space-y-3">
-          <Label>After submission</Label>
-          <RadioGroup
-            value={afterSubmissionType}
-            onValueChange={(v) => handleAfterSubmissionTypeChange(v as "message" | "redirect")}
-            className="space-y-3"
-          >
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <RadioGroupItem value="message" id="afterSubmission-message" />
-                <Label htmlFor="afterSubmission-message" className="font-normal cursor-pointer">
-                  Show a message
-                </Label>
-              </div>
-              {afterSubmissionType === "message" && (
-                <Textarea
-                  id="successMessage"
-                  value={state.successMessage ?? ""}
-                  onChange={(e) => updateSubmissionSettings({ successMessage: e.target.value || null })}
-                  rows={2}
-                  className="resize-none ml-6"
-                  placeholder="Thank you for your submission!"
-                />
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <RadioGroupItem value="redirect" id="afterSubmission-redirect" />
-                <Label htmlFor="afterSubmission-redirect" className="font-normal cursor-pointer">
-                  Redirect to a URL
-                </Label>
-              </div>
-              {afterSubmissionType === "redirect" && (
-                <div className="ml-6">
-                  <Input
-                    id="redirectUrl"
-                    value={state.redirectUrl ?? ""}
-                    onChange={(e) => updateSubmissionSettings({ redirectUrl: e.target.value || null })}
-                    placeholder="https://example.com/thanks"
-                  />
+        {offersMessage && (
+          <>
+            <div className="space-y-3">
+              <ProblemLabel htmlFor="successMessage" problem={problems.message}>After submission</ProblemLabel>
+              {offersRedirect ? (
+              <RadioGroup
+                value={afterSubmissionType}
+                onValueChange={(v) => handleAfterSubmissionTypeChange(v as "message" | "redirect")}
+                className="space-y-3"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <RadioGroupItem value="message" id="afterSubmission-message" />
+                    <Label htmlFor="afterSubmission-message" className="font-normal cursor-pointer">
+                      Show a message
+                    </Label>
+                  </div>
+                  {afterSubmissionType === "message" && <div className="ml-6">{message}</div>}
                 </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <RadioGroupItem value="redirect" id="afterSubmission-redirect" />
+                    <Label htmlFor="afterSubmission-redirect" className="font-normal cursor-pointer">
+                      Redirect to a URL
+                    </Label>
+                  </div>
+                  {afterSubmissionType === "redirect" && (
+                    <div className="ml-6">
+                      <Input
+                        id="redirectUrl"
+                        value={state.redirectUrl ?? ""}
+                        onChange={(e) => onChange({ redirectUrl: e.target.value || null })}
+                        placeholder="https://example.com/thanks"
+                      />
+                    </div>
+                  )}
+                </div>
+              </RadioGroup>
+              ) : (
+                message
               )}
             </div>
-          </RadioGroup>
-        </div>
 
-        <div className="border-t" />
+            <div className="border-t" />
+          </>
+        )}
 
         {/* Notifications */}
         <div className="space-y-3">
@@ -183,6 +220,9 @@ export function AfterSubmissionSection({ ownerEmail }: { ownerEmail: string }) {
                   {state.notifyEmails.map((email, index) => (
                     <div key={index} className="flex items-center gap-2">
                       <span className="text-sm flex-1 truncate">{email}</span>
+                      {unconfirmed.includes(email) && (
+                        <span className="text-xs text-muted-foreground shrink-0">Not confirmed yet</span>
+                      )}
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button
@@ -236,7 +276,7 @@ export function AfterSubmissionSection({ ownerEmail }: { ownerEmail: string }) {
                     id="emailIncludeResponses"
                     checked={state.emailIncludeResponses}
                     onCheckedChange={(checked) =>
-                      updateSubmissionSettings({ emailIncludeResponses: checked === true })
+                      onChange({ emailIncludeResponses: checked === true })
                     }
                   />
                   <Label htmlFor="emailIncludeResponses" className="cursor-pointer font-normal">
@@ -252,39 +292,68 @@ export function AfterSubmissionSection({ ownerEmail }: { ownerEmail: string }) {
           )}
         </div>
 
-        <div className="border-t pt-4">
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="stopAt">Stop accepting submissions after</Label>
-              <Input
-                id="stopAt"
-                type="datetime-local"
-                value={formatDatetimeLocal(state.stopAt)}
-                onChange={(e) => updateSubmissionSettings({ stopAt: e.target.value ? new Date(e.target.value) : null })}
-              />
-              <p className="text-xs text-muted-foreground">
-                Leave empty to accept submissions indefinitely
-              </p>
-            </div>
+        {offersLimits && (
+          <div className="border-t pt-4">
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <ProblemLabel htmlFor="stopAt" problem={problems.stop}>Stop accepting submissions after</ProblemLabel>
+                <Input
+                  id="stopAt"
+                  type={stopType}
+                  value={state.stop}
+                  onChange={(e) => onChange({ stop: e.target.value })}
+                  {...problemProps("stopAt", problems.stop)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Leave empty to accept submissions indefinitely
+                </p>
+              </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="maxSubmissions">Maximum number of submissions</Label>
-              <Input
-                id="maxSubmissions"
-                type="number"
-                inputMode="numeric"
-                min="1"
-                value={state.maxSubmissions?.toString() ?? ""}
-                onChange={(e) => updateSubmissionSettings({ maxSubmissions: e.target.value ? parseInt(e.target.value, 10) : null })}
-                placeholder="Unlimited"
-              />
-              <p className="text-xs text-muted-foreground">
-                Leave empty for no limit. Spam submissions are not counted.
-              </p>
+              <div className="space-y-2">
+                <ProblemLabel htmlFor="maxSubmissions" problem={problems.max}>Maximum number of submissions</ProblemLabel>
+                <Input
+                  id="maxSubmissions"
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  value={state.maxSubmissions?.toString() ?? ""}
+                  onChange={(e) => onChange({ maxSubmissions: e.target.value ? parseInt(e.target.value, 10) : null })}
+                  placeholder="Unlimited"
+                  {...problemProps("maxSubmissions", problems.max)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Leave empty for no limit. Spam submissions are not counted.
+                </p>
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </CardContent>
     </Card>
+  );
+}
+
+/** A date as a datetime-local box writes it (YYYY-MM-DDTHH:MM), in the viewer's own time. */
+function formatDatetimeLocal(date: Date | null): string {
+  if (!date) return "";
+  const d = new Date(date);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+export function AfterSubmissionSection({ ownerEmail }: { ownerEmail: string }) {
+  const { state, saveStatus, updateSubmissionSettings } = useFormContext();
+
+  return (
+    <SubmissionSettingsCard
+      value={{ ...state, stop: formatDatetimeLocal(state.stopAt) }}
+      status={saveStatus}
+      ownerEmail={ownerEmail}
+      stopType="datetime-local"
+      messagePlaceholder="Thank you for your submission!"
+      onChange={({ stop, ...patch }) =>
+        updateSubmissionSettings({ ...patch, ...(stop !== undefined && { stopAt: stop ? new Date(stop) : null }) })
+      }
+    />
   );
 }
