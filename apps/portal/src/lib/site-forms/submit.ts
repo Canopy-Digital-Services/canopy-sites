@@ -18,7 +18,7 @@ import { bodyWithin, closedBy, storeSubmission } from "@/lib/submit-stages";
 import { getClientIP, hashIP } from "@/lib/validation";
 import { numberAnswer } from "../../../embed/src/validation";
 import { storedPhone } from "../../../embed/src/phone";
-import { questionType } from "./copy";
+import { questionType } from "./questions";
 import { passedTurnstile, spamReason } from "./spam";
 
 const MAX_BODY = 256 * 1024;

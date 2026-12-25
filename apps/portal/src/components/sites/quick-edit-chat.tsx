@@ -3,8 +3,9 @@
 
 import { Suspense, use, useEffect, useRef, useState, useTransition } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { unstable_isUnrecognizedActionError as isFromOldPage, useRouter } from "next/navigation";
-import { Loader2, Send } from "lucide-react";
+import { Loader2, Pencil, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CardContent, CardFooter } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -15,6 +16,7 @@ import { AttachedPhotos, AttachPhotoButton, imageFiles, SentPhotos, usePhotos, t
 import { PreviewButton } from "@/components/sites/preview-button";
 import { useSiteHold } from "@/components/sites/site-hold";
 import type { RestoredTurn } from "@/lib/quick-edit/conversation";
+import { editFormPath } from "@/lib/site-forms/questions";
 import { PHOTOS_PER_MESSAGE } from "@/lib/site-media/upload";
 import { cn } from "@/lib/utils";
 
@@ -27,6 +29,8 @@ type ChatMessage = {
   photoNames?: string[];
   helpRequest?: DraftedRequest;
   changeSetId?: string;
+  /** The form it made or changed. */
+  formId?: string;
 };
 /** The person's chat as they left it (`openChat`). */
 export type RestoredChat = { conversationId: string; turns: RestoredTurn[] };
@@ -34,7 +38,7 @@ export type RestoredChat = { conversationId: string; turns: RestoredTurn[] };
 const restoredMessage = (turn: RestoredTurn, index: number): ChatMessage =>
   turn.role === "owner"
     ? { id: index + 1, role: "owner", text: turn.text, photoNames: turn.photos?.map((p) => p.name) }
-    : { id: index + 1, role: "assistant", text: turn.text, helpRequest: turn.helpRequest, changeSetId: turn.changeSetId };
+    : { id: index + 1, role: "assistant", text: turn.text, helpRequest: turn.helpRequest, changeSetId: turn.changeSetId, formId: turn.formId };
 
 const SAID = "max-w-[85%] whitespace-pre-wrap rounded-lg bg-muted px-3 py-2 text-sm";
 
@@ -83,6 +87,7 @@ export function QuickEditChat({
   pendingId,
   previewReady,
   previewClassName,
+  onEditForm,
   chat,
 }: {
   examples?: Promise<string[]>;
@@ -98,6 +103,8 @@ export function QuickEditChat({
   /** Whether the draft's preview has finished building; until then that Preview is disabled. */
   previewReady: boolean;
   previewClassName?: string;
+  /** The owner went from a reply to the form's edit page. */
+  onEditForm?: () => void;
   chat: ReturnType<typeof useChat>;
 }) {
   const router = useRouter();
@@ -152,6 +159,7 @@ export function QuickEditChat({
           text: result.reply,
           helpRequest: result.helpRequest ?? undefined,
           changeSetId: result.changeSetId ?? undefined,
+          formId: result.formId ?? undefined,
         },
       ]);
       if (result.changeSetId) {
@@ -204,7 +212,17 @@ export function QuickEditChat({
               </p>
             ) : null}
             {m.id === previewAt ? (
-              <PreviewButton href={previewHref} building={!previewReady} size="sm" className={previewClassName} />
+              <div className="flex gap-2">
+                <PreviewButton href={previewHref} building={!previewReady} size="sm" className={previewClassName} />
+                {m.formId ? (
+                  <Button size="sm" variant="outline" asChild>
+                    <Link href={editFormPath(m.formId)} onClick={onEditForm}>
+                      <Pencil className="h-4 w-4" />
+                      Edit
+                    </Link>
+                  </Button>
+                ) : null}
+              </div>
             ) : null}
             {m.helpRequest ? <HelpRequestCard request={m.helpRequest} onSent={() => router.refresh()} /> : null}
           </div>

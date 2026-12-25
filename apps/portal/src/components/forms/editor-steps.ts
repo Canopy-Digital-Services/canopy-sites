@@ -3,6 +3,9 @@
 
 export const EDITOR_STEPS = ["header", "fields", "settings"] as const;
 
+/** A site form asks questions, as its owner and Quick Edit call them. */
+export const SITE_STEP_TITLES: Record<EditorStepName, string> = { header: "Header", fields: "Questions", settings: "Submission Settings" };
+
 export type EditorStepName = (typeof EDITOR_STEPS)[number];
 
 export const STEP_TITLES: Record<EditorStepName, string> = {

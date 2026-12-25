@@ -32,12 +32,12 @@ const KEEP_CHATS_MS = 90 * 24 * 60 * 60 * 1000;
 /** One turn as the person saw it. A photo and a request are kept by id: each has its own table. */
 export type ChatTurn =
   | { role: "owner"; text: string; photos?: Array<{ id: string; name: string }> }
-  | { role: "assistant"; text: string; changeSetId?: string; helpRequestId?: string };
+  | { role: "assistant"; text: string; changeSetId?: string; /** The form it made or changed, by its id in the site's content. */ formId?: string; helpRequestId?: string };
 
 /** A turn put back on the page: a request is there only while the person has neither sent nor dismissed it. */
 export type RestoredTurn =
   | Extract<ChatTurn, { role: "owner" }>
-  | { role: "assistant"; text: string; changeSetId?: string; helpRequest?: { id: string; message: string; summary: string } };
+  | { role: "assistant"; text: string; changeSetId?: string; formId?: string; helpRequest?: { id: string; message: string; summary: string } };
 
 export const kindOf = (input: { newForm?: boolean; scope?: unknown }): ConversationKind =>
   input.newForm ? "NEW_FORM" : input.scope ? "FIELD" : "QUICK_EDIT";

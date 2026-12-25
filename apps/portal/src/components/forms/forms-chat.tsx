@@ -3,7 +3,7 @@
 
 import { createContext, useContext, useRef, useState } from "react";
 import Image from "next/image";
-import { Pencil, Plus } from "lucide-react";
+import { MessageSquare, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -21,8 +21,8 @@ const OpenChat = createContext<(form: SiteFormRef | null, button: HTMLButtonElem
 
 /**
  * The Forms tab's chat: Quick Edit in a dialog, for the site's forms. New form
- * and every form's Edit form open the same one, on that form. What it makes
- * goes live as any change does, from Preview.
+ * opens it, and so does a form's edit page, on that form. What it makes goes
+ * live as any change does, from Preview.
  */
 export function FormsChat({
   siteId,
@@ -40,7 +40,7 @@ export function FormsChat({
   const previewHref = `/preview/${siteId}`;
   const chat = useChat(restored);
   const [open, setOpen] = useState(false);
-  /** The form whose card it was opened from; null from New form. */
+  /** The form whose edit page it was opened from; null from New form. */
   const [form, setForm] = useState<SiteFormRef | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -78,6 +78,7 @@ export function FormsChat({
               previewHref={previewHref}
               pendingId={pending?.id ?? null}
               previewReady={pending ? !previewBuilding(pending) : false}
+              onEditForm={() => setOpen(false)}
             />
           </div>
           {pending ? <WatchBuild key={`${pending.id}:${pending.version}`} pending={pending} /> : null}
@@ -101,18 +102,20 @@ export function NewFormButton() {
   );
 }
 
-/** On a form's card, whose whole face is a link: it sits above that. */
-export function EditFormButton({ form }: { form: SiteFormRef }) {
+/** On a form's edit page, for a change easier said than made. */
+export function AskQuickEditButton({ form, onOpen }: { form: SiteFormRef; onOpen: () => void }) {
   const openChat = useContext(OpenChat);
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-sm" className="relative z-10" aria-label="Edit form" onClick={(e) => openChat(form, e.currentTarget)}>
-          <Pencil className="h-4 w-4" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>Edit form</TooltipContent>
-    </Tooltip>
+    <Button
+      variant="outline"
+      onClick={(e) => {
+        onOpen();
+        openChat(form, e.currentTarget);
+      }}
+    >
+      <MessageSquare className="h-4 w-4" />
+      Quick Edit
+    </Button>
   );
 }
 

@@ -4,7 +4,8 @@
 //
 // One field in the Fields list. Collapsed it is a summary row; expanded it
 // carries the field's settings in place, where the add/edit modal used to.
-// The list keeps one row open at a time and autosaves (form-fields-manager).
+// The list keeps one row open at a time and autosaves: the builder's
+// (form-fields-manager), and a site form's (site-questions).
 
 import { useContext, useEffect, useRef, useState } from "react";
 import type { FieldType } from "@prisma/client";
@@ -22,11 +23,14 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { SortableItemRenderProps } from "@/components/ui/sortable-list";
 import { InlineRename } from "@/components/forms/inline-rename";
-import { anyPartRequired, defaultLabel, isComposite, isOptionsType } from "@/lib/field-rules";
+import { anyPartRequired, defaultLabel, isChoiceType, isComposite, isOptionsType } from "@/lib/field-rules";
 import { ROW_TITLE, useMarkerUnderline } from "@/components/forms/row-title";
 import { RowBody } from "@/components/forms/row-body";
+import { bringIntoViewOnceStill } from "@/hooks/use-bring-into-view";
 import { ScrollHoldContext } from "@/hooks/use-scroll-hold";
 import { FieldConfigRenderer, hasTypeSettings } from "@/components/field-config";
+import { ChoiceOptionsEditor } from "@/components/field-config/choice-options-editor";
+import { choiceOptions } from "../../../embed/src/choices";
 import type { FieldState } from "@/components/forms/form-context";
 import { cn } from "@/lib/utils";
 import { FIELD_TYPE_OPTIONS, getFieldTypeLabel } from "@/lib/field-types";
@@ -44,15 +48,30 @@ const hasCustomLabel = (field: FieldState) =>
 /** The field's Input Rules: `options` or `validation`, by type. */
 const configOf = (field: FieldState) => (isOptionsType(field.type) ? field.options : field.validation);
 
+/** What a list's rows offer: the builder's, unless the list says otherwise. */
+export type RowRules = {
+  /** What the controls call a row. */
+  noun: "field" | "question";
+  /** The types it can add; every one when left out. */
+  types?: FieldType[];
+  /** A type's choices are all it has to set: no checks on an answer, and no "Other". */
+  choicesOnly?: boolean;
+  /** Only what it says can change, not what it asks or takes. */
+  wordingOnly?: boolean;
+};
+const BUILDER_ROWS: RowRules = { noun: "field" };
+
 // ─── Type list ──────────────────────────────────────────────────────────────
 
 /** The field types as a dropdown list, under whatever `trigger` is. */
 function TypeMenu({
+  types,
   trigger,
   disabled,
   onOpenChange,
   onPick,
 }: {
+  types?: FieldType[];
   trigger: React.ReactNode;
   disabled?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -64,7 +83,7 @@ function TypeMenu({
         {trigger}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-48" onClick={(e) => e.stopPropagation()}>
-        {FIELD_TYPE_OPTIONS.map((option) => {
+        {FIELD_TYPE_OPTIONS.filter((option) => !types || types.includes(option.value)).map((option) => {
           const Icon = FIELD_TYPE_ICONS[option.value];
           return (
             <DropdownMenuItem key={option.value} onSelect={() => onPick(option.value)}>
@@ -81,25 +100,32 @@ function TypeMenu({
 // ─── Rows ───────────────────────────────────────────────────────────────────
 
 type FieldRowProps = {
+  rules?: RowRules;
   field: FieldState;
   open: boolean;
   /** Why the field can't save yet, shown under its type's settings. */
   problem: string | null;
+  /** What was clicked in the preview to open it: the row comes into view, each time. */
+  picked?: object | null;
   /** Just added: it opens with its rename box ready, so typing names it. */
   naming: boolean;
-  dragHandleProps: SortableItemRenderProps["dragHandleProps"];
+  /** Left out where the list keeps its order. */
+  dragHandleProps?: SortableItemRenderProps["dragHandleProps"];
   onToggle: () => void;
   onChange: (patch: Partial<FieldState>) => void;
-  onDelete: () => void;
+  /** Left out for a row that stays. */
+  onDelete?: () => void;
   /** The part of the field whose settings have focus (a `data-field-part` in
       the embed), for the preview to mark alone; null for the whole field. */
-  onFocusPart: (part: string | null) => void;
+  onFocusPart?: (part: string | null) => void;
 };
 
 export function FieldRow({
+  rules = BUILDER_ROWS,
   field,
   open,
   problem,
+  picked = null,
   naming,
   dragHandleProps,
   onToggle,
@@ -136,6 +162,11 @@ export function FieldRow({
     titleRef.current?.focus({ preventScroll: true });
   }, [open]);
 
+  const rowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (picked && rowRef.current) return bringIntoViewOnceStill(rowRef.current);
+  }, [picked]);
+
   const title = (
     <button
       ref={titleRef}
@@ -155,6 +186,7 @@ export function FieldRow({
 
   return (
     <div
+      ref={rowRef}
       className={cn(
         "border-b border-border/50 last:border-b-0 transition-colors",
         open && "bg-muted/30"
@@ -174,7 +206,7 @@ export function FieldRow({
         className="flex items-center gap-2 py-2 px-3 cursor-pointer hover:bg-muted/50 scroll-mt-24"
         onClick={onToggle}
       >
-        {open ? (
+        {!dragHandleProps ? null : open ? (
           <span className="w-4 shrink-0" aria-hidden />
         ) : (
           <span
@@ -195,12 +227,12 @@ export function FieldRow({
               value={field.label === defaultLabel(field.type) ? "" : field.label}
               placeholder={defaultLabel(field.type)}
               onChange={(text) => onChange({ label: text })}
-              name="Rename field"
+              name={`Rename ${rules.noun}`}
               defaultEditing={naming}
               className="font-heading text-base md:text-base font-semibold"
               onEditingChange={(editing) => {
                 setRenaming(editing);
-                onFocusPart(editing ? "label" : null);
+                onFocusPart?.(editing ? "label" : null);
               }}
             >
               {title}
@@ -214,13 +246,14 @@ export function FieldRow({
             <span className="text-xs text-muted-foreground/60 shrink-0">{typeName}</span>
           )}
         </div>
-        <div className="flex items-center gap-0.5 shrink-0">
+        {onDelete && (
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
+                className="shrink-0"
                 aria-label={`Delete ${label}`}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -230,9 +263,9 @@ export function FieldRow({
                 <Trash2 className="h-4 w-4" />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Delete field</TooltipContent>
+            <TooltipContent>Delete {rules.noun}</TooltipContent>
           </Tooltip>
-        </div>
+        )}
       </div>
 
       <RowBody
@@ -243,6 +276,7 @@ export function FieldRow({
         }}
       >
         <FieldSettings
+          rules={rules}
           field={field}
           problem={problem}
           onChange={onChange}
@@ -255,26 +289,29 @@ export function FieldRow({
 }
 
 function FieldSettings({
+  rules,
   field,
   problem,
   onChange,
   onFocusPart,
   onClose,
 }: {
+  rules: RowRules;
   field: FieldState;
   problem: string | null;
   onChange: (patch: Partial<FieldState>) => void;
-  onFocusPart: (part: string | null) => void;
+  onFocusPart?: (part: string | null) => void;
   /** Closes the row from its foot; the field saves as it goes. */
   onClose: () => void;
 }) {
   const id = (part: string) => `field-${field.id}-${part}`;
   const optionsType = isOptionsType(field.type);
+  const settings = rules.choicesOnly ? isChoiceType(field.type) && field.options !== null : hasTypeSettings(field.type);
 
   return (
     <div className="space-y-4 px-3 pb-4 pt-2">
       {/* A Name or Address is required part by part, in its own settings. */}
-      {!isComposite(field.type) && (
+      {!rules.wordingOnly && (rules.choicesOnly || !isComposite(field.type)) && (
         <div className="flex items-center gap-2">
           <Checkbox
             id={id("required")}
@@ -282,41 +319,54 @@ function FieldSettings({
             onCheckedChange={(checked) => onChange({ required: checked === true })}
           />
           <Label htmlFor={id("required")} className="cursor-pointer font-normal">
-            Required field
+            Required {rules.noun}
           </Label>
         </div>
       )}
 
-      {hasTypeSettings(field.type) && (
+      {(settings || problem) && (
         <div>
-          <FieldConfigRenderer
-            type={field.type as FieldType}
-            value={configOf(field) ?? undefined}
-            required={field.required}
-            onFocusPart={onFocusPart}
-            onChange={(next) => {
-              if (!optionsType) return onChange({ validation: next ?? null });
-              const patch: Partial<FieldState> = { options: next ?? null };
-              // The field is required while any part is, for the list's asterisk.
-              if (isComposite(field.type)) patch.required = anyPartRequired(next);
-              onChange(patch);
-            }}
-          />
+          {settings && rules.choicesOnly && (
+            <ChoiceOptionsEditor
+              value={choiceOptions(field.options)}
+              onChange={(options) => onChange({ options })}
+              onFocusOption={(option) => onFocusPart?.(option === null ? null : `option-${option}`)}
+              other={false}
+              fixed={rules.wordingOnly}
+            />
+          )}
+          {settings && !rules.choicesOnly && (
+            <FieldConfigRenderer
+              type={field.type as FieldType}
+              value={configOf(field) ?? undefined}
+              required={field.required}
+              onFocusPart={onFocusPart}
+              onChange={(next) => {
+                if (!optionsType) return onChange({ validation: next ?? null });
+                const patch: Partial<FieldState> = { options: next ?? null };
+                // The field is required while any part is, for the list's asterisk.
+                if (isComposite(field.type)) patch.required = anyPartRequired(next);
+                onChange(patch);
+              }}
+            />
+          )}
           {/* What keeps a field from saving is always in its type's settings,
               so it's said right under them. */}
-          {problem && <p className="mt-2 text-sm text-destructive">{problem}</p>}
+          {problem && <p className={cn("text-sm text-destructive", settings && "mt-2")}>{problem}</p>}
         </div>
       )}
 
-      <div className="space-y-2">
-        <Label htmlFor={id("help")}>Help text (optional)</Label>
-        <Textarea
-          id={id("help")}
-          value={field.helpText ?? ""}
-          onChange={(e) => onChange({ helpText: e.target.value })}
-          rows={2}
-        />
-      </div>
+      {(!rules.wordingOnly || field.helpText !== null) && (
+        <div className="space-y-2">
+          <Label htmlFor={id("help")}>Help text (optional)</Label>
+          <Textarea
+            id={id("help")}
+            value={field.helpText ?? ""}
+            onChange={(e) => onChange({ helpText: e.target.value })}
+            rows={2}
+          />
+        </div>
+      )}
 
       {/* An open row's chevron is down here, where the user is when they
           finish, rather than in its header, which a long panel scrolls away.
@@ -328,7 +378,7 @@ function FieldSettings({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label="Close field settings"
+              aria-label={`Close ${rules.noun} settings`}
               className="text-muted-foreground"
               onClick={onClose}
             >
@@ -343,14 +393,16 @@ function FieldSettings({
 }
 
 /**
- * The list's last row: "Add field", which drops down the field types.
- * Picking one creates the field.
+ * The list's last row: "Add field", or "Add question", which drops down the
+ * types. Picking one creates it.
  */
 export function AddFieldRow({
+  rules = BUILDER_ROWS,
   busy,
   onOpen,
   onPick,
 }: {
+  rules?: RowRules;
   busy: boolean;
   /** The list closes its open row when the type list opens. */
   onOpen: () => void;
@@ -358,6 +410,7 @@ export function AddFieldRow({
 }) {
   return (
     <TypeMenu
+      types={rules.types}
       disabled={busy}
       onOpenChange={(open) => open && onOpen()}
       onPick={onPick}
@@ -367,7 +420,7 @@ export function AddFieldRow({
           className="flex w-full items-center gap-2 py-2 px-3 text-sm font-medium text-primary hover:bg-muted/50 data-[state=open]:bg-muted/50 disabled:opacity-50"
         >
           <Plus className="h-4 w-4" />
-          Add field
+          Add {rules.noun}
         </button>
       }
     />

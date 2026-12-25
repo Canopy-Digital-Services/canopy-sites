@@ -16,9 +16,14 @@ import { checkFieldHasData } from "@/actions/forms";
 type DeleteFieldDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  formId: string;
+  /** Null for a form that has never been live, so has no answers. */
+  formId: string | null;
   fieldName: string;
   fieldLabel: string;
+  /** What the form calls it. */
+  noun?: "field" | "question";
+  /** Its answers always stay with their submissions, and it can be put back until the site is published. */
+  keepsData?: boolean;
   onConfirm: (purgeData: boolean) => void;
 };
 
@@ -28,6 +33,8 @@ export function DeleteFieldDialog({
   formId,
   fieldName,
   fieldLabel,
+  noun = "field",
+  keepsData = false,
   onConfirm,
 }: DeleteFieldDialogProps) {
   const [dataCount, setDataCount] = useState<number | null>(null);
@@ -41,7 +48,7 @@ export function DeleteFieldDialog({
         startChecking(() => {
           void (async () => {
             try {
-              const count = await checkFieldHasData(formId, fieldName);
+              const count = formId ? await checkFieldHasData(formId, fieldName) : 0;
               setDataCount(count);
             } catch {
               setDataCount(0);
@@ -57,7 +64,7 @@ export function DeleteFieldDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent ref={dialogRef}>
         <DialogHeader>
-          <DialogTitle>Delete field?</DialogTitle>
+          <DialogTitle>Delete {noun}?</DialogTitle>
           <DialogDescription>
             {isChecking ? (
               <span className="flex items-center gap-2">
@@ -68,12 +75,15 @@ export function DeleteFieldDialog({
               <>
                 <strong>{dataCount}</strong>{" "}
                 {dataCount === 1 ? "submission contains" : "submissions contain"}{" "}
-                data for &ldquo;{fieldLabel}&rdquo;. You can choose to keep the existing submission data or delete it permanently.
+                data for &ldquo;{fieldLabel}&rdquo;.{" "}
+                {keepsData
+                  ? "The existing submission data is kept."
+                  : "You can choose to keep the existing submission data or delete it permanently."}
               </>
             ) : (
               <>
-                Are you sure you want to delete &ldquo;{fieldLabel}&rdquo;? This
-                action cannot be undone.
+                Are you sure you want to delete &ldquo;{fieldLabel}&rdquo;?
+                {keepsData ? null : " This action cannot be undone."}
               </>
             )}
           </DialogDescription>
@@ -83,7 +93,7 @@ export function DeleteFieldDialog({
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-          ) : dataCount && dataCount > 0 ? (
+          ) : dataCount && dataCount > 0 && !keepsData ? (
             <>
               <Button variant="outline" className="mr-auto" onClick={() => onOpenChange(false)}>
                 Cancel

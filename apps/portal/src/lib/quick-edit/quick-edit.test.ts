@@ -74,13 +74,21 @@ describe("a chat opened to make a form", () => {
 });
 
 describe("a form's result", () => {
-  const emails = { title: "Saturday Ride", people: [{ email: "ana@shop.example", name: "Ana", confirmed: true }, { email: "pat@shop.example", name: null, confirmed: false }] };
+  const settings = { emailNotificationsEnabled: true, emailIncludeResponses: true, notifyEmails: ["ana@shop.example", "pat@shop.example"] };
+  const emails = { title: "Saturday Ride", settings, people: [{ email: "ana@shop.example", name: "Ana", confirmed: true }, { email: "pat@shop.example", name: null, confirmed: false }] };
 
   it("gives a new form's address, and who is emailed for the model to check with the owner", () => {
     const text = proposalResult({ summary: "A form", changes: [], warnings: [], forms: [{ title: "Saturday Ride", url: "https://shop.example/forms/ride", emails }] });
     expect(text).toContain('Once published, the form "Saturday Ride" is at https://shop.example/forms/ride.');
     expect(text).toContain("Ana (ana@shop.example); pat@shop.example, once they click the link they were emailed to confirm.");
     expect(text).toContain("ask whether to add or remove anyone");
+  });
+});
+
+describe("the forms in the runbook", () => {
+  it("names the owner's own way to edit a form by the labels on screen", () => {
+    expect(BASE_RUNBOOK).toContain("they can click Edit under it to change the form themselves");
+    expect(BASE_RUNBOOK).toContain("Edit, beside Preview under your reply, or the pencil on the form's card in the Forms tab");
   });
 });
 

@@ -4,10 +4,12 @@ import type { FieldType, Prisma } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { EditFormButton } from "@/components/forms/forms-chat";
+import { DeleteFormIcon } from "@/components/delete-form-icon";
 import { CopyLinkButton } from "@/components/forms/copy-link-button";
+import { PutBackButton, RemoveFormButton } from "@/components/forms/remove-form";
 import { FormPicture } from "@/components/forms/form-picture";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { editFormPath } from "@/lib/site-forms/questions";
 import { FORM_STATE_LABELS, type FormState } from "@/lib/site-forms/state";
 
 type Question = { id: string; type: FieldType; label: string; options: Prisma.JsonValue };
@@ -16,6 +18,8 @@ type SitesForm = {
   name: string;
   title: string | null;
   siteId: string | null;
+  key: string | null;
+  published: boolean;
   newSubmissionsCount: number;
   state: FormState | null;
   fields: Question[];
@@ -23,7 +27,7 @@ type SitesForm = {
 };
 
 export function FormStateBadge({ state }: { state: FormState }) {
-  return <Badge variant={state === "closed" || state === "full" ? "amber" : "neutral"}>{FORM_STATE_LABELS[state]}</Badge>;
+  return <Badge variant={state === "closed" || state === "full" || state === "removing" ? "amber" : "neutral"}>{FORM_STATE_LABELS[state]}</Badge>;
 }
 
 /**
@@ -36,13 +40,22 @@ export function SitesFormCard({
   canBuild,
   link,
   editId,
+  siteId,
+  putBack,
+  canDelete = false,
 }: {
   form: SitesForm;
   canBuild: boolean;
   /** Where the form is on the site, for one the owner shares. */
   link?: string | null;
-  /** The form's id in the site's content, when Quick Edit can change it there. */
+  /** The form's id in the site's content, when it can be edited there. */
   editId?: string | null;
+  /** The site its owner can change now. */
+  siteId?: string | null;
+  /** What brings it back, for a form that has left the site or its draft. */
+  putBack?: "Undo" | "Put back" | null;
+  /** The owner made it, so they can delete it. */
+  canDelete?: boolean;
 }) {
   return (
     <Card className="relative gap-0 overflow-hidden py-0 transition-shadow hover:shadow-md">
@@ -74,18 +87,12 @@ export function SitesFormCard({
         </div>
         <div className="flex shrink-0 gap-1">
           {link ? <CopyLinkButton link={link} className="relative z-10" /> : null}
-          {editId ? <EditFormButton form={{ id: editId, name: form.name }} /> : null}
-          {canBuild && !form.siteId ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-sm" className="relative z-10" aria-label="Edit form" asChild>
-                  <Link href={`/forms/${form.id}?mode=edit`}>
-                    <Pencil className="h-4 w-4" />
-                  </Link>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Edit form</TooltipContent>
-            </Tooltip>
+          {editId ? <EditFormLink href={editFormPath(editId)} /> : canBuild && !form.siteId ? <EditFormLink href={`/forms/${form.id}?mode=edit`} /> : null}
+          {putBack && siteId && form.key ? <PutBackButton siteId={siteId} formId={form.key} label={putBack} /> : null}
+          {!canDelete ? null : !form.siteId ? (
+            <DeleteFormIcon formId={form.id} formName={form.name} submissions={form._count.submissions} className="relative z-10" />
+          ) : siteId && editId ? (
+            <RemoveFormButton siteId={siteId} formId={editId} title={form.name} live={form.published} submissions={form._count.submissions} className="relative z-10" />
           ) : null}
         </div>
       </div>
@@ -94,7 +101,7 @@ export function SitesFormCard({
 }
 
 /** A form the owner is making, from the moment it is in the draft: it opens on its page in the preview, where it is published from. */
-export function DraftFormCard({ id, title, questions, previewHref }: { id: string; title: string; questions: Question[]; previewHref: string }) {
+export function DraftFormCard({ siteId, id, title, questions, previewHref }: { siteId: string; id: string; title: string; questions: Question[]; previewHref: string }) {
   return (
     <Card className="relative gap-0 overflow-hidden py-0 transition-shadow hover:shadow-md">
       <div aria-hidden className="relative aspect-[16/10] overflow-hidden bg-muted">
@@ -109,9 +116,28 @@ export function DraftFormCard({ id, title, questions, previewHref }: { id: strin
             <FormStateBadge state="draft" />
           </p>
         </div>
-        <EditFormButton form={{ id, name: title }} />
+        <div className="flex shrink-0 gap-1">
+          <EditFormLink href={editFormPath(id)} />
+          <RemoveFormButton siteId={siteId} formId={id} title={title} live={false} submissions={0} className="relative z-10" />
+        </div>
       </div>
     </Card>
+  );
+}
+
+/** On a form's card, whose whole face is a link: it sits above that. */
+function EditFormLink({ href }: { href: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon-sm" className="relative z-10" aria-label="Edit form" asChild>
+          <Link href={href}>
+            <Pencil className="h-4 w-4" />
+          </Link>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>Edit form</TooltipContent>
+    </Tooltip>
   );
 }
 

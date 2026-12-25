@@ -10,6 +10,9 @@ import { useToast } from "@/hooks/use-toast";
 import { DeleteFieldDialog } from "@/components/delete-field-dialog";
 import { useFormContext, type FieldState } from "@/components/forms/form-context";
 import { AddFieldRow, FieldRow } from "@/components/forms/field-row";
+import { usePreviewPicks } from "@/components/forms/use-preview-picks";
+import { useFieldFocus } from "@/components/forms/use-field-focus";
+import { pickedField } from "@/lib/preview-picks";
 import { fieldProblem, isOptionsType, newFieldDefaults, savedField } from "@/lib/field-rules";
 
 /** Quiet time after the last edit before a field saves. */
@@ -44,6 +47,8 @@ export function FormFieldsManager({ formId }: FormFieldsManagerProps) {
   const [openId, setOpenId] = useState<string | null>(null);
   // The field just added, which opens with its label ready to type over.
   const [namingId, setNamingId] = useState<string | null>(null);
+  /** What of the open row was clicked in the preview, until a row is opened by hand. */
+  const [picked, setPicked] = useState<{ part: string | null } | null>(null);
   const [creating, setCreating] = useState(false);
   const [deletingField, setDeletingField] = useState<FieldState | null>(null);
   const { toast } = useToast();
@@ -88,27 +93,7 @@ export function FormFieldsManager({ formId }: FormFieldsManagerProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The open field is the one the preview marks, narrowed to the part whose
-  // settings have focus. Moving from one box to the next blurs one before
-  // focusing the other, so going back to the whole field waits a beat: two
-  // boxes marking the same part (a long Choose one's options all mark its dropdown)
-  // leave the mark as drawn instead of redrawing it.
-  const partLeft = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const focusPart = (name: string, part: string | null) => {
-    clearTimeout(partLeft.current);
-    if (part) setPreviewFocus(`field:${name}#${part}`);
-    else partLeft.current = setTimeout(() => setPreviewFocus(`field:${name}`), 0);
-  };
-  const openName = fields.find((f) => f.id === openId)?.name ?? null;
-  useEffect(() => {
-    // A closing row's last blur (its focus going to the title) mustn't mark it.
-    clearTimeout(partLeft.current);
-    setPreviewFocus(openName ? `field:${openName}` : null);
-    return () => {
-      clearTimeout(partLeft.current);
-      setPreviewFocus(null);
-    };
-  }, [openName, setPreviewFocus]);
+  const focusPart = useFieldFocus(fields.find((f) => f.id === openId)?.name ?? null, setPreviewFocus, picked);
 
   const change = (fieldId: string, patch: Partial<FieldState>) => {
     patchField(fieldId, patch);
@@ -124,19 +109,25 @@ export function FormFieldsManager({ formId }: FormFieldsManagerProps) {
     if (JSON.stringify(options) !== JSON.stringify(field.options)) patchField(field.id, { options });
   };
 
-  const toggle = (fieldId: string) => {
+  /** One row closes for another, or for none. */
+  const show = (fieldId: string | null) => {
     flush(openId);
     tidy(openId);
-    setOpenId(openId === fieldId ? null : fieldId);
+    setOpenId(fieldId);
     setNamingId(null);
+    setPicked(null);
   };
 
-  const closeOpen = () => {
-    flush(openId);
-    tidy(openId);
-    setOpenId(null);
-    setNamingId(null);
-  };
+  usePreviewPicks((pick) => {
+    const at = pickedField(pick);
+    if (!at) return false;
+    const field = fields.find((f) => f.name === at.name);
+    if (field) {
+      if (openId !== field.id) show(field.id);
+      setPicked({ part: at.part });
+    }
+    return true;
+  });
 
   const create = async (type: FieldType) => {
     setCreating(true);
@@ -145,6 +136,7 @@ export function FormFieldsManager({ formId }: FormFieldsManagerProps) {
       addField(toFieldState(created));
       setOpenId(created.id);
       setNamingId(created.id);
+      setPicked(null);
     } catch (error) {
       console.error(error);
       toast.error("Unable to add field. Please try again.");
@@ -200,9 +192,10 @@ export function FormFieldsManager({ formId }: FormFieldsManagerProps) {
                 field={field}
                 open={openId === field.id}
                 problem={openId === field.id ? fieldProblem(field) : null}
+                picked={openId === field.id ? picked : null}
                 naming={namingId === field.id}
                 dragHandleProps={dragHandleProps}
-                onToggle={() => toggle(field.id)}
+                onToggle={() => show(openId === field.id ? null : field.id)}
                 onChange={(patch) => change(field.id, patch)}
                 onDelete={() => setDeletingField(field)}
                 onFocusPart={(part) => focusPart(field.name, part)}
@@ -211,7 +204,7 @@ export function FormFieldsManager({ formId }: FormFieldsManagerProps) {
           />
         )}
         <div className={fields.length > 0 ? "border-t border-border/50" : undefined}>
-          <AddFieldRow busy={creating} onOpen={closeOpen} onPick={(type) => void create(type)} />
+          <AddFieldRow busy={creating} onOpen={() => show(null)} onPick={(type) => void create(type)} />
         </div>
       </div>
       {deletingField && (

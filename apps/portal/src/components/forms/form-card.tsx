@@ -57,7 +57,7 @@ export function FormCard({ form }: FormCardProps) {
               </TooltipTrigger>
               <TooltipContent>View submissions</TooltipContent>
             </Tooltip>
-            <DeleteFormIcon formId={form.id} formName={form.name} />
+            <DeleteFormIcon formId={form.id} formName={form.name} submissions={form._count.submissions} />
           </div>
         </div>
 

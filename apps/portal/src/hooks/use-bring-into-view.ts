@@ -5,7 +5,8 @@
 // Keeps what the user is working on in view in a scroll container they
 // aren't scrolling: the live preview, while they edit in the column beside
 // it. When what's being worked on changes, the container scrolls the least
-// it can to show it.
+// it can to show it. What was just clicked there is in view already, and
+// stays where it is.
 
 import { useEffect, useRef } from "react";
 
@@ -41,6 +42,21 @@ function bringIntoView(el: HTMLElement) {
 }
 
 /**
+ * The same once what is moving in its container (a row opening as another
+ * folds, a card arriving) has settled. Returns a way to call it off.
+ */
+export function bringIntoViewOnceStill(el: HTMLElement) {
+  let off = false;
+  const moving = (scrollerOf(el)?.getAnimations({ subtree: true }) ?? []).filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime)));
+  void Promise.allSettled(moving.map((a) => a.finished)).then(() => {
+    if (!off && el.isConnected) bringIntoView(el);
+  });
+  return () => {
+    off = true;
+  };
+}
+
+/**
  * Brings what `selector` matches inside `host` into view whenever `selector`
  * changes. Its element may not be rendered yet (a field just added): it's
  * brought in on the render that adds it, which changes `renderKey`.
@@ -48,7 +64,9 @@ function bringIntoView(el: HTMLElement) {
 export function useBringIntoView(
   host: React.RefObject<HTMLElement | null>,
   selector: string | null,
-  renderKey: number
+  renderKey: number,
+  /** The selector of what was clicked in the container. */
+  clickedRef: React.RefObject<string | null>
 ) {
   const shown = useRef<string | null>(null);
   useEffect(() => {
@@ -60,6 +78,7 @@ export function useBringIntoView(
     const el = host.current?.querySelector<HTMLElement>(selector);
     if (!el) return;
     shown.current = selector;
-    bringIntoView(el);
-  }, [host, selector, renderKey]);
+    if (clickedRef.current === selector) clickedRef.current = null;
+    else bringIntoView(el);
+  }, [host, selector, renderKey, clickedRef]);
 }

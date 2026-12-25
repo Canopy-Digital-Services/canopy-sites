@@ -13,6 +13,8 @@ import { listSubmissions } from "@/lib/data-access/submissions";
 import { getAccountEntitlements } from "@/lib/data-access/entitlements";
 import { formatPublishDisabledReason } from "@/lib/copy/plans";
 import { FormFacts } from "@/components/forms/form-facts";
+import { builderConfigured } from "@/lib/builder-client";
+import { editFormPath } from "@/lib/site-forms/questions";
 import { siteFormFacts } from "@/lib/site-forms/tab";
 
 const PAGE_SIZE = 50;
@@ -53,6 +55,8 @@ export default async function FormViewRoute({
     if (!canBuild || (mode !== "edit" && mode !== "publish")) {
       const take = Math.max(PAGE_SIZE, Number.parseInt(show ?? "", 10) || 0);
       const { submissions, hasMore } = await listSubmissions(form, { status: statusFilter, query, take });
+      // On the site, so in its content to edit.
+      const editHref = canBuild ? `/forms/${form.id}?mode=edit` : form.siteId && form.key && form.published && builderConfigured() ? editFormPath(form.key) : null;
       const facts = form.siteId ? await siteFormFacts(form) : null;
       return (
         <PageContent>
@@ -61,9 +65,9 @@ export default async function FormViewRoute({
               title={form.name}
               backHref="/forms"
               actions={
-                canBuild ? (
+                editHref ? (
                   <Button variant="outline" asChild>
-                    <Link href={`/forms/${form.id}?mode=edit`}>
+                    <Link href={editHref}>
                       <Pencil className="h-4 w-4" />
                       Edit form
                     </Link>

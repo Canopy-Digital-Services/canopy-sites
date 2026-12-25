@@ -476,6 +476,8 @@ export async function toggleFormPublished(formId: string, published: boolean) {
 
 export async function deleteForm(formId: string) {
   const { form } = await ownedForm(formId);
+  // Its page is the site's, and its submissions outlast it (lib/site-forms/removing.ts).
+  if (form.siteId) throw new Error("A site's form is taken off the site, not deleted");
 
   await prisma.form.delete({
     where: { id: form.id },
