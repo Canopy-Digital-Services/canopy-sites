@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { framePhoto, refreshPendingChange, saveCanvasEdits, sendQuickEdit } from "@/actions/site-editor";
+import { addListItem, framePhoto, moveListItem, refreshPendingChange, removeListItem, saveCanvasEdits, sendQuickEdit } from "@/actions/site-editor";
 import { browserEditStorage, clearUnsavedEdits, keepUnsavedEdits, outdatedEdits, unsavedEdits } from "@/lib/unsaved-edits";
 import { HelpRequestCard, type DraftedRequest } from "@/components/sites/help-request-card";
 import { announceDraft, DRAFT_PUBLISHED } from "@/components/sites/draft-status";
@@ -23,10 +23,11 @@ import type { Framing } from "@/lib/site-media/framing";
 import { slotFor } from "@/lib/site-media/slots";
 import { SITE_MOVED, useSiteHold } from "@/components/sites/site-hold";
 import { sitePath, type LiveSite } from "@/lib/site-live";
+import type { CanvasList } from "@/lib/site-tools/lists";
+import { ItemControls, type PageItem, type Rect } from "./item-controls";
 
 export type CanvasPage = { path: string; title: string };
 type AnnouncementDates = { id: string; startsOn: string; endsOn: string };
-type Rect = { x: number; y: number; width: number; height: number };
 type Edit = { address: string; value: string | null; /** The owner's yes to an image under its place's recommended size. */ allowLow?: boolean };
 type ChatMessage = { id: number; role: "owner" | "assistant"; text: string; helpRequest?: DraftedRequest };
 
@@ -56,7 +57,28 @@ interface Selected {
   shape?: SpotShape;
   /** The picked image is under its place's recommended size: it is saved on the owner's yes. */
   low?: boolean;
+  /** A field of an item being added: `last` when nothing else in it still has to be filled in, `needed` once the owner tried to finish without it. */
+  fresh?: { last: boolean; needed: boolean };
 }
+
+/** An item the owner is adding to a list (PRD D71): on the page under an id of its own until it is saved. */
+interface NewItem {
+  list: string;
+  id: string;
+  fields: CanvasList["fields"];
+  /** What is filled in so far, by address inside the item; a photo by its staged id. */
+  values: Record<string, string>;
+  /** The field the owner has to fill in before the item can be finished. */
+  needed?: string;
+  allowLow?: boolean;
+  /** Its photo was refused as low resolution: the field asks. */
+  askLow?: boolean;
+}
+
+const addressOfItem = (n: NewItem) => `${n.list}/${n.id}`;
+/** What a new item's id starts with until it is saved. */
+const NEW_ID = "canopy-new-item-";
+const missingIn = (n: NewItem) => n.fields.find((f) => f.required && !n.values[f.key]);
 
 /** A field with something in it that Done would save, or that is still on its way to being saved. */
 const open = (s: Selected | null) => Boolean(s && (s.mode === "edit" || s.picked));
@@ -87,7 +109,8 @@ const COUNT_FROM = 20;
 /** Why an edit can't be saved yet, shown in the field's panel while Done is off. */
 function problemOf(s: Selected): string | null {
   const length = oneLine(s.value).length;
-  if (!length) return "This can't be empty.";
+  // A new item's field starts empty: that is only a problem once the item can't be finished without it.
+  if (!length) return s.fresh && !s.fresh.needed ? null : "This can't be empty.";
   if (s.limit && length > s.limit) {
     const over = length - s.limit;
     return `${over} character${over === 1 ? "" : "s"} too many`;
@@ -109,6 +132,7 @@ export function CanvasEditor({
   pages,
   limits,
   shapes,
+  lists,
   announcements,
 }: {
   siteId: string;
@@ -117,6 +141,8 @@ export function CanvasEditor({
   limits: Record<string, number>;
   /** The photo spots' shapes the site's guide declares (ROADMAP E64). */
   shapes: Record<string, SpotShape>;
+  /** The lists an owner may add to, take from, and reorder, by address (`src/lib/site-tools/lists.ts`). */
+  lists: Record<string, CanvasList>;
   announcements: AnnouncementDates[];
 }) {
   const { refused, begin, marker, wrote } = useSiteHold();
@@ -153,9 +179,21 @@ export function CanvasEditor({
   /** The frame the net loaded in place of one that was lost (`lost` below). */
   const putBackKey = useRef<number | null>(null);
   const saveChain = useRef<Promise<void>>(Promise.resolve());
+  /** The item of a list the owner is on, which its controls go by. */
+  const [item, setItem] = useState<PageItem | null>(null);
+  const itemRef = useRef<PageItem | null>(null);
+  const newItem = useRef<NewItem | null>(null);
+  const newItems = useRef(0);
+  /** The page the newest one was added on. */
+  const pageOfItem = useRef("");
+  /** Counts changes to lists: the page shows each at once, so a build from before the newest is never swapped in over it. */
+  const listChanges = useRef(0);
+  /** The draft whose build the canvas last waited for. */
+  const waitingFor = useRef<string | null>(null);
 
   selectedRef.current = selected;
   activeRef.current = active;
+  itemRef.current = item;
   pathRef.current = path;
 
   const post = useCallback((msg: Record<string, unknown>) => {
@@ -207,7 +245,7 @@ export function CanvasEditor({
    * same field, and only then swaps in. Waits while the owner is typing in a field.
    */
   const refreshInPlace = useCallback(async () => {
-    if (open(selectedRef.current)) {
+    if (open(selectedRef.current) || newItem.current) {
       refreshWaitingRef.current = true;
       return;
     }
@@ -248,6 +286,10 @@ export function CanvasEditor({
     (restore: boolean, catchUp = true) => {
       if (restore) post({ type: "finish" });
       const s = selectedRef.current;
+      if (restore && newItem.current) {
+        newItem.current = null;
+        post({ type: "drop-item" });
+      }
       if (restore && s?.picked) post({ type: "image", address: s.address, src: null });
       if (s?.picked?.whole) URL.revokeObjectURL(s.picked.whole.url);
       post({ type: "deselect" });
@@ -264,23 +306,34 @@ export function CanvasEditor({
   const reloadWhenBuilt = useCallback(
     async (changeSetId: string) => {
       setSaveState("updating");
+      waitingFor.current = changeSetId;
+      const over = () => {
+        waitingFor.current = null;
+      };
+      const change = listChanges.current;
       for (let i = 0; i < 80; i++) {
         await new Promise((r) => setTimeout(r, 1000));
         const r = await refreshPendingChange(changeSetId);
+        // A list changed since: that change waits for the build that has them both.
+        if (change !== listChanges.current) return;
         if ("error" in r || r.status === "FAILED") {
+          over();
           setSaveState("error");
           return;
         }
         if (r.buildStatus === "FAILED") {
+          over();
           setSaveState("previewFailed");
           return;
         }
         if (r.status === "PREVIEWED") {
+          over();
           announceDraft("changed");
           await refreshInPlace();
           return;
         }
       }
+      over();
       setSaveState("idle");
     },
     [refreshInPlace],
@@ -396,6 +449,52 @@ export function CanvasEditor({
     [refused, marker, refreshInPlace, reloadWhenBuilt, send, siteId, wrote],
   );
 
+  /**
+   * Saves a change to a list, after any save under way. The page shows it already; when it is refused, the page loads
+   * again as the draft has it, unless `onRefused` takes the refusal.
+   */
+  const saveList = useCallback(
+    <T extends Awaited<ReturnType<typeof moveListItem>>>(
+      run: () => Promise<T>,
+      { onSaved, onRefused }: { onSaved?: (r: Exclude<T, { error: string }>) => void; onRefused?: (r: Extract<T, { error: string }>) => void } = {},
+    ) => {
+      const change = ++listChanges.current;
+      setSaveState("saving");
+      saveChain.current = saveChain.current.then(async () => {
+        let r: T;
+        try {
+          r = await run();
+        } catch {
+          setSaveState("error");
+          toast.error("That change wasn't saved: this page is out of date. Reload it, then make the change again.", {
+            duration: Infinity,
+            action: { label: "Reload", onClick: () => window.location.reload() },
+          });
+          return;
+        }
+        if ("error" in r) {
+          setSaveState("error");
+          if (!r.lowResolution) toast.error(r.issues?.[0]?.message ?? r.error);
+          refused(r);
+          onRefused?.(r as Extract<T, { error: string }>);
+          if (change !== listChanges.current) return;
+          if (waitingFor.current) reloadWhenBuilt(waitingFor.current);
+          else if (!onRefused) refreshInPlace();
+          return;
+        }
+        wrote(r.marker);
+        announceDraft("changed");
+        setSaveState("saved");
+        if (r.buildError) toast.error(r.buildError);
+        onSaved?.(r as Exclude<T, { error: string }>);
+        if (change !== listChanges.current) return;
+        if (r.changeSetId) reloadWhenBuilt(r.changeSetId);
+        else refreshInPlace();
+      });
+    },
+    [refused, refreshInPlace, reloadWhenBuilt, wrote],
+  );
+
   // Edits a save couldn't send before this page was loaded: save them now.
   const resumed = useRef(false);
   useEffect(() => {
@@ -420,10 +519,14 @@ export function CanvasEditor({
   /** Hands back what an open field held and hadn't saved, when the canvas is about to load again under it. */
   const handBack = useCallback(() => {
     const s = selectedRef.current;
-    if (!s || s.mode !== "edit") return;
-    const text = oneLine(s.value);
-    if (!text || text === oneLine(s.original)) return;
-    toast(`${s.info?.label ?? "Your change"} wasn't saved`, {
+    const n = newItem.current;
+    if (!s || (s.mode !== "edit" && !n)) return;
+    const typed = s.mode === "edit" ? oneLine(s.value) : "";
+    // A new item goes whole: everything typed in it comes back.
+    const before = n?.fields.filter((f) => f.kind === "text" && `${addressOfItem(n)}/${f.key}` !== s.address).map((f) => n.values[f.key]) ?? [];
+    const text = [...before, typed].filter(Boolean).join("\n");
+    if (!text || (!n && text === oneLine(s.original))) return;
+    toast(`${n ? "Your new item" : (s.info?.label ?? "Your change")} wasn't saved`, {
       description: text,
       duration: Infinity,
       action: { label: "Copy", onClick: () => void navigator.clipboard.writeText(text).catch(() => {}) },
@@ -445,6 +548,8 @@ export function CanvasEditor({
   const lost = useCallback(
     (key: number, soon: boolean) => {
       handBack();
+      newItem.current = null;
+      setItem(null);
       selectedRef.current = null;
       setSelected(null);
       setDates(null);
@@ -471,11 +576,95 @@ export function CanvasEditor({
     [announcements],
   );
 
+  /** Lets the page put the cursor in a field: a browser refuses a frame that takes focus while it is elsewhere. */
+  const focusPage = useCallback(() => frames.current[activeRef.current]?.focus({ preventScroll: true }), []);
+
+  const openNewField = useCallback(
+    (n: NewItem, key: string) => {
+      focusPage();
+      post({ type: "open-field", address: `${addressOfItem(n)}/${key}` });
+    },
+    [focusPage, post],
+  );
+
+  /** Keeps what the open field of the new item holds with the item; false while it can't be. */
+  const keepNewField = useCallback(() => {
+    const s = selectedRef.current;
+    const n = newItem.current;
+    if (!s || !n) return false;
+    const key = s.address.slice(addressOfItem(n).length + 1);
+    if (s.mode === "image") {
+      if (s.picked && !s.picked.id) return false;
+      if (s.picked?.id) {
+        n.values[key] = s.picked.id;
+        n.allowLow = s.low;
+      }
+      return true;
+    }
+    const text = oneLine(s.value);
+    if (text && problemOf(s)) return false;
+    if (text) n.values[key] = text;
+    else delete n.values[key];
+    post({ type: "finish", value: text });
+    return true;
+  }, [post]);
+
+  /**
+   * Finishes the new item: saved once it has what every item in its list has, and gone if nothing was put in it.
+   * Otherwise its next empty field opens. False while the item stays open, except on `next` (Enter or Next), where
+   * going on to that field is what the owner asked for.
+   */
+  const finishItem = useCallback(
+    (next: boolean) => {
+      const s = selectedRef.current;
+      const n = newItem.current;
+      if (!s || !n || !keepNewField()) return false;
+      if (!Object.keys(n.values).length) {
+        close(true);
+        return true;
+      }
+      const missing = missingIn(n);
+      if (missing) {
+        const here = s.address === `${addressOfItem(n)}/${missing.key}`;
+        n.needed = !next || here ? missing.key : undefined;
+        openNewField(n, missing.key);
+        return next && !here;
+      }
+      newItem.current = null;
+      refreshWaitingRef.current = false;
+      close(false, false);
+      saveList(() => addListItem({ siteId, list: n.list, values: n.values, allowLowResolution: n.allowLow }), {
+        onSaved: (r) => post({ type: "keep-item", from: addressOfItem(n), to: `${n.list}/${r.id}` }),
+        onRefused: (r) => {
+          // Back open as it was, so nothing typed is lost; a low resolution photo asks on its own field.
+          if (selectedRef.current || newItem.current || pageOfItem.current !== pathRef.current) {
+            post({ type: "drop-item" });
+            const text = n.fields.flatMap((f) => (f.kind === "text" && n.values[f.key] ? [n.values[f.key]] : [])).join("\n");
+            toast("Your new item wasn't saved", {
+              description: text,
+              duration: Infinity,
+              action: { label: "Copy", onClick: () => void navigator.clipboard.writeText(text).catch(() => {}) },
+            });
+            return;
+          }
+          newItem.current = n;
+          const photo = r.lowResolution ? n.fields.find((f) => f.kind === "image" && n.values[f.key]) : undefined;
+          n.askLow = Boolean(photo);
+          openNewField(n, (photo ?? n.fields.find((f) => n.values[f.key]) ?? n.fields[0]).key);
+        },
+      });
+      return true;
+    },
+    [close, keepNewField, openNewField, post, saveList, siteId],
+  );
+
   /**
    * Saves and closes the field being edited; false while Done is off (or nothing is being edited). `leaving`: the
-   * owner is going to another page, which loads at the newest build.
+   * owner is going to another page, which loads at the newest build. `next`: the owner pressed Enter or Next, which
+   * in a new item goes on to what it still needs.
    */
-  const done = useCallback((leaving = false) => {
+  const done = useCallback((leaving = false, next = false) => {
+    if (newItem.current) return finishItem(next);
     const s = selectedRef.current;
     if (s?.mode === "image") {
       const picked = s.picked;
@@ -527,7 +716,7 @@ export function CanvasEditor({
     close(false, !catchUp && !leaving);
     if (edits.length) save(edits, () => post({ type: "patch", address: s.address, value: s.original }), { catchUp });
     return true;
-  }, [announcementOf, close, dates, post, save]);
+  }, [announcementOf, close, dates, finishItem, post, save]);
 
   /**
    * The text the open field holds, as its page reports it. The ref takes it now, not at the next render: Enter, Done or
@@ -631,7 +820,7 @@ export function CanvasEditor({
   const leave = useCallback(() => {
     const s = selectedRef.current;
     if (!s) return true;
-    if (s.mode === "edit") {
+    if (s.mode === "edit" || newItem.current) {
       if (doneRef.current(true)) return true;
       refuse();
       return false;
@@ -676,7 +865,18 @@ export function CanvasEditor({
       const limit = fieldLimit(address, limits);
       const mode = inPlace ? "edit" : info?.kind === "image" ? "image" : "ask";
       const shape = mode === "image" ? shapeFor(shapes, address) : undefined;
-      const next: Selected = { address, index, original: value, value, rect, info, limit, mode, ...(shape ? { shape } : {}) };
+      const n = newItem.current;
+      const key = n ? address.slice(addressOfItem(n).length + 1) : "";
+      const fresh = n
+        ? { last: !n.fields.some((f) => f.required && f.key !== key && !n.values[f.key]), needed: n.needed === key }
+        : undefined;
+      if (n) n.needed = undefined;
+      const next: Selected = { address, index, original: value, value, rect, info, limit, mode, ...(shape ? { shape } : {}), ...(fresh ? { fresh } : {}) };
+      if (n?.askLow && mode === "image") {
+        n.askLow = false;
+        // The photo already picked, asked about again: the tool opens on one picked here, so it isn't offered.
+        Object.assign(next, { low: true, picked: { src: null, id: n.values[key] }, shape: undefined });
+      }
       // Set now, not at the next render: a newer build about to swap in must see this field open ("restored" below).
       selectedRef.current = next;
       setSelected(next);
@@ -688,6 +888,56 @@ export function CanvasEditor({
     [announcementOf, begin, limits, post, shapes],
   );
 
+  /** Before a list changes: an open field finishes as Done would, or stays open while it can't, and the list with it. */
+  const ready = useCallback(() => {
+    if ((open(selectedRef.current) || newItem.current) && !doneRef.current()) {
+      refuse();
+      return false;
+    }
+    if (selectedRef.current) close(false, false);
+    begin();
+    return true;
+  }, [begin, close, refuse]);
+
+  const moveItem = useCallback(
+    (at: PageItem, before: string | null) => {
+      if (!ready()) return;
+      post({ type: "move-item", list: at.list, id: at.id, before });
+      saveList(() => moveListItem({ siteId, list: at.list, id: at.id, before }));
+    },
+    [post, ready, saveList, siteId],
+  );
+
+  const removeItem = useCallback(
+    (at: PageItem) => {
+      if (!ready()) return;
+      post({ type: "remove-item", list: at.list, id: at.id });
+      setItem(null);
+      saveList(() => removeListItem({ siteId, list: at.list, id: at.id }));
+    },
+    [post, ready, saveList, siteId],
+  );
+
+  /** + on a list: an empty item opens on the page after the last. One the canvas can't fill in is asked for in Quick Edit. */
+  const addItem = useCallback(
+    (at: PageItem) => {
+      if (!ready()) return;
+      const { fields, ask } = lists[at.list];
+      if (ask) {
+        const next: Selected = { address: at.list, index: 0, original: "", value: "", rect: at.last, info: { kind: "text", label: "Add to this list" }, mode: "ask" };
+        selectedRef.current = next;
+        setSelected(next);
+        return;
+      }
+      const n: NewItem = { list: at.list, id: `${NEW_ID}${++newItems.current}`, fields, values: {} };
+      newItem.current = n;
+      pageOfItem.current = pathRef.current;
+      focusPage();
+      post({ type: "add-item", list: n.list, id: n.id, prompts: Object.fromEntries(fields.map((f) => [f.key, f.label])) });
+    },
+    [focusPage, lists, post, ready],
+  );
+
   useEffect(() => {
     function onMessage(e: MessageEvent) {
       const m = e.data as { source?: string; type?: string; [k: string]: unknown };
@@ -696,18 +946,19 @@ export function CanvasEditor({
       const swap = swapRef.current;
       if (swap && e.source === frames.current[swap.slot]?.contentWindow) {
         if (m.type === "ready") {
-          frames.current[swap.slot]?.contentWindow?.postMessage({ type: "restore", y: swap.y, address: swap.address, index: swap.index, top: swap.top }, "*");
+          frames.current[swap.slot]?.contentWindow?.postMessage({ type: "restore", y: swap.y, address: swap.address, index: swap.index, top: swap.top, item: itemRef.current }, "*");
         } else if (m.type === "restored") {
           swapRef.current = null;
           // A field opened or closed while it loaded. One being typed in keeps the frame it is typed in, and the
           // newer build waits for it to close; after any other change, the build loads again to restore the field open now.
           const now = selectedRef.current;
-          if (open(now)) refreshWaitingRef.current = true;
+          if (open(now) || newItem.current) refreshWaitingRef.current = true;
           else if (now?.address !== swap.address || now?.index !== swap.index) refreshInPlace();
           else {
             setActive(swap.slot);
             setLoadError(false);
             setSaveState("saved");
+            setItem((m.item as PageItem | null) ?? null);
             if (m.rect) setSelected((s) => (s ? { ...s, rect: m.rect as Rect } : s));
           }
         }
@@ -719,14 +970,32 @@ export function CanvasEditor({
           if (hashRef.current) post({ type: "scroll-hash", hash: hashRef.current });
           hashRef.current = null;
           break;
-        case "select":
+        case "item":
+          setItem((m.item as PageItem | null) ?? null);
+          break;
+        case "away":
+          if (!doneRef.current()) refuse();
+          break;
+        case "select": {
+          const address = String(m.address);
+          const n = newItem.current;
+          if (n && address.startsWith(`${addressOfItem(n)}/`)) {
+            // Another field of the new item: what the open one holds is kept with the item.
+            if (!n.fields.some((f) => address === `${addressOfItem(n)}/${f.key}`)) break;
+            if (selectedRef.current && !keepNewField()) refuse();
+            else select(address, Number(m.index) || 0, String(m.value ?? ""), m.rect as Rect);
+            break;
+          }
+          // An item on its way to the draft has no address there yet.
+          if (address.includes(`/${NEW_ID}`)) break;
           // Another field clicked while one is being edited: that one finishes as Done would, or stays open while Done is off.
           if (open(selectedRef.current) && !doneRef.current()) {
             refuse();
             break;
           }
-          select(String(m.address), Number(m.index) || 0, String(m.value ?? ""), m.rect as Rect);
+          select(address, Number(m.index) || 0, String(m.value ?? ""), m.rect as Rect);
           break;
+        }
         case "scroll":
           scrollYRef.current = Number(m.y) || 0;
           break;
@@ -739,7 +1008,7 @@ export function CanvasEditor({
         case "commit":
           // Enter in the field, or the answer to Done's ask: it carries what the field holds (no text when the page has no field open).
           if (typeof m.value === "string") typed(String(m.address), m.value);
-          if (selectedRef.current?.mode === "edit" && !doneRef.current()) refuse();
+          if (selectedRef.current?.mode === "edit" && !doneRef.current(false, true)) refuse();
           break;
         case "cancel":
         case "deselect":
@@ -755,7 +1024,7 @@ export function CanvasEditor({
     }
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [close, navigate, post, refreshInPlace, refuse, select, typed]);
+  }, [close, keepNewField, navigate, post, refreshInPlace, refuse, select, typed]);
 
   useEffect(() => {
     const refresh = () => refreshInPlace();
@@ -777,6 +1046,7 @@ export function CanvasEditor({
     panelStyle = below ? { left, top: bottom + 10 } : { left, top: selected.rect.y * scale - 10, transform: "translateY(-100%)" };
   }
   const current = pages.find((p) => p.path === path);
+  const itemList = item && !newItem.current ? lists[item.list] : undefined;
 
   return (
     <div className="space-y-3">
@@ -869,7 +1139,10 @@ export function CanvasEditor({
         </div>
       </div>
 
-      <div ref={wrapRef} className="relative w-full overflow-hidden rounded-lg border bg-muted" style={{ height: canvasHeight }}>
+      <div ref={wrapRef} className="relative w-full overflow-hidden rounded-lg border bg-muted" style={{ height: canvasHeight }}
+        // A tap ends with the finger leaving: only a mouse has gone elsewhere.
+        onPointerLeave={(e) => e.pointerType === "mouse" && setItem(null)}
+      >
         {slots.map((slot, i) =>
           slot ? (
             <SiteFrame
@@ -906,6 +1179,17 @@ export function CanvasEditor({
             <p className="text-sm text-muted-foreground">This page couldn&apos;t be loaded.</p>
           </div>
         ) : null}
+        {item && itemList ? (
+          <ItemControls
+            item={item}
+            list={itemList}
+            place={(x, y) => ({ left: frameLeft + x * scale, top: y * scale })}
+            width={wrapWidth}
+            onMove={(before) => moveItem(item, before)}
+            onRemove={() => removeItem(item)}
+            onAdd={() => addItem(item)}
+          />
+        ) : null}
         {selected && panelStyle ? (
           <FieldPanel
             key={selected.address}
@@ -916,7 +1200,7 @@ export function CanvasEditor({
             onDates={setDates}
             // A field open on the page is asked for its text, and answers with a commit: a click here can arrive before the
             // page's last keystroke does.
-            onDone={() => (selected.mode === "edit" ? post({ type: "commit" }) : done())}
+            onDone={() => (selected.mode === "edit" ? post({ type: "commit" }) : done(false, true))}
             onPick={pick}
             onAdjust={() => setAdjusting(true)}
             onCancel={() => close(true)}
@@ -972,6 +1256,7 @@ function FieldPanel({
   const label = selected.info?.label ?? "This part of your site";
   const length = oneLine(selected.value).length;
   const problem = problemOf(selected);
+  const finish = selected.fresh && !selected.fresh.last ? "Next" : "Done";
   const fileInput = useRef<HTMLInputElement>(null);
   const note = problem ?? (selected.limit && length >= selected.limit - COUNT_FROM ? `${length} of ${selected.limit} characters` : null);
   return (
@@ -1012,17 +1297,23 @@ function FieldPanel({
             </div>
           ) : null}
           <div className="flex items-center justify-between gap-2">
-            <Button variant="ghost" size="sm" className="-ml-2" onClick={onAsk}>
-              <Lightbulb className="h-4 w-4" />
-              Quick Edit
-            </Button>
+            {selected.fresh ? (
+              <span />
+            ) : (
+              <Button variant="ghost" size="sm" className="-ml-2" onClick={onAsk}>
+                <Lightbulb className="h-4 w-4" />
+                Quick Edit
+              </Button>
+            )}
             <div className="flex gap-2">
               <Button variant="outline" size="sm" onClick={onCancel}>
                 Cancel
               </Button>
-              <Button size="sm" disabled={Boolean(problem)} onClick={onDone}>
-                Done
-              </Button>
+              {selected.fresh && !length ? null : (
+                <Button size="sm" disabled={Boolean(problem)} onClick={onDone}>
+                  {finish}
+                </Button>
+              )}
             </div>
           </div>
         </>
@@ -1050,6 +1341,8 @@ function FieldPanel({
                 <ImagePlus className="h-4 w-4" />
                 Choose another
               </Button>
+            ) : selected.fresh ? (
+              <span />
             ) : (
               <Button variant="ghost" size="sm" className="-ml-2" onClick={onAsk}>
                 <Lightbulb className="h-4 w-4" />
@@ -1063,13 +1356,13 @@ function FieldPanel({
                 </Button>
                 <Button size="sm" disabled={!selected.picked.id} onClick={onDone}>
                   {selected.picked.id ? null : <Loader2 className="h-4 w-4 animate-spin" />}
-                  {selected.low ? "Use it anyway" : "Done"}
+                  {selected.low ? "Use it anyway" : finish}
                 </Button>
               </div>
             ) : (
               <Button size="sm" onClick={() => fileInput.current?.click()}>
                 <ImagePlus className="h-4 w-4" />
-                Replace
+                {selected.fresh ? "Choose photo" : "Replace"}
               </Button>
             )}
           </div>
