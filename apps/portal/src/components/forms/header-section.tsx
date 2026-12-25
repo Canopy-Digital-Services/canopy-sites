@@ -1,10 +1,13 @@
 "use client";
 
+import { useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ProblemLabel, problemProps } from "@/components/forms/problem-label";
 import { SaveIndicator } from "@/components/forms/save-indicator";
+import { usePreviewPicks } from "@/components/forms/use-preview-picks";
+import { bringIntoViewOnceStill } from "@/hooks/use-bring-into-view";
 import { useFormContext, HEADER_PLACEHOLDERS, type PreviewFocus, type SaveStatus } from "@/components/forms/form-context";
 import { STEP_TITLES } from "@/components/forms/editor-steps";
 
@@ -31,6 +34,17 @@ export function HeaderCard({
   onChange: (patch: { title?: string; description?: string }) => void;
   onFocus: (focus: PreviewFocus) => void;
 }) {
+  const titleRef = useRef<HTMLInputElement>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  usePreviewPicks((pick) => {
+    if (pick !== "title" && pick !== "description") return false;
+    const box = pick === "title" ? titleRef.current : descriptionRef.current;
+    if (!box) return true;
+    box.focus({ preventScroll: true });
+    box.setSelectionRange(box.value.length, box.value.length);
+    bringIntoViewOnceStill(box);
+    return true;
+  });
   return (
     <Card>
       <CardHeader>
@@ -57,6 +71,7 @@ export function HeaderCard({
         <div className="space-y-2">
           <ProblemLabel htmlFor="form-title" problem={problems?.title}>Title</ProblemLabel>
           <Input
+            ref={titleRef}
             id="form-title"
             value={title}
             onChange={(e) => onChange({ title: e.target.value })}
@@ -71,6 +86,7 @@ export function HeaderCard({
           <div className="space-y-2">
             <ProblemLabel htmlFor="form-description" problem={problems?.description}>Description</ProblemLabel>
             <Textarea
+              ref={descriptionRef}
               id="form-description"
               value={description}
               onChange={(e) => onChange({ description: e.target.value })}

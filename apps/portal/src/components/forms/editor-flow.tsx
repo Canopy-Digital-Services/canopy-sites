@@ -12,6 +12,7 @@ import { FieldsSection } from "@/components/forms/fields-section";
 import { AfterSubmissionSection } from "@/components/forms/after-submission-section";
 import { SectionFlow } from "@/components/forms/section-flow";
 import { EDITOR_STEPS, STEP_TITLES } from "@/components/forms/editor-steps";
+import { pickStep } from "@/lib/preview-picks";
 
 type EditorFlowProps = {
   formId: string;
@@ -30,6 +31,7 @@ export function EditorFlow({ formId, ownerEmail }: EditorFlowProps) {
       steps={EDITOR_STEPS}
       titles={STEP_TITLES}
       onStep={setEditorStep}
+      stepOf={pickStep}
       // A form can't be published without a field, so the flow doesn't go past one.
       blocked={editorStep === "fields" && state.fields.length === 0}
       end={

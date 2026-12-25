@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useBringIntoView } from "@/hooks/use-bring-into-view";
 import { useEmbedScript } from "@/hooks/use-embed-script";
 import { formToEmbedDefinition, type EmbedFormInput } from "@/lib/embed-preview";
@@ -13,8 +13,10 @@ import {
   type StyleGroup,
 } from "@/components/forms/form-context";
 import { PreviewMark, MARK_HOST } from "@/components/forms/preview-mark";
+import { PreviewPicksContext } from "@/components/forms/use-preview-picks";
 import { PreviewOutline } from "@/components/forms/preview-outline";
 import { defaultLabel } from "@/lib/field-rules";
+import type { PreviewPick } from "@/lib/preview-picks";
 import { cn } from "@/lib/utils";
 import { extractPageTheme, CONTENT_WIDTH_MAP, cardWrapperStyle } from "@/lib/page-theme";
 
@@ -34,6 +36,37 @@ const fieldTarget = (focus: string) => {
   return part ? `${field} [data-field-part="${CSS.escape(part)}"]` : field;
 };
 const CARD = "[data-preview-card]";
+
+/** A focus as the selector of what it marks. */
+const focusSelector = (focus: Exclude<PreviewFocus, null>) =>
+  focus === "title" ? ".canopy-title" : focus === "description" ? ".canopy-description" : fieldTarget(focus.slice(6));
+
+/** What a click on `node` opens in the editor beside the preview: the header
+    text, the choice or the field it is in. Null for anything else, such as Submit. */
+function openedAt(node: EventTarget): { pick: PreviewPick; target: HTMLElement } | null {
+  const el = node instanceof Element ? node : null;
+  const text = el?.closest<HTMLElement>(".canopy-title, .canopy-description");
+  if (text) return { pick: text.matches(".canopy-title") ? "title" : "description", target: text };
+  const field = el?.closest<HTMLElement>(".canopy-field[data-field-name]:not(.preview-placeholder-field)");
+  if (!field) return null;
+  const pick: PreviewPick = `field:${field.dataset.fieldName}`;
+  const choice = el?.closest<HTMLElement>('[data-field-part^="option-"]');
+  return choice ? { pick: `${pick}#${choice.dataset.fieldPart}`, target: choice } : { pick, target: field };
+}
+
+/** Runs `draw`, which makes the form in `root` anew, and gives the box being
+    typed in its focus and answer back. */
+function keepingFocus(root: HTMLElement, draw: () => void) {
+  const boxes = () => [...root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("input, textarea, select")];
+  const at = boxes().findIndex((box) => box === document.activeElement);
+  const was = boxes()[at];
+  draw();
+  const now = boxes()[at];
+  if (!was || now?.name !== was.name || now.type !== was.type) return;
+  if (now instanceof HTMLInputElement && /^(radio|checkbox)$/.test(now.type)) now.checked = (was as HTMLInputElement).checked;
+  else now.value = was.value;
+  now.focus({ preventScroll: true });
+}
 
 /** A hosted form's content width in the preview, as a share of the pane:
     Wide fills it edge to edge, and the others keep their proportion to Wide.
@@ -98,14 +131,7 @@ export function FormPreview({ form, mode, live = false, editing }: FormPreviewPr
   // Bumped after each live render, so the marker box can follow the layout.
   const [renderKey, setRenderKey] = useState(0);
   const focus = (live ? ctx?.previewFocus : editing?.focus) ?? null;
-  const focusTarget =
-    focus === "title"
-      ? ".canopy-title"
-      : focus === "description"
-        ? ".canopy-description"
-        : focus?.startsWith("field:")
-          ? fieldTarget(focus.slice(6))
-          : null;
+  const focusTarget = focus && focusSelector(focus);
 
   // Appearance mode: hovering outlines the part of the form under the pointer
   // (or every part a hovered panel row styles); a click picks its group and
@@ -133,7 +159,9 @@ export function FormPreview({ form, mode, live = false, editing }: FormPreviewPr
     }
     return mode === "page" ? { group: "page", target: MARK_HOST } : { group: "form", target: targets.form };
   };
-  const appearanceHandlers = appearanceMode
+  const editorPicks = useContext(PreviewPicksContext);
+  const clickedRef = useRef<string | null>(null);
+  const pointerHandlers = appearanceMode
     ? {
         onPointerMove: (e: React.PointerEvent) => setHovered(pickAt(e.target).target),
         onPointerLeave: () => setHovered(null),
@@ -147,21 +175,38 @@ export function FormPreview({ form, mode, live = false, editing }: FormPreviewPr
           ctx?.setStyleGroup(pickAt(e.target).group);
         },
       }
-    : {};
+    : editorPicks && edited
+      ? {
+          // Hovering outlines what a click opens. The click still reaches the
+          // form, so a test answer can be typed.
+          onPointerMove: (e: React.PointerEvent) => setHovered(e.pointerType === "touch" ? null : (openedAt(e.target)?.target ?? null)),
+          onPointerLeave: () => setHovered(null),
+          onClick: (e: React.MouseEvent) => {
+            const opened = openedAt(e.target);
+            if (!opened) return;
+            const selector = focusSelector(opened.pick);
+            clickedRef.current = selector === focusTarget ? null : selector;
+            editorPicks.pick(opened.pick);
+          },
+        }
+      : {};
 
   const rowHover = appearanceMode ? (ctx?.styleHover ?? null) : null;
-  const outlineTarget = !appearanceMode ? null : rowHover ? targets[rowHover] : hovered;
+  const outlineTarget = rowHover ? targets[rowHover] : hovered;
   const markTarget = appearanceMode ? (styleGroup ? targets[styleGroup] : null) : focusTarget;
   const drawKey = appearanceMode ? `${styleGroup}:${picks}` : (focusTarget ?? "");
 
   // What's being edited stays in view.
-  useBringIntoView(surfaceRef, appearanceMode ? null : focusTarget, renderKey);
+  useBringIntoView(surfaceRef, appearanceMode ? null : focusTarget, renderKey, clickedRef);
 
   // Render from static form prop (no debounce)
   useEffect(() => {
     if (edited || !ready || !formInstanceRef.current || !form) return;
     formInstanceRef.current.renderFromDefinition(formToEmbedDefinition(form));
   }, [edited, ready, formInstanceRef, form]);
+
+  /** What the embed last drew. */
+  const drawn = useRef<{ instance: unknown; look: string } | null>(null);
 
   // Render a form being edited (debounced 150ms)
   useEffect(() => {
@@ -183,9 +228,14 @@ export function FormPreview({ form, mode, live = false, editing }: FormPreviewPr
         ? FIELD_PLACEHOLDERS
         : source.fields.map((f) => ({ ...f, label: f.label.trim() || defaultLabel(f.type) })),
     });
+    const look = JSON.stringify([definition, !source.title, !source.description, fieldStandIns]);
     const timer = setTimeout(() => {
-      formInstanceRef.current?.renderFromDefinition(definition);
+      const instance = formInstanceRef.current;
       const root = containerRef.current;
+      // Another step can look the same, and drawing it again would lose test answers.
+      if (!instance || !root || (drawn.current?.instance === instance && drawn.current.look === look)) return;
+      drawn.current = { instance, look };
+      keepingFocus(root, () => instance.renderFromDefinition(definition));
       root?.querySelector(".canopy-title")?.classList.toggle("preview-placeholder", !source.title);
       root?.querySelector(".canopy-description")?.classList.toggle("preview-placeholder", !source.description);
       if (fieldStandIns) {
@@ -213,14 +263,14 @@ export function FormPreview({ form, mode, live = false, editing }: FormPreviewPr
     </>
   );
 
-  const outline = live && (
+  const outline = edited && (
     <PreviewOutline hostRef={surfaceRef} target={outlineTarget} renderKey={renderKey} />
   );
 
   // Positioned for PreviewMark and PreviewOutline, which draw inside it.
   const surfaceProps = {
     ref: surfaceRef,
-    ...appearanceHandlers,
+    ...pointerHandlers,
   };
 
   if (mode === "embed") {

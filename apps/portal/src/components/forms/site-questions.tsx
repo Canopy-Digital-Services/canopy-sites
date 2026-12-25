@@ -9,9 +9,11 @@ import { DeleteFieldDialog } from "@/components/delete-field-dialog";
 import type { FieldState, PreviewFocus } from "@/components/forms/form-context";
 import { AddFieldRow, FieldRow, type RowRules } from "@/components/forms/field-row";
 import { useFieldFocus } from "@/components/forms/use-field-focus";
+import { usePreviewPicks } from "@/components/forms/use-preview-picks";
 import { SortableList } from "@/components/ui/sortable-list";
 import { choiceList } from "../../../embed/src/choices";
 import { defaultLabel } from "@/lib/field-rules";
+import { pickedField } from "@/lib/preview-picks";
 import { newQuestion, questionPart, tidyForm, type Problems } from "@/lib/site-forms/editing";
 import { FIELD_TYPES, optionsOf, questionType } from "@/lib/site-forms/questions";
 import { QUESTIONS_PER_FORM } from "@/lib/site-tools/forms";
@@ -67,10 +69,12 @@ export function SiteQuestions({
   const [openId, setOpenId] = useState<string | null>(null);
   /** The question just added, which opens with its label ready to type over. */
   const [namingId, setNamingId] = useState<string | null>(null);
+  /** What of the open row was clicked in the preview, until a row is opened by hand. */
+  const [picked, setPicked] = useState<{ part: string | null } | null>(null);
   const [deleting, setDeleting] = useState<Question | null>(null);
   const fixed = form.madeByCanopy === true;
   const { questions } = form;
-  const focusPart = useFieldFocus(openId, onFocus);
+  const focusPart = useFieldFocus(openId, onFocus, picked);
 
   /** One row closes for another, or for none, and shows its options as they save. */
   const show = (id: string | null) => {
@@ -81,8 +85,19 @@ export function SiteQuestions({
     }
     setOpenId(id);
     setNamingId(null);
+    setPicked(null);
     if (closing) onClose();
   };
+
+  usePreviewPicks((pick) => {
+    const at = pickedField(pick);
+    if (!at) return false;
+    if (questions.some((q) => q.id === at.name)) {
+      if (openId !== at.name) show(at.name);
+      setPicked({ part: at.part });
+    }
+    return true;
+  });
 
   const add = (type: FieldType) => {
     const kind = questionType(type);
@@ -91,6 +106,7 @@ export function SiteQuestions({
     onChange((all) => [...all, question]);
     setOpenId(question.id);
     setNamingId(question.id);
+    setPicked(null);
   };
 
   const row = (q: Question, order: number, drag?: React.ComponentProps<typeof FieldRow>["dragHandleProps"]) => (
@@ -100,6 +116,7 @@ export function SiteQuestions({
       field={toField(q, order)}
       open={openId === q.id}
       problem={problems[questionPart(q.id)] ?? null}
+      picked={openId === q.id ? picked : null}
       naming={namingId === q.id}
       dragHandleProps={drag}
       onToggle={() => show(openId === q.id ? null : q.id)}

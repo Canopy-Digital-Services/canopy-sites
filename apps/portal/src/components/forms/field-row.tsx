@@ -26,6 +26,7 @@ import { InlineRename } from "@/components/forms/inline-rename";
 import { anyPartRequired, defaultLabel, isChoiceType, isComposite, isOptionsType } from "@/lib/field-rules";
 import { ROW_TITLE, useMarkerUnderline } from "@/components/forms/row-title";
 import { RowBody } from "@/components/forms/row-body";
+import { bringIntoViewOnceStill } from "@/hooks/use-bring-into-view";
 import { ScrollHoldContext } from "@/hooks/use-scroll-hold";
 import { FieldConfigRenderer, hasTypeSettings } from "@/components/field-config";
 import { ChoiceOptionsEditor } from "@/components/field-config/choice-options-editor";
@@ -104,6 +105,8 @@ type FieldRowProps = {
   open: boolean;
   /** Why the field can't save yet, shown under its type's settings. */
   problem: string | null;
+  /** What was clicked in the preview to open it: the row comes into view, each time. */
+  picked?: object | null;
   /** Just added: it opens with its rename box ready, so typing names it. */
   naming: boolean;
   /** Left out where the list keeps its order. */
@@ -122,6 +125,7 @@ export function FieldRow({
   field,
   open,
   problem,
+  picked = null,
   naming,
   dragHandleProps,
   onToggle,
@@ -158,6 +162,11 @@ export function FieldRow({
     titleRef.current?.focus({ preventScroll: true });
   }, [open]);
 
+  const rowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (picked && rowRef.current) return bringIntoViewOnceStill(rowRef.current);
+  }, [picked]);
+
   const title = (
     <button
       ref={titleRef}
@@ -177,6 +186,7 @@ export function FieldRow({
 
   return (
     <div
+      ref={rowRef}
       className={cn(
         "border-b border-border/50 last:border-b-0 transition-colors",
         open && "bg-muted/30"

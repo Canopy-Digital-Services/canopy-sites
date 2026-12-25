@@ -20,6 +20,7 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { DraftPreviewButton } from "@/components/sites/draft-status";
 import { blockedNotice, BlockedNotice, useSiteHold } from "@/components/sites/site-hold";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { pickStep } from "@/lib/preview-picks";
 import { tidyForm } from "@/lib/site-forms/editing";
 import type { FormEmails } from "@/lib/site-forms/emails";
 import { FIELD_TYPES, optionsOf } from "@/lib/site-forms/questions";
@@ -133,6 +134,7 @@ export function SiteFormEditor({
             steps={EDITOR_STEPS}
             titles={SITE_STEP_TITLES}
             onStep={onStep}
+            stepOf={pickStep}
             end={<DraftPreviewButton />}
           >
             {(shown) =>

@@ -2,9 +2,11 @@
 
 // UI: see docs/UX_PATTERNS.md ("Form editor").
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Eye } from "lucide-react";
 import { RightPanel } from "@/components/patterns/right-panel";
+import { PreviewPicksContext } from "@/components/forms/use-preview-picks";
+import { createPicks, type PreviewPick } from "@/lib/preview-picks";
 import { ScrollHoldContext, useScrollHold } from "@/hooks/use-scroll-hold";
 
 /**
@@ -36,8 +38,24 @@ export function EditorSplit({
   const spacerRef = useRef<HTMLDivElement>(null);
   const scrollHold = useScrollHold(scrollRef, contentRef, spacerRef, resetKey);
 
+  // A click in the preview opens what it shows in the editor column. One in
+  // the drawer closes it first: what it opens is behind it.
+  const [cards] = useState(createPicks);
+  const picked = useRef<PreviewPick | null>(null);
+  const picks = useMemo(
+    () => ({
+      on: cards.on,
+      pick: (pick: PreviewPick) => {
+        if (!previewOpen) return cards.pick(pick);
+        picked.current = pick;
+        setPreviewOpen(false);
+      },
+    }),
+    [cards, previewOpen],
+  );
+
   return (
-    <>
+    <PreviewPicksContext.Provider value={picks}>
       <div className="flex flex-1 min-h-0 justify-center">
         <div ref={scrollRef} className="w-full lg:w-[520px] overflow-y-auto overflow-x-hidden px-4 md:px-8 py-6">
           <ScrollHoldContext.Provider value={scrollHold}>
@@ -63,9 +81,16 @@ export function EditorSplit({
         <Eye className="h-4 w-4 text-muted-foreground" />
         <span className="text-[10px] text-muted-foreground font-medium [writing-mode:vertical-lr]">Preview</span>
       </button>
-      <RightPanel open={previewOpen} onOpenChange={setPreviewOpen} title="Preview">
+      <RightPanel open={previewOpen} onOpenChange={setPreviewOpen} title="Preview"
+        onCloseAutoFocus={(event) => {
+          if (!picked.current) return;
+          event.preventDefault();
+          cards.pick(picked.current);
+          picked.current = null;
+        }}
+      >
         {drawer}
       </RightPanel>
-    </>
+    </PreviewPicksContext.Provider>
   );
 }

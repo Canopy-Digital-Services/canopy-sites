@@ -8,13 +8,16 @@
 
 import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
+import { usePreviewPicks } from "@/components/forms/use-preview-picks";
 import { Button } from "@/components/ui/button";
+import type { PreviewPick } from "@/lib/preview-picks";
 import { cn } from "@/lib/utils";
 
 export function SectionFlow<Step extends string>({
   steps,
   titles,
   onStep,
+  stepOf,
   blocked = false,
   end,
   children,
@@ -23,6 +26,8 @@ export function SectionFlow<Step extends string>({
   titles: Record<Step, string>;
   /** Called with the step on screen, the first included. Keep it stable. */
   onStep: (step: Step) => void;
+  /** The step whose card holds what was clicked in the preview. */
+  stepOf: (pick: PreviewPick) => Step;
   /** The step on screen can't be left forward. */
   blocked?: boolean;
   /** The last step's forward button. */
@@ -30,7 +35,9 @@ export function SectionFlow<Step extends string>({
   children: (step: Step) => React.ReactNode;
 }) {
   const [step, setStep] = useState(0);
-  const [exiting, setExiting] = useState<"forward" | "back" | null>(null);
+  /** The step the card on screen is leaving for. */
+  const [next, setNext] = useState<number | null>(null);
+  const exiting = next === null ? null : next > step ? "forward" : "back";
 
   const current = steps[step];
   const last = step === steps.length - 1;
@@ -41,16 +48,22 @@ export function SectionFlow<Step extends string>({
 
   const go = (direction: "forward" | "back") => {
     if (exiting) return;
-    setExiting(direction);
+    setNext(direction === "forward" ? step + 1 : step - 1);
   };
+  // The card it goes to takes the pick.
+  usePreviewPicks((pick) => {
+    const to = steps.indexOf(stepOf(pick));
+    setNext(to === step ? null : to);
+    return false;
+  });
 
   const handleAnimationEnd = (event: React.AnimationEvent<HTMLDivElement>) => {
     // Only advance when the wrapper's own exit animation finishes — child
     // animations (menus, pulsing icons) bubble up here too.
-    if (event.target !== event.currentTarget || !exiting) return;
+    if (event.target !== event.currentTarget || next === null) return;
     if (!event.animationName.startsWith("editor-swoop-out")) return;
-    setStep((s) => (exiting === "forward" ? s + 1 : s - 1));
-    setExiting(null);
+    setStep(next);
+    setNext(null);
   };
 
   return (
