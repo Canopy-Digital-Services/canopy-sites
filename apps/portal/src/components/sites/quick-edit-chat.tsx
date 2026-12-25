@@ -3,7 +3,7 @@
 
 import { Suspense, use, useEffect, useRef, useState, useTransition } from "react";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import { unstable_isUnrecognizedActionError as isFromOldPage, useRouter } from "next/navigation";
 import { Loader2, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CardContent, CardFooter } from "@/components/ui/card";
@@ -130,7 +130,11 @@ export function QuickEditChat({
     setMessages((m) => [...first, ...m, { id: asked, role: "owner", text: message, photos }]);
     setDraft("");
     startTransition(async () => {
-      const result = await sendQuickEdit({ conversationId, message, photoIds: photos.map((p) => p.sent.id), newForm, form });
+      // A send that never got an answer throws, and uncaught here it takes the whole page down.
+      const result = await sendQuickEdit({ conversationId, message, photoIds: photos.map((p) => p.sent.id), newForm, form }).catch((err: unknown): { error: string; heldBy?: string } => {
+        setDraft((typed) => typed || message);
+        return { error: isFromOldPage(err) ? "This page is out of date. Reload it, then send that again." : "The connection dropped before I could answer. Try again in a moment." };
+      });
       if ("error" in result) {
         formRef.current ??= form;
         setMessages((m) => [...m, { id: ++seqRef.current, role: "assistant", text: result.error }]);

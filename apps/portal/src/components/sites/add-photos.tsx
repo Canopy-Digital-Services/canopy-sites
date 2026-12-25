@@ -8,6 +8,13 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { cn } from "@/lib/utils";
 import { AttachedPhotos, PhotoInput, type usePhotos } from "./photo-attach";
 
+/** What Add says: the photos it adds, or that they are still on their way. Null with none to add, and then there is no Add (docs/UX_PATTERNS.md, section 6). */
+export function addLabel(ready: number, sending: number): string | null {
+  if (sending > 0) return sending === 1 ? "Sending photo…" : `Sending ${sending} photos…`;
+  if (ready > 0) return ready === 1 ? "Add photo" : `Add ${ready} photos`;
+  return null;
+}
+
 /**
  * Where the owner chooses photos for a list: how many it has and holds, the
  * ones picked so far, and Add, which takes them through the photo tool.
@@ -39,6 +46,8 @@ export function AddPhotos({
   children?: React.ReactNode;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const sending = attached.photos.filter((p) => !p.error && !p.sent).length;
+  const label = addLabel(attached.ready.length, sending);
 
   return (
     <Dialog open onOpenChange={(open) => (open || adding ? undefined : onClose())}>
@@ -61,7 +70,9 @@ export function AddPhotos({
               Choose photos
             </Button>
           </div>
-        ) : null}
+        ) : (
+          <p className="shrink-0 rounded-md bg-muted p-8 text-center text-sm text-muted-foreground">Remove a photo to add another.</p>
+        )}
         <AttachedPhotos
           photos={attached.photos}
           large
@@ -74,9 +85,11 @@ export function AddPhotos({
           <Button variant="outline" disabled={adding} onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={adding || attached.sending || attached.ready.length === 0} onClick={onAdd}>
-            Add
-          </Button>
+          {label ? (
+            <Button className="disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100" disabled={adding || sending > 0} onClick={onAdd}>
+              {label}
+            </Button>
+          ) : null}
         </DialogFooter>
         {children}
       </DialogContent>

@@ -1,3 +1,5 @@
+import { theirChanges } from "@/lib/site-hold-policy";
+
 /**
  * Where a site's draft is with its preview build, for the Preview buttons in
  * the Sites chrome and on Quick Edit. Kept apart from the components so it can
@@ -19,4 +21,11 @@ export function previewFailed(draft: DraftBuild): boolean {
  */
 export function previewBuilding(draft: DraftBuild): boolean {
   return draft.status === "DRAFT" && !previewFailed(draft);
+}
+
+/** What the Sites chrome and a page's own row call a draft. One someone else last changed is theirs (PRD D64): it may hold work they haven't finished. */
+export function draftLabel(draft: DraftBuild & { by: string | null }): string {
+  if (previewFailed(draft)) return "Preview failed";
+  if (draft.status !== "PREVIEWED") return "Preparing preview";
+  return draft.by ? theirChanges(draft.by) : "Unpublished changes";
 }

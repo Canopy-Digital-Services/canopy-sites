@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { previewBuilding, previewFailed } from "./draft-build";
+import { draftLabel, previewBuilding, previewFailed } from "./draft-build";
 
 describe("where a draft is with its preview build", () => {
   it("is building while its build is queued, running, superseded, or not yet started", () => {
@@ -21,5 +21,17 @@ describe("where a draft is with its preview build", () => {
 
   it("is not building once the change itself has failed", () => {
     expect(previewBuilding({ status: "FAILED", buildStatus: null })).toBe(false);
+  });
+});
+
+describe("what a draft is called", () => {
+  it("is unpublished changes once it can be previewed, named when someone else made them", () => {
+    expect(draftLabel({ status: "PREVIEWED", buildStatus: "SUCCEEDED", by: null })).toBe("Unpublished changes");
+    expect(draftLabel({ status: "PREVIEWED", buildStatus: "SUCCEEDED", by: "Sam" })).toBe("Sam's unpublished changes");
+  });
+
+  it("says where its preview is until then", () => {
+    expect(draftLabel({ status: "DRAFT", buildStatus: "RUNNING", by: null })).toBe("Preparing preview");
+    expect(draftLabel({ status: "DRAFT", buildStatus: "FAILED", by: null })).toBe("Preview failed");
   });
 });

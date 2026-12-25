@@ -6,14 +6,14 @@ icon: Images
 
 **Images** shows the photos in your site's gallery, in the order your site shows them. The tab is there when your site has a gallery.
 
-Each change is saved as you make it. Click **Preview** to see it on your site. Nothing is live until you click **Publish**.
+Each change is saved as you make it, and **Unpublished changes** shows above your photos. Click **Preview** beside it to see the changes on your site. Nothing is live until you click **Publish**.
 
 ## Adding photos
 
 1. On **Images**, click **Add photos**. It shows how many photos the gallery has and how many it can hold.
 2. Click **Choose photos** and pick one or more. On a computer you can also drag photos onto the page.
 3. To leave one out, click the **x** on it.
-4. Click **Add**. Each photo opens to be cropped. [Cropping a photo](#cropping-a-photo) says how it works.
+4. Click the **Add** button that appears at the bottom, which says how many photos you're adding. Each photo opens to be cropped. [Cropping a photo](#cropping-a-photo) says how it works.
 5. Click **Next** to go to the next photo, and **Done** on the last. The photos go to the front of the gallery. **Cancel** takes you back to the photos you chose, with nothing added.
 
 A photo that can't be used says why. Click **Try again** when it's offered.

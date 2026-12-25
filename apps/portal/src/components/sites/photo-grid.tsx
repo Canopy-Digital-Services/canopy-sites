@@ -16,7 +16,7 @@ import { photoSrc } from "@/lib/site-media/upload";
 import type { ListPhoto, PhotoList } from "@/lib/site-tools/photo-lists";
 import { moveBetween } from "@/lib/site-tools/photo-order";
 import { AddPhotos } from "./add-photos";
-import { announceDraft } from "./draft-status";
+import { announceDraft, DraftRow } from "./draft-status";
 import { cutPhoto, imageFiles, uploadPhoto, usePhotos } from "./photo-attach";
 import { PhotoSheet } from "./photo-sheet";
 import { photoReady, PhotoTool, type PhotoPlace, type PhotoToolResult } from "./photo-tool";
@@ -379,6 +379,8 @@ export function PhotoGrid({
           </Button>
         ) : null}
       </div>
+      {/* Someone else's draft is in the notice above the photos already, with its Preview. */}
+      {blocked ? null : <DraftRow />}
       <div className={over && canAdd && !choosing ? "rounded-md ring-2 ring-primary ring-offset-4" : undefined}>
         {fixed || blocked ? (
           <div className={GRID}>

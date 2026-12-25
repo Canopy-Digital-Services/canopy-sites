@@ -320,7 +320,6 @@ Goal: anyone on Forms or Sites can add a passkey beside their password and sign 
 - Confirming a request with a time, after E55: the client gets an email with a calendar invite, then a reminder by email at the cancellation cutoff. Proposed, not decided
 - The portal on two boxes: database failover to Fox (PRD D51), designed before Booking carries a client's revenue; rate limits (`src/lib/rate-limit.ts`) and the builder's queue are in memory, so neither runs as two copies today
 - A demo-account home with a switcher between several demo sites (PRD D44)
-- `ANTHROPIC_API_KEY` on the dev portal app (absent as of 2026-12-24). Dev has its own builder (`.claude/rules/docker.md`), so the Editor, Preview and Publish can be tried there on the demo; Quick Edit and adding photos can't until it is set
 - An owner inviting their own people, member roles such as who may publish, and asking another person for control of the site (PRD D63, D64)
 - Creating a site's repo, DNS, Umami website, or hostname link from the portal (the operator links a live site, E38)
 - Left out of E38 (Michael, 2026-12-09), each to come back when its need does:
