@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Sites: a publish keeps the draft when the site's repo moved since the preview
+- Sites: when a message to Quick Edit can't be sent, the chat stays open, says so, and puts the message back in the box. It used to replace the page with an error and lose the message
 - Sites: on a phone, the menu closes once the page it led to shows, its tabs line up on the left, and its bottom row wraps when there is a draft
 
 ## [5.31.0] - 2026-12-24
