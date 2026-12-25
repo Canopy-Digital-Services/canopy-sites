@@ -1,0 +1,27 @@
+{
+  "name": "@canopy/site-kit",
+  "version": "0.1.0",
+  "description": "The code every Canopy Sites repo shares, built on @canopy/site-contract.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && vitest run",
+    "prepack": "npm run build"
+  },
+  "peerDependencies": {
+    "@canopy/site-contract": ">=0.10.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}
