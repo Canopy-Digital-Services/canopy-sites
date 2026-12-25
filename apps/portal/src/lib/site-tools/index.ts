@@ -1247,11 +1247,14 @@ export async function publishChange(ctx: ToolContext, changeSetId: string, build
         await doneEditing(changeSet.siteId, ctx);
         return { commit: now.publishedCommit };
       }
-      // Only the change as it was read: a save that landed since is a draft to keep.
-      await prisma.changeSet.updateMany({
-        where: { id: changeSet.id, version: changeSet.version, status: "PREVIEWED" },
-        data: { status: "FAILED", error: err.message },
-      });
+      // A Canopy push the builder has now fetched: the draft moves onto it and builds again, as at
+      // any other read (`syncDraft`), so there is a preview to look at again. One that no longer
+      // fits the site fails there, and its reason is the answer.
+      const failed = await readSite(changeSet.site)
+        .then((moved) => syncDraft(changeSet.site, moved))
+        .then(() => prisma.changeSet.findUnique({ where: { id: changeSet.id }, select: { status: true, error: true } }))
+        .catch(() => null);
+      if (failed?.status === "FAILED" && failed.error) throw new ToolError(failed.error);
       // The one builder message written for the owner: the site moved since the preview.
       throw new ToolError(err.message);
     }
