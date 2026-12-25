@@ -38,12 +38,18 @@ export function ChoiceOptionsEditor({
   value,
   onChange,
   onFocusOption,
+  other = true,
+  fixed = false,
 }: {
   value: ChoiceOptions;
   onChange: (next: ChoiceOptions) => void;
   /** The option being edited (its index, or "other" while Other is
       included), for the preview's mark; null on leaving it. */
   onFocusOption?: (option: number | "other" | null) => void;
+  /** Whether the form can take an "Other". */
+  other?: boolean;
+  /** The options are reworded where they stand: none is added, removed or moved. */
+  fixed?: boolean;
 }) {
   const otherId = useId();
   const options = value.options;
@@ -133,13 +139,15 @@ export function ChoiceOptionsEditor({
             className="space-y-2"
             renderItem={({ item, dragHandleProps }) => (
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  {...dragHandleProps}
-                  className="shrink-0 cursor-grab touch-none text-muted-foreground/40 transition-colors hover:text-muted-foreground active:cursor-grabbing"
-                >
-                  <GripVertical className="h-4 w-4" />
-                </button>
+                {!fixed && (
+                  <button
+                    type="button"
+                    {...dragHandleProps}
+                    className="shrink-0 cursor-grab touch-none text-muted-foreground/40 transition-colors hover:text-muted-foreground active:cursor-grabbing"
+                  >
+                    <GripVertical className="h-4 w-4" />
+                  </button>
+                )}
                 <Input
                   ref={(el) => {
                     inputs.current[item.index] = el;
@@ -151,9 +159,9 @@ export function ChoiceOptionsEditor({
                   {...selectStarter}
                   onFocus={() => onFocusOption?.(item.index)}
                   onBlur={() => onFocusOption?.(null)}
-                  onPaste={(e) => paste(item.index, e)}
+                  onPaste={(e) => fixed || paste(item.index, e)}
                   onKeyDown={(e) => {
-                    if (e.nativeEvent.isComposing) return;
+                    if (fixed || e.nativeEvent.isComposing) return;
                     if (e.key === "Enter") {
                       e.preventDefault();
                       if (item.label.trim()) insert(item.index + 1, [blank], item.index + 1);
@@ -163,21 +171,23 @@ export function ChoiceOptionsEditor({
                     }
                   }}
                 />
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Remove ${item.label.trim() || "option"}`}
-                      onClick={() => remove(item.index)}
-                      className="shrink-0"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>Remove option</TooltipContent>
-                </Tooltip>
+                {!fixed && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Remove ${item.label.trim() || "option"}`}
+                        onClick={() => remove(item.index)}
+                        className="shrink-0"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Remove option</TooltipContent>
+                  </Tooltip>
+                )}
               </div>
             )}
           />
@@ -185,32 +195,36 @@ export function ChoiceOptionsEditor({
 
         {/* The list's last row, as Add field is the Fields list's, in line
             with the boxes. */}
-        <div className="flex items-center gap-2">
-          <span className="w-4 shrink-0" aria-hidden />
-          <button
-            type="button"
-            onClick={addAtEnd}
-            className="flex h-9 flex-1 items-center gap-2 rounded-md px-3 text-sm font-medium text-primary hover:bg-muted/50"
-          >
-            <Plus className="h-4 w-4" />
-            Add option
-          </button>
-          <span className="size-7 shrink-0" aria-hidden />
-        </div>
+        {!fixed && (
+          <div className="flex items-center gap-2">
+            <span className="w-4 shrink-0" aria-hidden />
+            <button
+              type="button"
+              onClick={addAtEnd}
+              className="flex h-9 flex-1 items-center gap-2 rounded-md px-3 text-sm font-medium text-primary hover:bg-muted/50"
+            >
+              <Plus className="h-4 w-4" />
+              Add option
+            </button>
+            <span className="size-7 shrink-0" aria-hidden />
+          </div>
+        )}
       </div>
 
-      <div className="flex items-center gap-2">
-        <Checkbox
-          id={otherId}
-          checked={value.allowOther === true}
-          onCheckedChange={(checked) => setOther(checked === true)}
-          onFocus={() => value.allowOther && onFocusOption?.("other")}
-          onBlur={() => onFocusOption?.(null)}
-        />
-        <Label htmlFor={otherId} className="cursor-pointer font-normal">
-          Include &quot;{OTHER_LABEL}&quot;
-        </Label>
-      </div>
+      {other && (
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id={otherId}
+            checked={value.allowOther === true}
+            onCheckedChange={(checked) => setOther(checked === true)}
+            onFocus={() => value.allowOther && onFocusOption?.("other")}
+            onBlur={() => onFocusOption?.(null)}
+          />
+          <Label htmlFor={otherId} className="cursor-pointer font-normal">
+            Include &quot;{OTHER_LABEL}&quot;
+          </Label>
+        </div>
+      )}
     </div>
   );
 }

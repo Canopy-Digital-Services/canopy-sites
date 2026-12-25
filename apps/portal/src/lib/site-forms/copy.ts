@@ -9,28 +9,11 @@
  * got keep their label, and a form that left closes and keeps its responses.
  */
 import { FormsSchema, serviceIndex, type Category, type Question, type RawContent, type SiteForm } from "@canopy/site-contract";
-import { FieldType, Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { everyoneNotified } from "@/lib/notify-addresses";
 import { startOfDayIn } from "@/lib/stats/range";
-
-const FIELD_TYPES: Record<Question["type"], FieldType> = {
-  name: "NAME",
-  email: "EMAIL",
-  phone: "PHONE",
-  "short-text": "TEXT",
-  "long-text": "TEXTAREA",
-  "choose-one": "CHOOSE_ONE",
-  "choose-several": "CHOOSE_SEVERAL",
-  date: "DATE",
-  number: "NUMBER",
-  approval: "APPROVAL",
-};
-
-/** The contract's name for a field's type; undefined for one a site form never has. */
-export function questionType(type: FieldType): Question["type"] | undefined {
-  return (Object.keys(FIELD_TYPES) as Question["type"][]).find((q) => FIELD_TYPES[q] === type);
-}
+import { FIELD_TYPES, optionsOf } from "./questions";
 
 /** A form's questions as its card draws them (sites-form-card.tsx), for a form still in the draft, which has no rows. */
 export function drawnQuestions(entry: SiteForm, content: RawContent) {
@@ -117,14 +100,6 @@ async function copyQuestions(questions: Question[], services: string[], row: Row
   }
   const left = row.fields.filter((f) => !f.retiredAt && !questions.some((q) => q.id === f.name));
   if (left.length) await prisma.field.updateMany({ where: { id: { in: left.map((f) => f.id) } }, data: { retiredAt: new Date() } });
-}
-
-function optionsOf(q: Question, services: string[]) {
-  // One box, whose answer is the name as typed.
-  if (q.type === "name") return { parts: ["single"] };
-  if (q.type !== "choose-one" && q.type !== "choose-several") return null;
-  const choices = q.choicesFrom ? [...new Set(services)] : (q.choices ?? []);
-  return { options: choices.map((c) => ({ value: c, label: c })) };
 }
 
 function differs(wanted: Record<string, unknown>, row: Record<string, unknown>): boolean {
