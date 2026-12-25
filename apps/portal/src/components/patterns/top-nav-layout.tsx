@@ -88,7 +88,7 @@ export function TopNavLayout({ logo, navItems, userMenu, children }: TopNavLayou
           >
             <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
             <div className="shrink-0">{logo}</div>
-            <nav className="flex flex-col gap-1">{navItems}</nav>
+            <nav className="flex flex-col gap-1 [&_a]:justify-start">{navItems}</nav>
             <div className="mt-auto pt-4 border-t border-border/50">{userMenu}</div>
           </SheetContent>
         </Sheet>
