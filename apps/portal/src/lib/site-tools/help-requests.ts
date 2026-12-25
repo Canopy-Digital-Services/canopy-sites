@@ -12,16 +12,20 @@
  * decides whether Michael sees it. `fileHelpRequest` drafts and sends in one
  * step, for MCP (E34), whose clients confirm with the owner first.
  *
+ * What a client says about their staged site (ROADMAP E43) is a request too,
+ * sent as it arrives (`sendStagingRequest`).
+ *
  * Callers pass the session's account id; never an id from the client.
  */
 
 import { fieldInfo } from "@canopy/site-contract";
-import type { HelpRequestStatus } from "@prisma/client";
+import type { HelpRequestStatus, StagingRequestKind } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
 import { appUrlFor, senderFor } from "@/lib/product";
 import { isRateLimited } from "@/lib/rate-limit";
-import { HELP_DRAFTS_PER_HOUR, HELP_MESSAGE_MAX, HELP_NOTE_MAX, HELP_SENDS_PER_DAY, HELP_SUMMARY_MAX } from "./help-request-limits";
+import { personName } from "@/lib/person";
+import { HELP_DRAFTS_PER_HOUR, HELP_MESSAGE_MAX, HELP_NOTE_MAX, HELP_SENDS_PER_DAY, HELP_SUMMARY_MAX, STAGING_SENDS_PER_DAY } from "./help-request-limits";
 import { ToolError } from "./index";
 
 export interface HelpContext {
@@ -131,10 +135,48 @@ export async function fileHelpRequest(ctx: HelpContext, input: HelpRequestDraft)
   return sendHelpRequest(ctx, (await draftHelpRequest(ctx, input)).id);
 }
 
-/** The account's requests that reached Canopy, newest first, for the owner's Quick Edit. */
+/** What someone says about a staged page. The caller has checked that the site is theirs, or that they are an operator; `commit` is what the page showed. */
+export async function sendStagingRequest(
+  ctx: Omit<HelpContext, "accountId">,
+  siteId: string,
+  input: { kind: StagingRequestKind; message: unknown; page: string | null; commit: string | null },
+): Promise<void> {
+  const message = input.kind === "CHANGE" ? String(input.message ?? "").trim() : "";
+  if (input.kind === "CHANGE" && !message) throw new ToolError("Say what you want changed.");
+  if (message.length > HELP_MESSAGE_MAX) throw new ToolError(`That's over ${HELP_MESSAGE_MAX.toLocaleString("en-US")} characters. Send it in parts.`);
+  if (isRateLimited(`help:staging:${siteId}`, STAGING_SENDS_PER_DAY, DAY)) {
+    throw new ToolError("That's a lot of requests for one day. Text Michael instead.");
+  }
+  const { id } = await prisma.helpRequest.create({
+    data: {
+      siteId,
+      message,
+      summary: input.kind === "APPROVAL" ? "Approved" : message.replace(/\s+/g, " ").slice(0, HELP_SUMMARY_MAX),
+      createdByUserId: ctx.userId,
+      actAsId: ctx.actAsId,
+      stagingKind: input.kind,
+      pagePath: input.page?.slice(0, 300),
+      stagedCommit: input.commit,
+      status: "OPEN",
+      sentAt: new Date(),
+    },
+  });
+  if (!ctx.actAsId) await notifyOperators(id);
+}
+
+/** The newest approval of a site's staging, for its card. */
+export async function latestApproval(siteId: string) {
+  return prisma.helpRequest.findFirst({
+    where: { siteId, stagingKind: "APPROVAL" },
+    orderBy: { sentAt: "desc" },
+    select: { sentAt: true, stagedCommit: true, createdBy: { select: { name: true, email: true } } },
+  });
+}
+
+/** The account's requests that reached Canopy, newest first, for the owner's Quick Edit. An approval asks for nothing, so it isn't one of them. */
 export async function listOwnHelpRequests(accountId: string, take = 10) {
   return prisma.helpRequest.findMany({
-    where: { site: { accountId }, status: { in: ["OPEN", "DONE", "DECLINED"] } },
+    where: { site: { accountId }, OR: [{ stagingKind: null }, { stagingKind: "CHANGE" }], status: { in: ["OPEN", "DONE", "DECLINED"] } },
     orderBy: { sentAt: "desc" },
     take,
     select: { id: true, summary: true, status: true, sentAt: true, closedAt: true, note: true },
@@ -152,7 +194,7 @@ export async function listHelpRequestsForOperator(options: { siteId?: string; ta
     take: options.take ?? 100,
     include: {
       site: { select: { id: true, name: true, account: { select: { timeZone: true } } } },
-      createdBy: { select: { email: true } },
+      createdBy: { select: { name: true, email: true } },
       closedBy: { select: { email: true } },
     },
   });
@@ -209,26 +251,37 @@ function fieldLabel(address: string | null): string | null {
   }
 }
 
+/** The page and the build someone on staging was looking at: "/services, 1a2b3c4", or "Home, 1a2b3c4". */
+export function stagedPage(request: { pagePath: string | null; stagedCommit: string | null }): string | null {
+  return [request.pagePath === "/" ? "Home" : request.pagePath, request.stagedCommit?.slice(0, 7)].filter(Boolean).join(", ") || null;
+}
+
 async function notifyOperators(requestId: string): Promise<void> {
   const request = await prisma.helpRequest.findUniqueOrThrow({
     where: { id: requestId },
-    include: { site: { select: { name: true } }, createdBy: { select: { email: true } } },
+    include: { site: { select: { name: true } }, createdBy: { select: { name: true, email: true } } },
   });
   const operators = await prisma.user.findMany({ where: { roleCode: "GLOBAL_ADMIN" }, select: { email: true } });
   if (!operators.length) return;
   const url = `${appUrlFor({ sitesEnabled: true })}/operator/requests`;
-  const about = fieldLabel(request.address);
-  const from = request.createdBy?.email ?? "the site's owner";
-  const subject = `${request.refused ? "Refused: " : ""}${request.site.name}: ${request.summary}`;
-  const lead = request.refused
-    ? `Quick Edit refused to put this on ${request.site.name}'s site and sent it here.`
-    : `${request.site.name} sent a request from Quick Edit.`;
+  const { name } = request.site;
+  const field = fieldLabel(request.address);
+  const about = request.stagingKind ? stagedPage(request) : field && `${field} (${request.address})`;
+  const from = request.createdBy ? personName(request.createdBy) : "the site's owner";
+  const subject = `${request.refused ? "Refused: " : ""}${name}: ${request.summary}`;
+  const lead =
+    request.stagingKind === "APPROVAL"
+      ? `${from} approved ${name}'s staged site.`
+      : request.stagingKind === "CHANGE"
+        ? `${from} asked for a change on ${name}'s staged site.`
+        : request.refused
+          ? `Quick Edit refused to put this on ${name}'s site and sent it here.`
+          : `${name} sent a request from Quick Edit.`;
   const text = [
     lead,
     "",
-    request.message,
-    "",
-    ...(about ? [`About: ${about} (${request.address})`] : []),
+    ...(request.message ? [request.message, ""] : []),
+    ...(about ? [`About: ${about}`] : []),
     `From: ${from}`,
     "",
     `Open it: ${url}`,
@@ -240,8 +293,8 @@ async function notifyOperators(requestId: string): Promise<void> {
 <html>
 <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
   <p>${escapeHtml(lead)}</p>
-  <blockquote style="margin: 16px 0; padding: 8px 16px; border-left: 3px solid #005f6a; white-space: pre-wrap;">${escapeHtml(request.message)}</blockquote>
-  ${about ? `<p style="color: #666; font-size: 14px;">About: ${escapeHtml(about)} (${escapeHtml(request.address ?? "")})</p>` : ""}
+  ${request.message ? `<blockquote style="margin: 16px 0; padding: 8px 16px; border-left: 3px solid #005f6a; white-space: pre-wrap;">${escapeHtml(request.message)}</blockquote>` : ""}
+  ${about ? `<p style="color: #666; font-size: 14px;">About: ${escapeHtml(about)}</p>` : ""}
   <p style="color: #666; font-size: 14px;">From: ${escapeHtml(from)}</p>
   <p style="margin: 20px 0;">
     <a href="${url}" style="background: #005f6a; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">Open requests</a>
@@ -262,13 +315,18 @@ async function notifyOperators(requestId: string): Promise<void> {
 
 function replyEmail(args: { siteName: string; message: string; summary: string; note: string }) {
   const subject = `About your request: ${args.summary}`;
-  const text = [args.note, "", "You asked:", args.message, "", "---", `${PRODUCT}, for ${args.siteName}`].join("\n");
+  // An approval has no words to repeat.
+  const text = [args.note, "", ...(args.message ? ["You asked:", args.message, ""] : []), "---", `${PRODUCT}, for ${args.siteName}`].join("\n");
   const html = `<!DOCTYPE html>
 <html>
 <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
   <p style="white-space: pre-wrap;">${escapeHtml(args.note)}</p>
-  <p style="color: #666; font-size: 14px; margin-top: 24px;">You asked:</p>
-  <blockquote style="margin: 8px 0; padding: 8px 16px; border-left: 3px solid #ddd; color: #666; white-space: pre-wrap;">${escapeHtml(args.message)}</blockquote>
+  ${
+    args.message
+      ? `<p style="color: #666; font-size: 14px; margin-top: 24px;">You asked:</p>
+  <blockquote style="margin: 8px 0; padding: 8px 16px; border-left: 3px solid #ddd; color: #666; white-space: pre-wrap;">${escapeHtml(args.message)}</blockquote>`
+      : ""
+  }
   <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;">
   <p style="color: #999; font-size: 12px;">${PRODUCT}, for ${escapeHtml(args.siteName)}</p>
 </body>

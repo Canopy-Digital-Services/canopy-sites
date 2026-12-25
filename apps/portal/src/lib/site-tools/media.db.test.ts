@@ -11,6 +11,8 @@ const builder = vi.hoisted(() => ({
   content: {} as Record<string, unknown>,
   /** The photos the builder holds, by sha256. */
   held: new Map<string, Buffer>(),
+  /** The images in the site's repo, by path under src/assets. */
+  assets: new Map<string, Buffer>(),
   previews: [] as Array<{ buildId: string; ops: unknown[]; media: Array<{ path: string; sha256: string }> }>,
   publishes: [] as Array<{ buildId: string; media: Array<{ path: string; sha256: string }> }>,
 }));
@@ -24,6 +26,7 @@ vi.mock("@/lib/builder-client", async () => {
   return {
     ...actual,
     fetchContent: vi.fn(async () => ({ commit: builder.commit, content: structuredClone(builder.content), guide: null, contractVersion: "0.8.0" })),
+    fetchAsset: vi.fn(async (_site: unknown, path: string) => builder.assets.get(path) ?? null),
     requestPreview: vi.fn(async (_site, buildId: string, ops: unknown[], _base: string, media: Media = []) => {
       needs(media);
       builder.previews.push({ buildId, ops, media });
@@ -87,6 +90,7 @@ beforeEach(async () => {
   resetRateLimits();
   builder.content = structuredClone(CONTENT);
   builder.held = new Map();
+  builder.assets = new Map();
   builder.previews = [];
   builder.publishes = [];
 });
@@ -132,7 +136,8 @@ describe("uploadMedia", () => {
   it("is rate limited per account", async () => {
     const { ctx } = await siteAccount();
     const bytes = await jpeg(600, 600);
-    for (let i = 0; i < tools.UPLOADS_PER_HOUR; i++) await tools.uploadMedia(ctx, { bytes, name: "a.jpg" });
+    // A file that is no photo counts like one, and is refused without the work of making a master.
+    for (let i = 0; i < tools.UPLOADS_PER_HOUR; i++) await tools.uploadMedia(ctx, { bytes: Buffer.from("no photo"), name: "a.jpg" }).catch(() => {});
     await expect(tools.uploadMedia(ctx, { bytes, name: "a.jpg" })).rejects.toThrow(/a lot of photos/);
   });
 
@@ -200,8 +205,101 @@ describe("cropMedia (E64)", () => {
   it("is rate limited per account", async () => {
     const { ctx } = await siteAccount();
     const photo = await tools.uploadMedia(ctx, { bytes: await jpeg(800, 800), name: "a.jpg" });
-    for (let i = 0; i < tools.CROPS_PER_HOUR; i++) await tools.cropMedia(ctx, { id: photo.id, crop: WIDE });
+    // Numbers that are no part of a photo count, and are refused without the work of a cut.
+    for (let i = 0; i < tools.CROPS_PER_HOUR; i++) await tools.cropMedia(ctx, { id: photo.id, crop: null }).catch(() => {});
     await expect(tools.cropMedia(ctx, { id: photo.id, crop: WIDE })).rejects.toThrow(/a lot of framing/);
+  });
+});
+
+describe("adjustPhoto (E50)", () => {
+  const HALF = { turns: 0, x: 0.5, y: 0, width: 0.5, height: 1 };
+  const SRC = "gallery/front-window/src";
+  const PATH = "images/gallery/front-window.jpg";
+  /** Two halves, so a cut shows which part it kept. */
+  const halves = async (width = 2000, height = 1000) =>
+    sharp({ create: { width, height, channels: 3, background: "#f00" } })
+      .composite([{ input: await jpeg(width / 2, height, "#00f"), left: width / 2, top: 0 }])
+      .jpeg()
+      .toBuffer();
+  const pathNow = async () => (JSON.parse(JSON.stringify((await prisma.changeSet.findFirstOrThrow()).ops)) as Array<{ value: string }>).at(-1)?.value;
+  const kept = async (path: string | undefined) => {
+    const row = await prisma.siteMedia.findFirstOrThrow({ where: { path } });
+    const { data, info } = await sharp(Buffer.from(row.bytes)).raw().toBuffer({ resolveWithObject: true });
+    // Its first corner's color, a little way in from the seam a cut leaves.
+    const at = (40 * info.width + 40) * info.channels;
+    return { width: info.width, height: info.height, color: data[at] > 200 ? "red" : data[at + 2] > 200 ? "blue" : "other" };
+  };
+
+  it("cuts a published photo and puts it in the draft in the photo's place, keeping its folder, name, and alt text", async () => {
+    const { ctx, site } = await siteAccount();
+    builder.assets.set(PATH, await halves());
+    const { content } = await tools.adjustPhoto(ctx, site.id, { address: SRC, crop: HALF, allowLowResolution: true });
+
+    const path = await pathNow();
+    expect(path).toMatch(/^images\/gallery\/front-window-[0-9a-f]{8}\.jpg$/);
+    expect(content.gallery).toEqual([{ id: "front-window", src: path, alt: "The shop's front window" }]);
+    expect(await kept(path)).toEqual({ width: 1000, height: 1000, color: "blue" });
+    // Only the cut is kept, and the builder has it for the preview.
+    expect(await prisma.siteMedia.count()).toBe(1);
+    expect(builder.previews.at(-1)?.media).toEqual([expect.objectContaining({ path })]);
+  });
+
+  it("turns a photo, and works from it as it is now the next time", async () => {
+    const { ctx, site } = await siteAccount();
+    builder.assets.set(PATH, await halves());
+    await tools.adjustPhoto(ctx, site.id, { address: SRC, crop: { turns: 1, x: 0, y: 0, width: 1, height: 1 } });
+    expect(await kept(await pathNow())).toEqual({ width: 1000, height: 2000, color: "red" });
+
+    // Turned clockwise, the right half is at the bottom. The repo's photo isn't read again.
+    builder.assets.clear();
+    await tools.adjustPhoto(ctx, site.id, { address: SRC, crop: { turns: 0, x: 0, y: 0.5, width: 1, height: 0.5 }, allowLowResolution: true });
+    expect(await kept(await pathNow())).toEqual({ width: 1000, height: 1000, color: "blue" });
+    expect(builder.previews.at(-1)?.media).toHaveLength(1);
+  });
+
+  it("refuses a cut under the photo's floor, and one under its recommended size until the owner says so", async () => {
+    const { ctx, site } = await siteAccount();
+    builder.assets.set(PATH, await halves());
+    const small = { ...HALF, width: 0.3, height: 0.6 };
+    await expect(tools.adjustPhoto(ctx, site.id, { address: SRC, crop: small, allowLowResolution: true })).rejects.toThrow(/too small/);
+    const low = await tools.adjustPhoto(ctx, site.id, { address: SRC, crop: HALF }).catch((e) => e);
+    expect(low).toMatchObject({ lowResolution: true });
+    expect(await prisma.changeSet.count()).toBe(0);
+  });
+
+  it("refuses another account's site, and an address that has no photo", async () => {
+    const mine = await siteAccount();
+    const theirs = await siteAccount();
+    builder.assets.set(PATH, await halves());
+    await expect(tools.adjustPhoto(mine.ctx, theirs.site.id, { address: SRC, crop: HALF })).rejects.toBeInstanceOf(ToolError);
+    for (const address of ["gallery/gone/src", "gallery/front-window/alt", "team/sam-lee/photo", "gallery", "../secrets"]) {
+      await expect(tools.adjustPhoto(mine.ctx, mine.site.id, { address, crop: HALF }), address).rejects.toBeInstanceOf(ToolError);
+    }
+    // Words that happen to be a photo's path are still words.
+    builder.content = { ...structuredClone(CONTENT), gallery: [{ ...CONTENT.gallery[0], alt: PATH }] };
+    await expect(tools.adjustPhoto(mine.ctx, mine.site.id, { address: "gallery/front-window/alt", crop: HALF, allowLowResolution: true })).rejects.toThrow(/no photo there/);
+    await expect(tools.adjustPhoto(mine.ctx, mine.site.id, { address: SRC, crop: { ...HALF, x: 0.9 } })).rejects.toThrow(/isn't a part/);
+    expect(await prisma.siteMedia.count()).toBe(0);
+    expect(await prisma.changeSet.count()).toBe(0);
+  });
+
+  it("is refused while someone else is editing the site, before anything is cut", async () => {
+    const { ctx, account, site } = await siteAccount();
+    const other = await createMember(account.id);
+    builder.assets.set(PATH, await halves());
+    await tools.uploadMedia(ctx, { bytes: await jpeg(800, 800), name: "a.jpg" });
+    const err = await tools.adjustPhoto({ ...ctx, userId: other.id }, site.id, { address: SRC, crop: HALF, allowLowResolution: true }).catch((e) => e);
+    expect(err).toBeInstanceOf(ToolError);
+    expect(err.heldBy).toBeTruthy();
+    expect(await prisma.siteMedia.count()).toBe(1);
+  });
+
+  it("shares the photo tool's rate limit", async () => {
+    const { ctx, site } = await siteAccount();
+    // Numbers that are no part of a photo count, and are refused without the work of a cut.
+    for (let i = 0; i < tools.CROPS_PER_HOUR; i++) await tools.adjustPhoto(ctx, site.id, { address: SRC, crop: null }).catch(() => {});
+    builder.assets.set(PATH, await halves());
+    await expect(tools.adjustPhoto(ctx, site.id, { address: SRC, crop: HALF, allowLowResolution: true })).rejects.toThrow(/a lot of framing/);
   });
 });
 
@@ -366,6 +464,41 @@ describe("a photo swapped on the Editor's canvas", () => {
     const saved = await tools.saveDraft(ctx, site.id, { ops: [{ op: "replace", address: "team/ana-ruiz/role", value: "upload:abcdefghij1234" }] });
     const cs = await prisma.changeSet.findUniqueOrThrow({ where: { id: saved.changeSetId as string } });
     expect(cs.ops).toEqual([{ op: "replace", address: "team/ana-ruiz/role", value: "upload:abcdefghij1234" }]);
+  });
+
+  it("inside an added entry gets its path too, and only where the entry has a photo field", async () => {
+    const { ctx, site } = await siteAccount();
+    const photo = await tools.uploadMedia(ctx, { bytes: await jpeg(1600, 1200), name: "a.jpg" });
+    const add = (value: object) => tools.saveDraft(ctx, site.id, { ops: [{ op: "add", address: "gallery", value, before: "front-window" }] });
+    const placed = await add({ id: "stand", src: `upload:${photo.id}`, alt: "The repair stand" });
+    const row = await prisma.siteMedia.findUniqueOrThrow({ where: { id: photo.id } });
+    expect((placed.content.gallery as unknown[])[0]).toEqual({ id: "stand", src: `images/gallery/stand-${row.sha256.slice(0, 8)}.jpg`, alt: "The repair stand" });
+
+    const typed = await add({ id: "words", src: "images/gallery/words.jpg", alt: "upload:abcdefghij1234" });
+    expect((typed.content.gallery as Array<{ alt: string }>)[1].alt).toBe("upload:abcdefghij1234");
+  });
+
+  it("is not sent once the draft has taken it out again, nor when the site has it already", async () => {
+    const { ctx, site } = await siteAccount();
+    const bytes = await jpeg(1600, 1200);
+    const photo = await tools.uploadMedia(ctx, { bytes, name: "a.jpg" });
+    const entry = { id: "stand", src: `upload:${photo.id}`, alt: "The repair stand" };
+    const save = (op: object) => tools.saveDraft(ctx, site.id, { ops: [op] });
+    const { content } = await save({ op: "add", address: "gallery", value: entry });
+    expect(builder.previews.at(-1)?.media).toHaveLength(1);
+    await save({ op: "move", address: "gallery/stand", before: "front-window" });
+    expect(builder.previews.at(-1)?.media).toHaveLength(1);
+    await save({ op: "replace", address: "team/ana-ruiz/role", value: "Founder" });
+    await save({ op: "remove", address: "gallery/stand" });
+    expect(builder.previews.at(-1)?.media).toEqual([]);
+
+    // Published, then taken out and put back in one draft.
+    await prisma.changeSet.updateMany({ data: { status: "DISCARDED" } });
+    builder.content = { ...structuredClone(CONTENT), gallery: content.gallery };
+    await save({ op: "remove", address: "gallery/stand" });
+    const again = await tools.uploadMedia(ctx, { bytes, name: "a.jpg" });
+    await save({ op: "add", address: "gallery", value: { ...entry, src: `upload:${again.id}` }, before: "front-window" });
+    expect(builder.previews.at(-1)?.media).toEqual([]);
   });
 
   it("refuses another site's photo", async () => {

@@ -35,8 +35,8 @@ Identify which layer a change touches before starting.
 
 ### Products and chrome
 
-- **The account's products decide the signed-in UI, never the hostname.** `productFor(entitlements)` (`src/lib/product.ts`, from `sitesEnabled`) picks the chrome in `src/app/(admin)/layout.tsx` and the browser title and favicon (`productMetadata`) there and in the operator layout: Sites accounts get the Sites wordmark, `SitesNav` (Quick Edit · Editor · Forms · Stats, `SITES_TABS` in `src/lib/sites-tabs.ts`), and the Sites title and favicon on every page, `/forms` and `/docs` included; every other account gets the Forms chrome, title, and favicon. Copy that names the product (docs page titles, the submission email footer) uses `productNameFor`. `sitesEnabled` is the plan's column, true only on `SITES`.
-- Sites-only routes (`/quick-edit`, `/editor`, `/stats`) live in `src/app/(admin)/(sites)/`, whose layout 404s for accounts without Sites.
+- **The account's products decide the signed-in UI, never the hostname.** `productFor(entitlements)` (`src/lib/product.ts`, from `sitesEnabled`) picks the chrome in `src/app/(admin)/layout.tsx` and the browser title and favicon (`productMetadata`) there and in the operator layout: Sites accounts get the Sites wordmark, `SitesNav` (Quick Edit · Editor · Images · Forms · Stats; Images only while the site's published content has a gallery, `sitesTabsFor` in `src/lib/sites-tabs.ts`), and the Sites title and favicon on every page, `/forms` and `/docs` included; every other account gets the Forms chrome, title, and favicon. Copy that names the product (docs page titles, the submission email footer) uses `productNameFor`. `sitesEnabled` is the plan's column, true only on `SITES`.
+- Sites-only routes (`/quick-edit`, `/editor`, `/images`, `/stats`) live in `src/app/(admin)/(sites)/`, whose layout 404s for accounts without Sites.
 - Apart from routing an account to its home host, the hostname only brands logged-out pages (login, signup, password reset): `getHostProduct()` in `src/lib/product.ts` maps `forms.*` and `forms-*.*` to Forms and every other host, plain `localhost` included, to Sites, and the auth layout passes it to `AuthBrandMark` through `HostProductProvider` and to `productMetadata` for the title. It is branding, not access control.
 
 ## Rules every change follows
@@ -58,6 +58,7 @@ npm run build          # Production build (must pass before committing)
 npm run lint           # ESLint (must pass before committing)
 npm test               # Vitest, unit + database tests (must pass; run in the dev container)
 npm run embed:build    # Rebuild public/embed.js from embed/src/* (required after embed changes)
+npm run staging-bar:build  # Rebuild the staged site's bar look (required after changing the preview bar, tokens, or ui button)
 npm run db:generate    # Regenerate Prisma client
 npm run db:migrate -- --name x  # prisma migrate dev (creates + applies migration), then prisma generate
 ```

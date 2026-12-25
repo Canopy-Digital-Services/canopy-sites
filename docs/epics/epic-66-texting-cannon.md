@@ -2,7 +2,7 @@
 
 **Status:** Draft, in the MVP (Michael, 2026-12-24). Nothing is built, and nothing has been signed up for or bought at Twilio (2026-12-24).
 **Phase:** 10, Keeping a site true (`docs/canopy-sites/ROADMAP.md`, E66)
-**Predecessor:** a chat that lasts as long as its draft, whose `openChat` is how a text finds the conversation it carries on (on branch `claude/project-thread-dh1h8z` as of 2026-12-23, not yet on `dev`). For a gallery photo's link, the tab for images (E50)
+**Predecessor:** a chat that lasts as long as its draft, whose `openChat` (`src/lib/quick-edit/conversation.ts`) is how a text finds the conversation it carries on. For a gallery photo's link, the tab for images (E50)
 **Successor:** RCS on the same number, if the photo check in section 5 or owners ask for it (section 2, Out)
 
 > **Before starting, read `CLAUDE.md` and any referenced docs relevant to the work**, plus `.claude/rules/quick-edit.md`, `.claude/rules/site-tools.md`, `.claude/rules/public-api.md`, `.claude/rules/auth.md`, `.claude/rules/prisma.md` ("Schema changes"), `.claude/rules/env.md`, and `.claude/rules/tests.md`. In `docs/canopy-sites/PRD.md`: D8, D9, D38, D47, D63, D64, D69, D70, and section 4.9. In `apps/portal`: `runQuickEdit` and `runTool` in `src/lib/quick-edit/index.ts`, `context` and `sendQuickEdit` in `src/actions/site-editor.ts`, `src/app/site-photos/route.ts`, the handoff in `src/lib/session.ts` with `src/app/auth/handoff/route.ts`, and `src/lib/site-media/slots.ts`. Twilio's own docs for receiving a message, validating a request, and sending one: read them when building, never from memory.
@@ -63,7 +63,7 @@ Six jobs:
 
 1. **4.1 starts first and by itself**, because it waits on other people: the policy pages, then Twilio's and the carriers' review.
 2. **4.2, 4.3, and 4.4** together, one release. They can be built and tested against Twilio's request shape before the number is approved.
-3. **4.5**, after the tab for images is on `dev` (until then every photo link goes to Quick Edit).
+3. **4.5**.
 
 ## 4. Requirements
 
@@ -72,7 +72,7 @@ Six jobs:
 - **Twilio, an ordinary ten-digit local number in a Sacramento area code**, registered as A2P 10DLC under a Low Volume Standard brand with one low-volume mixed campaign. As read on Twilio's pages on 2026-12-23: about $20 once, under $3 a month, and four to five cents for a text in and its reply.
 - **Registration needs a public privacy policy and terms** that cover texting: that a mobile number and its consent are never shared with third parties for marketing, what the program sends, that message and data rates may apply, how often, and STOP and HELP. They also have to cover the portal, the chats it stores, and Twilio and Anthropic as processors, which nothing public does today (the only policy is the marketing site's, read 2026-12-23). The pages are the website repo's and their wording is Michael's, who has written a texting policy for Twilio before.
 - **The campaign's opt-in is 4.2 as built**: the person starts it, by texting a code from their own phone. The card is behind sign-in, and Twilio's reviewers need evidence anyone can open, so a screenshot of it goes at a public address.
-- **The privacy policy as drafted says a chat is deleted three months after its last message** (Michael, 2026-12-23). Nothing deletes one today, so that deletion ships before the pages go public.
+- **The privacy policy as drafted says a chat is deleted three months after its last message** (Michael, 2026-12-23), which is `KEEP_CHATS_MS` in `src/lib/quick-edit/conversation.ts`. It is released before the pages go public.
 - **Twilio's own handling of STOP and HELP stays on.**
 - **Three settings on the production portal**, each in `.claude/rules/env.md` when added: the account's id, its auth token, and the number. Without them the route answers 404 and the Account page shows no card.
 

@@ -165,7 +165,7 @@ The site page's owner card shows, for the owner:
 
 ### 4.8 The Forms tab
 
-**Every Sites account has the Forms tab**, with the other three (`SITES_TABS` in `src/lib/sites-tabs.ts`): making a form of your own comes with the membership, so a site with no form of Canopy's still has somewhere to make one (PRD D28, D68; Michael, 2026-12-23). It first shipped as a tab shown once the account had a form.
+**Every Sites account has the Forms tab**, with Quick Edit, Editor and Stats (`SITES_TABS` in `src/lib/sites-tabs.ts`): making a form of your own comes with the membership, so a site with no form of Canopy's still has somewhere to make one (PRD D28, D68; Michael, 2026-12-23). It first shipped as a tab shown once the account had a form.
 
 - A tool tab only some sites have (Services, Gallery; PRD D39) brings its own rule for when it shows.
 

@@ -6,8 +6,13 @@ export async function register() {
   wakeSubmissionEmails();
   setInterval(wakeSubmissionEmails, 60_000).unref();
 
+  // What is kept only so long: a site form's spam, and Quick Edit's conversations.
   const { deleteOldSpam } = await import("@/lib/site-forms/spam");
-  const sweepSpam = () => deleteOldSpam().catch((error) => console.error("Old spam not deleted:", error));
-  sweepSpam();
-  setInterval(sweepSpam, 60 * 60_000).unref();
+  const { deleteOldChats } = await import("@/lib/quick-edit/conversation");
+  const sweep = () => {
+    deleteOldSpam().catch((error) => console.error("Old spam not deleted:", error));
+    deleteOldChats().catch((error) => console.error("Old chats not deleted:", error));
+  };
+  sweep();
+  setInterval(sweep, 60 * 60_000).unref();
 }

@@ -19,6 +19,6 @@ export const formsDocsNav: readonly DocsNavGroup[] = [
 // Its "index" is sites-index.md (src/lib/docs.ts).
 export const sitesDocsNav: readonly DocsNavGroup[] = [
   { group: "Get started", slugs: ["index"] },
-  { group: "Your website", slugs: ["photos", "editing-together", "site-forms"] },
+  { group: "Your website", slugs: ["images", "photos", "editing-together", "site-forms"] },
   { group: "Your account", slugs: ["account"] },
 ];

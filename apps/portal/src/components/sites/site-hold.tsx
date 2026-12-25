@@ -261,6 +261,13 @@ export function SiteNotice({ title, previewHref }: { title: string; previewHref?
   );
 }
 
+/** The same, for whoever has the site or its draft now. Nothing when this person can edit. */
+export function BlockedNotice({ previewHref }: { previewHref: string }) {
+  const hold = useSiteHold();
+  const title = blockedNotice(hold);
+  return title ? <SiteNotice title={title} previewHref={hold.hasDraft ? previewHref : undefined} /> : null;
+}
+
 /**
  * The Editor's canvas, with the site behind frosted glass while this person
  * can't edit it: someone else is making edits, or someone else's draft waits

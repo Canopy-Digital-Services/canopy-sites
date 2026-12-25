@@ -2,9 +2,40 @@ import { getSession } from "@/lib/session";
 import { getCurrentAccountId } from "@/lib/auth-utils";
 import { getAccountEntitlements } from "@/lib/data-access/entitlements";
 import { hostFromHeaders } from "@/lib/product";
-import { ToolError, uploadMedia } from "@/lib/site-tools";
+import { getAccountSite } from "@/lib/data-access/sites";
+import { getPhoto, ToolError, uploadMedia } from "@/lib/site-tools";
 import { MAX_UPLOAD_BYTES } from "@/lib/site-media/preflight";
-import { PHOTO_NAME_HEADER } from "@/lib/site-media/upload";
+import { PHOTO_NAME_HEADER, PHOTO_SIZE_HEADER } from "@/lib/site-media/upload";
+
+const plain = (status: number, text: string) => new Response(text, { status, headers: { "Cache-Control": "no-store" } });
+
+/**
+ * A copy of an image the signed-in account's site names, small or large, for a
+ * page of the portal (`photoSrc` writes the address). The site is the session's
+ * account's, never the request's. `site` is there because two sites can have
+ * a file at one path and a browser keeps a photo by its address: an operator
+ * who acts as one client and then another would see the first one's photo.
+ * So a request that names any site but the session's own gets nothing.
+ */
+export async function GET(request: Request) {
+  const session = await getSession();
+  if (!session) return plain(401, "Sign in again.");
+  const accountId = await getCurrentAccountId();
+  const { searchParams } = new URL(request.url);
+  const site = (await getAccountEntitlements(accountId)).sitesEnabled ? await getAccountSite(accountId) : null;
+  if (!site || searchParams.get("site") !== site.id) return plain(404, "Not found");
+
+  try {
+    const photo = await getPhoto(accountId, searchParams.get("path") ?? "", searchParams.get("size") === "large" ? "large" : "small");
+    if (!photo) return plain(404, "Not found");
+    return new Response(new Uint8Array(photo.bytes), {
+      headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=86400", [PHOTO_SIZE_HEADER]: `${photo.master.width}x${photo.master.height}` },
+    });
+  } catch (err) {
+    if (!(err instanceof ToolError)) throw err;
+    return plain(502, "That photo couldn't be loaded.");
+  }
+}
 
 /**
  * A photo for the signed-in account's site (ROADMAP E50), from Quick Edit:

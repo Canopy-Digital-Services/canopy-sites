@@ -78,14 +78,19 @@ export async function ownMembershipId(session: SessionAccess, accountId: string)
   return membership?.id ?? null;
 }
 
-/** The email of the account's first owner, or null when it has none. */
-export async function getAccountOwnerEmail(accountId: string): Promise<string | null> {
+/** The account's admin (PRD D63): its first owner, or null when it has none. */
+export async function getAccountOwner(accountId: string): Promise<{ id: string; name: string | null; email: string } | null> {
   const owner = await prisma.membership.findFirst({
     where: { accountId, role: "OWNER" },
     orderBy: { createdAt: "asc" },
-    select: { user: { select: { email: true } } },
+    select: { user: { select: { id: true, name: true, email: true } } },
   });
-  return owner?.user.email ?? null;
+  return owner?.user ?? null;
+}
+
+/** The email of the account's first owner, or null when it has none. */
+export async function getAccountOwnerEmail(accountId: string): Promise<string | null> {
+  return (await getAccountOwner(accountId))?.email ?? null;
 }
 
 /** Lowercased emails of every user who can sign in to the account. */

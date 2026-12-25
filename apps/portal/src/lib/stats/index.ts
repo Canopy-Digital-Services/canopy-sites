@@ -31,7 +31,8 @@ export async function getSiteStats(
 ): Promise<StatsResult> {
   const days = statsRangeDays(range);
   if (site.isDemo) return { status: "ready", stats: sampleSiteStats(site.id, days, now, timeZone) };
-  if (!site.umamiWebsiteId) return { status: "none" };
+  // A site that hasn't launched has no visitors to count, whatever its Umami website holds.
+  if (!site.umamiWebsiteId || !site.productionHostnames.length) return { status: "none" };
 
   const dates = datesEnding(now, days, timeZone);
   try {
