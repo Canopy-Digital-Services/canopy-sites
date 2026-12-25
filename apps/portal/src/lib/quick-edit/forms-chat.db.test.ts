@@ -40,6 +40,7 @@ vi.mock("@/lib/builder-client", async () => ({
 
 const { formNote, runQuickEdit } = await import("./index");
 const { openChat } = await import("./conversation");
+const { getContentView, saveDraft } = await import("@/lib/site-tools");
 const { EDIT_FORM_OPENING, NEW_FORM_OPENING } = await import("./new-form");
 
 const WAITLIST = formNote({ id: "waitlist", title: "Waitlist" });
@@ -66,6 +67,24 @@ it("opened from a form's card, is told which form once, and comes back with what
 
   expect(heard).toEqual([`${WAITLIST}\n\nClose it on Friday`, "Saturday, actually"]);
   expect(await seen()).toEqual([EDIT_FORM_OPENING, "Close it on Friday", "Done.", "Saturday, actually", "Done."]);
+});
+
+it("tells the model how a form it has worked on stands now, once the owner has edited it by hand", async () => {
+  const { ctx } = await owner();
+  next.ops = [{ collection: "forms", op: "add", path: "/0/questions/-", value: { id: "bike", type: "short-text", label: "Your bike" } }];
+  const { conversationId } = await runQuickEdit(ctx, { newForm: true, form: "waitlist", message: "Ask about their bike" });
+  const { site } = await getContentView(ctx.accountId);
+  await saveDraft({ ...ctx, source: "EDITOR" }, site.id, {
+    ops: [
+      { op: "replace", address: "forms/waitlist/questions/bike/label", value: "What do you ride?" },
+      { op: "replace", address: "forms/waitlist/title", value: "Winter waitlist" },
+    ],
+  });
+  heard.length = 0;
+  await runQuickEdit(ctx, { newForm: true, conversationId, message: "Close it on Friday" });
+
+  expect(heard).toHaveLength(1);
+  expect(heard[0]).toMatch(/^\[The forms collection as it is now.*"title":"Winter waitlist".*"label":"What do you ride\?".*\]\n\nClose it on Friday$/);
 });
 
 it("is the same chat when a card is opened after New form", async () => {

@@ -199,6 +199,25 @@ export function formNote(form: { id: string; title: string }): string {
   return `[The owner opened the form "${form.title}" (id ${form.id} in the forms collection) from its card in the Forms tab. Their request is about that form unless they say otherwise. ${FORMS_ONLY}]`;
 }
 
+/**
+ * The site's forms as they stand, for a later message of a chat that has read or changed them: the owner may have
+ * edited one by hand since, and the conversation still holds the older one. Null when the chat has seen none.
+ */
+export function formsNow(history: Anthropic.MessageParam[], content: unknown): string | null {
+  const seen = history.some(
+    (m) =>
+      Array.isArray(m.content) &&
+      m.content.some((b) => {
+        if (b.type !== "tool_use") return false;
+        const input = b.input as { collection?: unknown; ops?: unknown } | null;
+        return input?.collection === "forms" || (Array.isArray(input?.ops) && input.ops.some((op) => (op as { collection?: unknown } | null)?.collection === "forms"));
+      }),
+  );
+  if (!seen) return null;
+  const forms = (content as { forms?: unknown } | null)?.forms ?? [];
+  return `[The forms collection as it is now, with anything the owner has changed by hand since your last reply. It replaces every earlier copy in this chat: ${JSON.stringify(forms)}]`;
+}
+
 /** What the model hears after a refusal that's Canopy's call (PRD D34): offer Michael, don't look for another way. */
 export const OUT_OF_LANE =
   "This is Canopy's to change, so don't try it another way. Call request_help now with what the owner asked for, in their words, then tell them in a sentence that it's Canopy's and they can send it to Michael from the card.";
@@ -286,7 +305,8 @@ export async function runQuickEdit(
   // conversation, not the system prompt, so the cached prefix stays shared (PRD D37).
   const scope = input.scope && history.length === 0 ? input.scope : null;
   const opened = input.newForm ? openedForm(view.content, input.form) : null;
-  const said = message || "(The owner sent the photo with no message.)";
+  const now = formsNow(history, view.content);
+  const said = `${now ? `${now}\n\n` : ""}${message || "(The owner sent the photo with no message.)"}`;
   const opening = scope
     ? `[The owner clicked "${scope.label.slice(0, 80)}" on their site in the Editor (field ${scope.address.slice(0, 300)}), which currently reads: "${scope.value.slice(0, 1200)}". Their request is about that field unless they say otherwise.]\n\n${said}`
     : opened

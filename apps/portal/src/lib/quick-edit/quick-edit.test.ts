@@ -85,6 +85,13 @@ describe("a form's result", () => {
   });
 });
 
+describe("the forms in the runbook", () => {
+  it("names the owner's own way to edit a form by the labels on screen", () => {
+    expect(BASE_RUNBOOK).toContain("they can click Edit under it to change the form themselves");
+    expect(BASE_RUNBOOK).toContain("Edit, beside Preview under your reply, or the pencil on the form's card in the Forms tab");
+  });
+});
+
 describe("a page's result", () => {
   it("says which lines the owner can change and lists the pages to read next", () => {
     const text = pageResult({ path: "/plans", title: "Plans", lines: ["[pages/plans/hero/headline] Train with us", "Unlimited"], links: ["/", "/classes"] });
