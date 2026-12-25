@@ -14,6 +14,8 @@ export interface SiteFormsTab {
   siteId: string;
   /** The site keeps forms in its content, so the owner can make one (PRD D68). */
   takesForms: boolean;
+  /** The ids of the forms in the site's content, the draft's included: the ones Quick Edit can change. */
+  inSite: string[];
   /** The owner's forms that are in the draft and not on the site yet. */
   drafts: Array<{ id: string; title: string; questions: ReturnType<typeof drawnQuestions> }>;
 }
@@ -31,6 +33,7 @@ export async function siteFormsTab(accountId: string): Promise<SiteFormsTab | nu
     return {
       siteId: view.site.id,
       takesForms: view.collections.includes("forms"),
+      inSite: formsIn(view.content).map((f) => f.id),
       drafts: formsIn(view.content)
         .filter((f) => !f.madeByCanopy && !live.some((p) => p.id === f.id))
         .map((f) => ({ id: f.id, title: f.title, questions: drawnQuestions(f, view.content) })),

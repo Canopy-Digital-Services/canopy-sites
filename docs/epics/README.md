@@ -11,4 +11,5 @@ Each epic's Status line says what has been released and what is left. Each clien
 - [Epic 56: Services](epic-56-services.md)
 - [Epic 64: The photo tool](epic-64-photo-tool.md)
 - [Epic 65: The outside check and records](epic-65-outside-check-and-records.md)
+- [Epic 66: Texting Cannon](epic-66-texting-cannon.md)
 - [Epic 67: Lists on the canvas](epic-67-lists-on-the-canvas.md)

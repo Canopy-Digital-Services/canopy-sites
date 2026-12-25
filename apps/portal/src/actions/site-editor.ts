@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/db";
 import { requireAuth, getCurrentAccountId } from "@/lib/auth-utils";
 import { getAccountEntitlements } from "@/lib/data-access/entitlements";
 import type { ChangeSetSource } from "@prisma/client";
@@ -78,8 +77,10 @@ export async function sendQuickEdit(input: {
   message: string;
   /** Set when quick edit opens from a field on the Editor's canvas. */
   scope?: QuickEditScope | null;
-  /** Set when quick edit opens from New form in the Forms tab. */
+  /** Set in the Forms tab's chat. */
   newForm?: boolean;
+  /** The form whose card it was opened from there, with the first message sent after it. */
+  form?: string | null;
   /** Photos the owner attached, by the ids the upload route gave (`/site-photos`). */
   photoIds?: string[];
 }): Promise<Result<{ conversationId: string; reply: string; changeSetId: string | null; helpRequest: HelpRequestView | null }>> {
@@ -90,7 +91,8 @@ export async function sendQuickEdit(input: {
       : null;
     const conversationId = input.conversationId ? String(input.conversationId) : null;
     const photoIds = Array.isArray(input.photoIds) ? input.photoIds.slice(0, 20).map(String) : [];
-    const result = await runQuickEdit(ctx, { conversationId, message: String(input.message ?? ""), scope, newForm: input.newForm === true, photoIds });
+    const form = input.form ? String(input.form) : null;
+    const result = await runQuickEdit(ctx, { conversationId, message: String(input.message ?? ""), scope, newForm: input.newForm === true, form, photoIds });
     if (result.changeSetId) revalidatePath("/quick-edit");
     return { success: true, ...result };
   } catch (err) {
@@ -162,10 +164,7 @@ export async function refreshPendingChange(
 export async function publishPreview(input: { changeSetId: string; buildId: string }): Promise<Result<{ commit: string | null }>> {
   try {
     const ctx = await context();
-    // The commit is authored under the person's name when they have one (PRD D63).
-    const person = await prisma.user.findUnique({ where: { id: ctx.userId }, select: { name: true } });
-    const author = { name: person?.name?.trim() || ctx.email.split("@")[0], email: ctx.email };
-    const result = await publishChange(ctx, String(input.changeSetId), String(input.buildId), author);
+    const result = await publishChange(ctx, String(input.changeSetId), String(input.buildId));
     return { success: true, ...result };
   } catch (err) {
     return failure(err);
