@@ -14,6 +14,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireGlobalAdmin } from "@/lib/auth-utils";
+import { deleteUsers } from "@/lib/data-access/memberships";
 import { createClaimLink } from "@/lib/claim";
 import { parsePersonName } from "@/lib/person";
 import { isValidEmail, normalizeEmail } from "@/lib/validation";
@@ -106,7 +107,7 @@ export async function removeAccountMember(accountId: string, userId: string): Pr
   await prisma.$transaction(async (tx) => {
     await tx.membership.delete({ where: { id: membership.id } });
     const left = await tx.membership.count({ where: { userId: membership.user.id } });
-    if (left === 0) await tx.user.delete({ where: { id: membership.user.id } });
+    if (left === 0) await deleteUsers(tx, [membership.user.id]);
   });
 
   log("removeAccountMember", session.user.email, { targetAccountId: membership.accountId, userId: membership.user.id });

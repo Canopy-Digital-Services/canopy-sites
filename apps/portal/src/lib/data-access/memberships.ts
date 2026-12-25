@@ -6,7 +6,7 @@
  */
 
 import { prisma } from "@/lib/db";
-import type { MembershipRole } from "@prisma/client";
+import type { MembershipRole, Prisma } from "@prisma/client";
 import type { SessionContext } from "@/lib/session";
 
 export class MultipleMembershipsError extends Error {
@@ -103,6 +103,17 @@ export async function listAccountMemberEmails(accountId: string): Promise<string
 }
 
 /**
+ * Deletes users. Their conversations go first, in a statement of their own:
+ * left to the user's cascade, Postgres refuses the delete of anyone who
+ * changed a site in a chat, because their change still names the chat when it
+ * checks the row (change_sets has a SET NULL key to each).
+ */
+export async function deleteUsers(tx: Prisma.TransactionClient, userIds: string[]): Promise<void> {
+  await tx.conversation.deleteMany({ where: { userId: { in: userIds } } });
+  await tx.user.deleteMany({ where: { id: { in: userIds } } });
+}
+
+/**
  * Deletes an account and every user whose only membership was this account,
  * in one transaction. Account cascades remove memberships, forms, and their
  * fields, submissions, and notifications; user cascades remove reset tokens.
@@ -125,8 +136,6 @@ export async function deleteAccountAndSoleMembers(accountId: string): Promise<vo
       .map((m) => m.userId);
 
     await tx.account.delete({ where: { id: accountId } });
-    if (soleMemberIds.length > 0) {
-      await tx.user.deleteMany({ where: { id: { in: soleMemberIds } } });
-    }
+    await deleteUsers(tx, soleMemberIds);
   });
 }
