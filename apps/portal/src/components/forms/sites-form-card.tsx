@@ -4,10 +4,10 @@ import type { FieldType, Prisma } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { EditFormButton } from "@/components/forms/forms-chat";
 import { CopyLinkButton } from "@/components/forms/copy-link-button";
 import { FormPicture } from "@/components/forms/form-picture";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { editFormPath } from "@/lib/site-forms/questions";
 import { FORM_STATE_LABELS, type FormState } from "@/lib/site-forms/state";
 
 type Question = { id: string; type: FieldType; label: string; options: Prisma.JsonValue };
@@ -41,7 +41,7 @@ export function SitesFormCard({
   canBuild: boolean;
   /** Where the form is on the site, for one the owner shares. */
   link?: string | null;
-  /** The form's id in the site's content, when Quick Edit can change it there. */
+  /** The form's id in the site's content, when it can be edited there. */
   editId?: string | null;
 }) {
   return (
@@ -74,19 +74,7 @@ export function SitesFormCard({
         </div>
         <div className="flex shrink-0 gap-1">
           {link ? <CopyLinkButton link={link} className="relative z-10" /> : null}
-          {editId ? <EditFormButton form={{ id: editId, name: form.name }} /> : null}
-          {canBuild && !form.siteId ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-sm" className="relative z-10" aria-label="Edit form" asChild>
-                  <Link href={`/forms/${form.id}?mode=edit`}>
-                    <Pencil className="h-4 w-4" />
-                  </Link>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Edit form</TooltipContent>
-            </Tooltip>
-          ) : null}
+          {editId ? <EditFormLink href={editFormPath(editId)} /> : canBuild && !form.siteId ? <EditFormLink href={`/forms/${form.id}?mode=edit`} /> : null}
         </div>
       </div>
     </Card>
@@ -109,9 +97,25 @@ export function DraftFormCard({ id, title, questions, previewHref }: { id: strin
             <FormStateBadge state="draft" />
           </p>
         </div>
-        <EditFormButton form={{ id, name: title }} />
+        <EditFormLink href={editFormPath(id)} />
       </div>
     </Card>
+  );
+}
+
+/** On a form's card, whose whole face is a link: it sits above that. */
+function EditFormLink({ href }: { href: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon-sm" className="relative z-10" aria-label="Edit form" asChild>
+          <Link href={href}>
+            <Pencil className="h-4 w-4" />
+          </Link>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>Edit form</TooltipContent>
+    </Tooltip>
   );
 }
 

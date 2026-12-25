@@ -2,6 +2,9 @@
 import type { Question } from "@canopy/site-contract";
 import type { FieldType } from "@prisma/client";
 
+/** Where a form in the site's content is edited by hand. */
+export const editFormPath = (id: string) => `/forms/edit/${id}`;
+
 export const FIELD_TYPES: Record<Question["type"], FieldType> = {
   name: "NAME",
   email: "EMAIL",

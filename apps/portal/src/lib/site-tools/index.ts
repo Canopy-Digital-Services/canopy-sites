@@ -989,6 +989,8 @@ export async function proposeChange(ctx: ToolContext, input: { summary: string; 
       if (!path || !live || !touched.has(form.id) || formsIn(read.published).some((f) => f.id === form.id)) return [];
       return [{ id: form.id, title: form.title, url: liveUrl(live, path) }];
     }),
+    /** The form this added or changed, the last of them if several. */
+    formId: formsIn(result.content).findLast((form) => touched.has(form.id))?.id ?? null,
     changeSetId: result.changeSetId as string,
     buildId: result.buildId as string,
     summary: result.summary,

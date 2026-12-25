@@ -5,7 +5,7 @@ import { requireAuth, getCurrentAccountId } from "@/lib/auth-utils";
 import { getAccountEntitlements } from "@/lib/data-access/entitlements";
 import type { ChangeSetSource } from "@prisma/client";
 import { getAccountSite } from "@/lib/data-access/sites";
-import type { AddressOp, AvoidWarning } from "@canopy/site-contract";
+import type { AddressOp, AvoidWarning, SiteForm } from "@canopy/site-contract";
 import {
   discardChange,
   getDraftView,
@@ -28,6 +28,7 @@ import { QuickEditError, runQuickEdit, type QuickEditScope } from "@/lib/quick-e
 import { writeAltText } from "@/lib/quick-edit/alt-text";
 import { requireId, requireIds } from "@/lib/ids";
 import { photosForModel, uploadRef } from "@/lib/site-tools/media";
+import { formsIn } from "@/lib/site-tools/forms";
 import { photoListAt, type ListPhoto } from "@/lib/site-tools/photo-lists";
 import { dismissHelpRequest, sendHelpRequest, type HelpRequestView } from "@/lib/site-tools/help-requests";
 
@@ -83,7 +84,7 @@ export async function sendQuickEdit(input: {
   form?: string | null;
   /** Photos the owner attached, by the ids the upload route gave (`/site-photos`). */
   photoIds?: string[];
-}): Promise<Result<{ conversationId: string; reply: string; changeSetId: string | null; helpRequest: HelpRequestView | null }>> {
+}): Promise<Result<{ conversationId: string; reply: string; changeSetId: string | null; formId: string | null; helpRequest: HelpRequestView | null }>> {
   try {
     const ctx = await context();
     const scope = input.scope
@@ -400,6 +401,34 @@ export async function movePhoto(input: { siteId: string; list: string; id: strin
 
 export async function removePhoto(input: { siteId: string; list: string; id: string }): Promise<Result<SavedPhotos>> {
   return changePhoto(input, (address) => ({ op: "remove", address }));
+}
+
+/**
+ * Saves edits made to a form on its edit page (PRD D68). `saveDraft` holds
+ * every check. `form` is the form as the draft now has it, null once it is
+ * gone, and `readAt` is when, by the server's clock.
+ */
+export async function saveForm(input: {
+  siteId: string;
+  formId: string;
+  ops: AddressOp[];
+}): Promise<Result<{ form: SiteForm | null; readAt: number; marker: string; buildError: string | null }>> {
+  try {
+    const ctx = await context("EDITOR");
+    const formId = requireId(input?.formId, "formId");
+    const ops = Array.isArray(input.ops) ? input.ops : [];
+    if (!ops.every((op) => String(op?.address).startsWith(`forms/${formId}/`))) throw new ToolError("That isn't part of this form.");
+    const result = await saveDraft(ctx, requireId(input.siteId, "siteId"), { ops });
+    return {
+      success: true,
+      form: formsIn(result.content).find((f) => f.id === formId) ?? null,
+      readAt: Date.now(),
+      marker: await getSiteMarker(ctx.accountId),
+      buildError: result.buildError,
+    };
+  } catch (err) {
+    return failure(err);
+  }
 }
 
 /**

@@ -227,6 +227,8 @@ export interface QuickEditReply {
   conversationId: string;
   reply: string;
   changeSetId: string | null;
+  /** The form this reply made or changed, by its id in the site's content. */
+  formId: string | null;
   /** A request the model drafted this turn, shown to the owner as a card to send or dismiss (PRD D34). */
   helpRequest: HelpRequestView | null;
 }
@@ -305,6 +307,7 @@ export async function runQuickEdit(
   const system = systemPrompt({ name: site.name, guide: view.guide.prose }, names, today);
   const usage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   let changeSetId: string | null = null;
+  let formId: string | null = null;
   let helpRequest: HelpRequestView | null = null;
   let reply = "";
 
@@ -354,7 +357,10 @@ export async function runQuickEdit(
           { ...ctx, formsOnly: input.newForm === true },
           use,
           existing?.id ?? null,
-          (id) => (changeSetId = id),
+          (proposed) => {
+            changeSetId = proposed.changeSetId;
+            formId = proposed.formId ?? formId;
+          },
           (request) => (helpRequest = request),
         ),
       );
@@ -373,7 +379,7 @@ export async function runQuickEdit(
   const seen: ChatTurn[] = [
     ...(input.newForm && !existing ? [{ role: "assistant" as const, text: opened ? EDIT_FORM_OPENING : NEW_FORM_OPENING }] : []),
     { role: "owner", text: message, ...(photos.length ? { photos: photos.map((p) => ({ id: p.id, name: p.name })) } : {}) },
-    { role: "assistant", text: reply, ...(changeSetId ? { changeSetId } : {}), ...(drafted ? { helpRequestId: drafted.id } : {}) },
+    { role: "assistant", text: reply, ...(changeSetId ? { changeSetId } : {}), ...(formId ? { formId } : {}), ...(drafted ? { helpRequestId: drafted.id } : {}) },
   ];
   const cost = estimateCostUsd(QUICK_EDIT_MODEL, usage);
   const data = {
@@ -412,7 +418,7 @@ export async function runQuickEdit(
   console.log(
     JSON.stringify({ event: "quick_edit", accountId: ctx.accountId, conversationId: conversation.id, model: QUICK_EDIT_MODEL, ...usage, costUsd: cost }),
   );
-  return { conversationId: conversation.id, reply, changeSetId, helpRequest: drafted };
+  return { conversationId: conversation.id, reply, changeSetId, formId, helpRequest: drafted };
 }
 
 
@@ -483,7 +489,7 @@ async function runTool(
   ctx: ToolContext & { formsOnly: boolean },
   use: Anthropic.ToolUseBlock,
   conversationId: string | null,
-  onProposed: (id: string) => void,
+  onProposed: (proposed: { changeSetId: string; formId: string | null }) => void,
   onHelpRequest: (request: HelpRequestView) => void,
 ): Promise<Anthropic.ToolResultBlockParam> {
   const result = (content: string, isError = false): Anthropic.ToolResultBlockParam => ({
@@ -512,7 +518,7 @@ async function runTool(
         conversationId: conversationId ?? undefined,
         allowLowResolution: input.allow_low_resolution === true,
       });
-      onProposed(proposed.changeSetId);
+      onProposed(proposed);
       const forms = await Promise.all(
         proposed.forms.map(async (form) => ({ ...form, emails: await formEmails(ctx.accountId, form.id) })),
       );

@@ -19,6 +19,7 @@ import { DeleteFormIcon } from "@/components/delete-form-icon";
 import { FormCard } from "@/components/forms/form-card";
 import { FormsChat, NewFormButton } from "@/components/forms/forms-chat";
 import { DraftFormCard, SitesFormCard } from "@/components/forms/sites-form-card";
+import { LastRead } from "@/components/sites/last-read";
 import { SiteHoldProvider } from "@/components/sites/site-hold";
 import { ViewToggle } from "@/components/forms/view-toggle";
 import Link from "next/link";
@@ -119,7 +120,7 @@ async function SitesForms({ accountId }: { accountId: string }) {
   const live = site ? liveSite(site) : null;
   /** Where a form the owner made is on the site, while it is there. */
   const linkOf = (f: (typeof forms)[number]) => (live && f.ownerMade && f.key && f.published ? liveUrl(live, `/forms/${f.key}`) : null);
-  /** Its id in the site's content, while it is there for the chat to change. */
+  /** Its id in the site's content, while it is there to edit. */
   const editIdOf = (f: (typeof forms)[number]) => (editing && f.siteId && f.key && tab?.inSite.includes(f.key) ? f.key : null);
   const showCustom = Boolean(tab?.takesForms) || custom.length > 0 || drafts.length > 0;
 
@@ -152,13 +153,18 @@ async function SitesForms({ accountId }: { accountId: string }) {
       </div>
     </PageContent>
   );
-  if (!tab || !editing) return sections;
   return (
-    <SiteHoldProvider initial={editing}>
-      <FormsChat siteId={tab.siteId} pending={changes?.pending ?? null} restored={chat}>
-        {sections}
-      </FormsChat>
-    </SiteHoldProvider>
+    <LastRead read={tab !== null}>
+      {tab && editing ? (
+        <SiteHoldProvider initial={editing}>
+          <FormsChat siteId={tab.siteId} pending={changes?.pending ?? null} restored={chat}>
+            {sections}
+          </FormsChat>
+        </SiteHoldProvider>
+      ) : (
+        sections
+      )}
+    </LastRead>
   );
 }
 

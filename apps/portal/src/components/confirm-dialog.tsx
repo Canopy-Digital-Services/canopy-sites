@@ -17,6 +17,7 @@ export function ConfirmDialog({
   description,
   onConfirm,
   trigger,
+  onClose,
   destructive = false,
 }: {
   title: string;
@@ -24,31 +25,39 @@ export function ConfirmDialog({
   description?: string;
   onConfirm: () => void;
   trigger?: React.ReactNode;
+  /** In place of a trigger: it is open from when it mounts, and this takes it away. */
+  onClose?: () => void;
   destructive?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(onClose !== undefined);
+  const change = (next: boolean) => {
+    setOpen(next);
+    if (!next) onClose?.();
+  };
 
   function handleConfirm() {
     onConfirm();
-    setOpen(false);
+    change(false);
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        {trigger || (
-          <Button variant={destructive ? "destructive" : "default"}>
-            {title}
-          </Button>
-        )}
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={change}>
+      {onClose ? null : (
+        <DialogTrigger asChild>
+          {trigger || (
+            <Button variant={destructive ? "destructive" : "default"}>
+              {title}
+            </Button>
+          )}
+        </DialogTrigger>
+      )}
       <DialogContent {...(description ? {} : { "aria-describedby": undefined })}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description ? <DialogDescription>{description}</DialogDescription> : null}
         </DialogHeader>
         <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>
+          <Button variant="outline" onClick={() => change(false)}>
             Cancel
           </Button>
           <Button
