@@ -121,7 +121,7 @@ export function DraftStatus() {
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
       <Tooltip>
         <TooltipTrigger asChild>
           <span className="hidden items-center gap-2 text-sm text-muted-foreground sm:flex">
