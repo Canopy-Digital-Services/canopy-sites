@@ -6,7 +6,7 @@ icon: Images
 
 **Images** shows the photos in your site's gallery, in the order your site shows them. The tab is there when your site has a gallery.
 
-Each change is saved as you make it. Click **Preview** to see it on your site. Nothing is live until you click **Publish**.
+Each change is saved as you make it, and **Unpublished changes** shows above your photos. Click **Preview** beside it to see the changes on your site. Nothing is live until you click **Publish**.
 
 ## Adding photos
 

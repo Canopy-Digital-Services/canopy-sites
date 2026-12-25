@@ -100,6 +100,7 @@ Adding asks nothing of the owner but the photos.
 - A new entry's id is `photo-` and the first eight characters of the photo's hash.
 - **Reordering** is by dragging (`SortableList`), by touch as well as with a mouse.
 - **Removing** is in the photo's sheet, behind `ConfirmDialog`. The builder already takes a photo the content no longer names out of the commit.
+- **While the site has unpublished changes**, `DraftRow` stands between the gallery's heading and its photos: the chrome's own words for the draft, and Preview. Saving a photo otherwise ends nowhere on a phone, where the chrome's draft status is inside the menu (Michael, 2026-12-25).
 - A full gallery keeps its Add photos button. The modal shows the count and has no picker.
 - **Every write is `saveDraft`**, through server actions in `src/actions/site-editor.ts` that build address ops (`add` with `before`, `remove`, `move`, `replace`), so ownership, the hold, the lane, the contract, the guide's count, and the rate limit apply with no new guard. A refusal shows the tool layer's message as it is. The actions' ids go through `requireId`.
 - **One fix in `saveDraft`**: it sends ops through `placeUploads` only when an op's value is itself `upload:<id>` (the canvas replacing a photo). An added entry carries it inside (`{ id, src: "upload:<id>", alt }`), so the check looks inside an op's value. `placeUploads` and `photoPath` already handle a new entry: its file goes beside the gallery's other photos.

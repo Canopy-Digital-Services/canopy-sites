@@ -1,7 +1,7 @@
 "use client";
 // UI: see docs/UX_PATTERNS.md for layout and component conventions.
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -9,11 +9,25 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { discardPendingChange, getDraftState } from "@/actions/site-editor";
-import { discardQuestion, theirChanges } from "@/lib/site-hold-policy";
-import { previewBuilding, previewFailed } from "@/lib/draft-build";
+import { discardQuestion } from "@/lib/site-hold-policy";
+import { draftLabel, previewBuilding, previewFailed } from "@/lib/draft-build";
+import { cn } from "@/lib/utils";
 import { PreviewButton } from "./preview-button";
 
 type Pending = { id: string; summary: string; status: string; buildStatus: string | null; error: string | null; by: string | null };
+
+type Draft = {
+  /** The site's draft; null when it has none, or before the first answer. */
+  pending: Pending | null;
+  siteId: string | null;
+  /** Who else is making edits. */
+  heldBy: string | null;
+  discard: () => void;
+  discarding: boolean;
+};
+
+/** The site's draft, read in one place for all that shows it (`DraftProvider`). */
+export const DraftContext = createContext<Draft>({ pending: null, siteId: null, heldBy: null, discard: () => {}, discarding: false });
 
 /** Fired by anything that changes the site's draft, so the chrome catches up at once. */
 export const DRAFT_CHANGED = "canopy:draft";
@@ -36,19 +50,13 @@ export function announceDraft(kind: "changed" | "published") {
   }
 }
 
-/**
- * Unpublished changes, Preview, and Discard, in the Sites chrome whichever tab
- * made the changes (PRD D38). Preview opens the preview page in a new tab,
- * the only place to publish (D47), once the preview has built. While someone
- * else is making edits (D64) the draft is theirs to discard, so Discard is left out; the tool layer
- * refuses it either way. Renders nothing when the site has no draft.
- */
-export function DraftStatus() {
+/** Follows the site's draft for the Sites chrome and the pages in it, whichever tab changes it. */
+export function DraftProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [pending, setPending] = useState<Pending | null>(null);
   const [siteId, setSiteId] = useState<string | null>(null);
   const [heldBy, setHeldBy] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [discarding, startTransition] = useTransition();
 
   const load = useCallback(() => {
     getDraftState().then((result) => {
@@ -96,15 +104,6 @@ export function DraftStatus() {
     return () => clearTimeout(timer);
   }, [pending, load]);
 
-  if (!pending) return null;
-
-  const failed = previewFailed(pending);
-  const building = previewBuilding(pending);
-  const ready = pending.status === "PREVIEWED";
-  // A draft someone else last changed is named as theirs (PRD D64): it may hold work they haven't finished.
-  const label = ready ? (pending.by ? theirChanges(pending.by) : "Unpublished changes") : failed ? "Preview failed" : "Preparing preview";
-  const dot = ready ? "bg-amber-500" : failed ? "bg-destructive" : "bg-muted-foreground";
-
   function discard() {
     if (!pending) return;
     startTransition(async () => {
@@ -120,30 +119,69 @@ export function DraftStatus() {
     });
   }
 
+  return <DraftContext.Provider value={{ pending, siteId, heldBy, discard, discarding }}>{children}</DraftContext.Provider>;
+}
+
+/** Where the draft stands, as dot plus text. */
+function DraftLabel({ pending, className }: { pending: Pending; className?: string }) {
+  const failed = previewFailed(pending);
+  const dot = failed ? "bg-destructive" : "bg-amber-500";
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className={cn("flex items-center gap-2 text-sm text-muted-foreground", className)}>
+          {previewBuilding(pending) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />}
+          {draftLabel(pending)}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-xs">{failed && pending.error ? pending.error : pending.summary}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * The draft beside what was just changed: where it stands, and Preview. For a
+ * page whose changes save as they are made, since on a phone the chrome's own
+ * is inside the menu. Nothing when the site has no draft.
+ */
+export function DraftRow() {
+  const { pending, siteId } = useContext(DraftContext);
+  if (!pending || !siteId) return null;
+  return (
+    <div className="flex items-center justify-between gap-3 sm:justify-start">
+      <DraftLabel pending={pending} />
+      <PreviewButton href={`/preview/${siteId}`} building={previewBuilding(pending)} size="sm" />
+    </div>
+  );
+}
+
+/**
+ * Unpublished changes, Preview, and Discard, in the Sites chrome whichever tab
+ * made the changes (PRD D38). Preview opens the preview page in a new tab,
+ * the only place to publish (D47), once the preview has built. While someone
+ * else is making edits (D64) the draft is theirs to discard, so Discard is left out; the tool layer
+ * refuses it either way. Renders nothing when the site has no draft.
+ */
+export function DraftStatus() {
+  const { pending, siteId, heldBy, discard, discarding } = useContext(DraftContext);
+  if (!pending) return null;
+
   return (
     <div className="flex items-center gap-2">
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className="hidden items-center gap-2 text-sm text-muted-foreground sm:flex">
-            {building ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <span className={`h-2 w-2 rounded-full ${dot}`} />}
-            {label}
-          </span>
-        </TooltipTrigger>
-        <TooltipContent className="max-w-xs">{failed && pending.error ? pending.error : pending.summary}</TooltipContent>
-      </Tooltip>
+      <DraftLabel pending={pending} className="hidden sm:flex" />
       {heldBy ? null : (
         <ConfirmDialog
           {...discardQuestion(pending.by)}
           onConfirm={discard}
           destructive
           trigger={
-            <Button variant="ghost" size="sm" disabled={isPending}>
+            <Button variant="ghost" size="sm" disabled={discarding}>
               Discard
             </Button>
           }
         />
       )}
-      {siteId ? <PreviewButton href={`/preview/${siteId}`} building={building} size="sm" /> : null}
+      {siteId ? <PreviewButton href={`/preview/${siteId}`} building={previewBuilding(pending)} size="sm" /> : null}
     </div>
   );
 }

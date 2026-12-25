@@ -11,7 +11,7 @@ import { HelpBubble } from "@/components/help-bubble";
 import { prisma } from "@/lib/db";
 import { PlanResolutionDialog } from "@/components/plan/plan-resolution-dialog";
 import { SitesNav } from "@/components/sites/sites-nav";
-import { DraftStatus } from "@/components/sites/draft-status";
+import { DraftProvider, DraftStatus } from "@/components/sites/draft-status";
 import { ActingBanner } from "@/components/acting-banner";
 import { homePathFor, productFor, productMetadata, requireHomeHost } from "@/lib/product";
 import { welcomeVideosFor } from "@/lib/welcome-video";
@@ -56,7 +56,7 @@ export default async function AdminLayout({
       })
     : [];
 
-  return (
+  const page = (
     <div
       className="min-h-screen bg-cover bg-center bg-no-repeat"
       style={{ backgroundImage: "url('/Forms%20Just%20Swoops.png')" }}
@@ -101,4 +101,5 @@ export default async function AdminLayout({
       )}
     </div>
   );
+  return product === "sites" ? <DraftProvider>{page}</DraftProvider> : page;
 }
