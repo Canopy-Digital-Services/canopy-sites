@@ -24,6 +24,7 @@
 import {
   addressAt,
   applyChanges,
+  AssetPath,
   avoidWarnings,
   countIssues,
   limitIssues,
@@ -53,10 +54,10 @@ import { z } from "zod";
 import { Prisma, type Build, type ChangeSetSource, type Site } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { isRateLimited } from "@/lib/rate-limit";
-import { BuilderError, builderConfigured, fetchBuild, fetchContent, requestPreview, requestPublish, sendMedia, type BuilderSite } from "@/lib/builder-client";
+import { BuilderError, builderConfigured, fetchAsset, fetchBuild, fetchContent, requestPreview, requestPublish, sendMedia, type BuilderSite } from "@/lib/builder-client";
 import { liveSite, liveUrl, sitePath } from "@/lib/site-live";
-import { parseCrop } from "@/lib/site-media/framing";
-import { MediaError } from "@/lib/site-media/preflight";
+import { parseCrop, type Crop } from "@/lib/site-media/framing";
+import { MediaError, portalView, type PortalView } from "@/lib/site-media/preflight";
 import { sessionCanUseAccount } from "@/lib/data-access/memberships";
 import { personName } from "@/lib/person";
 import { copySiteForms } from "@/lib/site-forms/copy";
@@ -68,7 +69,7 @@ import { formIssues, formPath, formsIn } from "./forms";
 import { fetchLivePage, pageLinks } from "./live-page";
 import { draftNotice, editingNotice } from "@/lib/site-hold-policy";
 import { currentHold, extendHold, releaseHold, takeHold } from "./hold";
-import { draftMedia, forgetMedia, isUploadRef, LowResolution, mediaBytes, placeUploads, cropStaged, stagePhoto, type DraftPhoto, type StagedPhoto } from "./media";
+import { draftMedia, forgetMedia, isUploadRef, LowResolution, mediaBytes, placeUploads, cropPublished, cropStaged, stagedAt, stagePhoto, uploadRef, type DraftPhoto, type StagedPhoto } from "./media";
 
 
 export type { FieldChange } from "./changes";
@@ -112,7 +113,8 @@ const PENDING = ["DRAFT", "PREVIEWED"] as const;
 export const PROPOSALS_PER_HOUR = 40;
 /** Canvas saves come a field at a time, so they get far more room than a model's proposals. */
 export const SAVES_PER_HOUR = 600;
-export const UPLOADS_PER_HOUR = 40;
+/** An owner filling a gallery sends all of its photos in one sitting, and some of them twice. */
+export const UPLOADS_PER_HOUR = 120;
 /** Framings from the photo tool: each Done in it is one. */
 export const CROPS_PER_HOUR = 120;
 const MAX_DRAFT_OPS = 200;
@@ -137,7 +139,8 @@ const AddressOpSchema = z
   })
   .strict();
 const ProposalOpsSchema = z.array(PointerOpSchema).min(1, "A change needs at least one op").max(50);
-const SaveOpsSchema = z.array(AddressOpSchema).min(1, "A change needs at least one op").max(50);
+/** As many as a gallery holds: photos picked together are added in one save. */
+const SaveOpsSchema = z.array(AddressOpSchema).min(1, "A change needs at least one op").max(60);
 
 /** A draft op as stored: an address op, and the summary of the proposal it came in, if any. */
 type DraftOp = AddressOp & { summary?: string };
@@ -263,11 +266,11 @@ async function siteStanding(siteId: string, userId: string | null): Promise<Omit
 /**
  * Who has the account's site, for an editing page as it renders. Takes
  * nothing: looking at a page never holds a site, so a prefetch or a reload
- * can't lock anyone out. Null for an account without a site.
+ * can't lock anyone out. Nobody has it for an account without a site.
  */
-export async function getSiteEditing(accountId: string, userId: string): Promise<SiteEditing | null> {
+export async function getSiteEditing(accountId: string, userId: string): Promise<SiteEditing> {
   const site = await prisma.site.findUnique({ where: { accountId }, select: { id: true } });
-  if (!site) return null;
+  if (!site) return { by: null, marker: "", hasDraft: false, draftBy: null, draftSummary: null };
   const [by, standing] = await Promise.all([otherEditor(site.id, userId), siteStanding(site.id, userId)]);
   return { by, ...standing };
 }
@@ -359,7 +362,38 @@ async function readSite(site: ToolSite): Promise<SiteRead> {
     await prisma.site.update({ where: { id: site.id }, data: { contractVersion } });
   }
   await copySiteForms(site, content);
+  galleries.set(site.id, { has: Array.isArray(content.gallery), at: Date.now() });
   return { commit, published: content, guide: guideOf(guide, site.slug) };
+}
+
+/** Whether each site's published content has a gallery, from its last read: the nav asks on every page. */
+const galleries = new Map<string, { has: boolean; at: number }>();
+const GALLERY_KNOWN_MS = 5 * 60_000;
+const NAV_WAIT_MS = 3_000;
+
+/**
+ * Whether the account's site has a gallery, for its Images tab. Every read
+ * of the site answers it, so the nav reads the site itself only when nothing
+ * has for a while. A builder that is slow or down never holds the page up or
+ * takes the tab away: the last answer stands, or no tab where there is none.
+ */
+export async function accountHasGallery(accountId: string): Promise<boolean> {
+  if (!builderConfigured()) return false;
+  const site = await prisma.site.findUnique({ where: { accountId }, include: withZone });
+  if (!site?.repoUrl) return false;
+  const known = galleries.get(site.id);
+  if (known && Date.now() - known.at < GALLERY_KNOWN_MS) return known.has;
+  let timer: NodeJS.Timeout | undefined;
+  const read = readSite(site).then(
+    () => undefined,
+    (err: unknown) => {
+      // A failed builder call is logged where it failed.
+      if (!(err instanceof ToolError)) console.error(JSON.stringify({ event: "gallery_check_failed", slug: site.slug, message: (err as Error).message }));
+    },
+  );
+  await Promise.race([read, new Promise<void>((done) => (timer = setTimeout(done, NAV_WAIT_MS)))]);
+  clearTimeout(timer);
+  return galleries.get(site.id)?.has ?? false;
 }
 
 async function pendingChange(siteId: string) {
@@ -500,11 +534,11 @@ async function withMedia<T>(site: ToolSite, request: () => Promise<T>): Promise<
 /**
  * Asks the builder for a preview. A failure is not thrown: the builder's
  * message goes on the build, for the operator's builds card, and the owner's
- * plain sentence is returned.
+ * plain sentence is returned. `published` is the content at `baseCommit`.
  */
-async function startBuild(site: ToolSite, buildId: string, ops: ChangeOp[], baseCommit: string): Promise<string | null> {
+async function startBuild(site: ToolSite, buildId: string, ops: ChangeOp[], baseCommit: string, published: RawContent | null): Promise<string | null> {
   try {
-    const media = await draftMedia(site.id, ops);
+    const media = await draftMedia(site.id, published, ops);
     await withMedia(site, () => requestPreview(builderSite(site), buildId, builderOps(ops), baseCommit, builderMedia(media)));
     return null;
   } catch (err) {
@@ -538,7 +572,7 @@ async function syncDraft(site: ToolSite, read: SiteRead): Promise<Pending | null
         await supersedeBuilds(tx, pending.id);
         return tx.build.create({ data: { siteId: site.id, changeSetId: pending.id, baseCommit: read.commit, draftVersion: version } });
       });
-      if (build) await startBuild(site, build.id, ops, read.commit);
+      if (build) await startBuild(site, build.id, ops, read.commit, read.published);
       return pendingChange(site.id);
     } catch (err) {
       if (!(err instanceof ToolError)) throw err;
@@ -764,7 +798,7 @@ async function writeDraftOnce(site: ToolSite, ctx: ToolContext, read: SiteRead, 
       throw err;
     });
 
-  const buildError = await startBuild(site, buildId, merged, read.commit);
+  const buildError = await startBuild(site, buildId, merged, read.commit, read.published);
   return { changeSetId, buildId, version, summary, buildError, changes, warnings, content: after };
 }
 
@@ -793,7 +827,7 @@ async function draftView(site: ToolSite) {
   }
   const build = pending?.builds[0];
   return {
-    site: { id: site.id, name: site.name, slug: site.slug, isDemo: site.isDemo, lockedFields: site.lockedFields, timeZone: site.account.timeZone },
+    site: { id: site.id, name: site.name, slug: site.slug, isDemo: site.isDemo, lockedFields: site.lockedFields, fixedLists: site.fixedLists, timeZone: site.account.timeZone },
     commit: read.commit,
     published: read.published,
     content,
@@ -867,6 +901,29 @@ export async function readPage(accountId: string, path: string): Promise<PageTex
 /** The same view, for a site named by id (PRD D44). */
 export async function getDraftView(accountId: string, siteId: string) {
   return draftView(await ownedSite(accountId, siteId));
+}
+
+/**
+ * A copy of an image the site's content names, for a page of the portal to
+ * show, small or large (`/site-photos`): the staged photo with that path, which a
+ * draft has before the repo does, or else the published file. Null when the
+ * site has neither. A read, open to everyone on the account.
+ */
+export async function getPhoto(accountId: string, assetPath: string, size: "small" | "large"): Promise<PortalView | null> {
+  if (!AssetPath.safeParse(assetPath).success) return null;
+  const site = await siteFor(accountId);
+  const image = (await stagedAt(site.id, assetPath))?.bytes ?? (await publishedImage(site, assetPath));
+  return image && portalView(image, size);
+}
+
+/** An image as the site's repo has it, or null when it has none there. */
+async function publishedImage(site: ToolSite, assetPath: string): Promise<Buffer | null> {
+  try {
+    return await fetchAsset(builderSite(site), assetPath);
+  } catch (err) {
+    if (!(err instanceof BuilderError)) throw err;
+    throw new ToolError(builderFailure("read", err, { slug: site.slug }));
+  }
 }
 
 export type PublishedGuideIssues =
@@ -968,22 +1025,58 @@ export async function uploadMedia(ctx: ToolContext, input: { bytes: Buffer; name
  */
 export async function cropMedia(ctx: ToolContext, input: { id: string; crop: unknown }): Promise<StagedPhoto> {
   const site = await siteFor(ctx.accountId);
+  return cut(site, ctx, input.crop, (crop) => cropStaged(site.id, ctx.userId, String(input.id), crop));
+}
+
+/**
+ * Frames the photo at an address of the site's draft (the Images tab): cut from the photo as it is there, staged or
+ * published, and saved in its place like any picked photo. What an earlier framing cut off is gone.
+ */
+export async function adjustPhoto(ctx: ToolContext, siteId: string, input: { address: string; crop: unknown; allowLowResolution?: boolean }): Promise<DraftWriteResult> {
+  const site = await ownedSite(ctx.accountId, siteId);
+  const address = String(input.address);
+  const photo = await cut(site, ctx, input.crop, async (crop) => {
+    const { success, data: path } = AssetPath.safeParse(valueAt((await draftView(site)).content, address));
+    if (!success || fieldInfo(address)?.kind !== "image") throw new ToolError("There's no photo there.");
+    const staged = await stagedAt(site.id, path);
+    if (staged) return cropStaged(site.id, ctx.userId, staged.id, crop);
+    const bytes = await publishedImage(site, path);
+    if (!bytes) throw new ToolError("That photo isn't here any more.");
+    return cropPublished(site.id, ctx.userId, { bytes, name: path.split("/").at(-1) as string }, crop);
+  });
+  return saveDraft(ctx, site.id, { ops: [{ op: "replace", address, value: uploadRef(photo.id) }], allowLowResolution: input.allowLowResolution });
+}
+
+/** The checks on every cut of a photo, before the work of making it. */
+async function cut(site: ToolSite, ctx: ToolContext, numbers: unknown, make: (crop: Crop) => Promise<StagedPhoto>): Promise<StagedPhoto> {
   await requireEdit(site.id, ctx);
   if (isRateLimited(`site-tools:crop:${ctx.accountId}`, CROPS_PER_HOUR, HOUR)) {
     throw new ToolError("That's a lot of framing for one hour. Try again a little later.");
   }
-  const crop = parseCrop(input.crop);
+  const crop = parseCrop(numbers);
   if (!crop) throw new ToolError("That framing isn't a part of the photo.");
   try {
-    return await cropStaged(site.id, ctx.userId, String(input.id), crop);
+    return await make(crop);
   } catch (err) {
     if (err instanceof MediaError) throw new ToolError(err.message);
     throw err;
   }
 }
 
+/** Whether an op puts a staged photo in a photo field, however deep in its value. The same words typed into a text field are text. */
+function placesUpload(op: AddressOp): boolean {
+  const holds = (value: unknown, address: string): boolean => {
+    if (typeof value === "string") return isUploadRef(value) && fieldInfo(address)?.kind === "image";
+    if (value === null || typeof value !== "object") return false;
+    // A list's entries are addressed by id; which one it is doesn't change what its fields are.
+    if (Array.isArray(value)) return value.some((entry) => holds(entry, `${address}/entry`));
+    return Object.entries(value).some(([key, inner]) => holds(inner, `${address}/${key}`));
+  };
+  return holds(op.value, op.op === "add" ? `${op.address}/entry` : op.address);
+}
+
 /**
- * Saves canvas edits to the site's draft (PRD D38). The last write to a
+ * Saves edits made on the canvas or in the Images tab to the site's draft (PRD D38). The last write to a
  * field wins. Saving a field back to its published value drops that edit;
  * undoing every edit drops the draft.
  */
@@ -997,10 +1090,9 @@ export async function saveDraft(ctx: ToolContext, siteId: string, input: { ops: 
   if (!parsed.success) throw shapeError(parsed.error);
   const read = await readSite(site);
   const ops = parsed.data as AddressOp[];
-  // The canvas swapping a photo (media.ts). Only in a photo field: the same words typed into a text field are text.
-  const swaps = ops.some((op) => isUploadRef(op.value) && fieldInfo(op.address)?.kind === "image");
+  // A photo placed (media.ts): the canvas swapping one, or an entry added with one in it.
   return writeDraft(site, ctx, read, {
-    ops: swaps ? (draftContent) => placeUploads(site.id, draftContent, ops, input.allowLowResolution === true) : ops,
+    ops: ops.some(placesUpload) ? (draftContent) => placeUploads(site.id, draftContent, ops, input.allowLowResolution === true) : ops,
     allowNoop: true,
   });
 }
@@ -1066,6 +1158,12 @@ export async function refreshChange(accountId: string, changeSetId: string) {
 /** On a build the builder answered 404 for: it keeps its builds in memory, so it lost this one in a restart. */
 const LOST_BUILD = "The builder restarted and lost this build.";
 
+/** The site's published content while its branch still stands at `commit`, or null. */
+async function publishedAt(site: ToolSite, commit: string): Promise<RawContent | null> {
+  const read = await readSite(site).catch(() => null);
+  return read?.commit === commit ? read.published : null;
+}
+
 /**
  * Starts a draft's lost build again, of the same version on the same base
  * commit, and marks the lost one FAILED. Once per version: a version lost a
@@ -1091,7 +1189,7 @@ async function rebuildLost(changeSet: Awaited<ReturnType<typeof ownedChange>>, l
   const error =
     next === "again"
       ? builderFailure("build", LOST_BUILD, { slug: changeSet.site.slug, buildId: lost.id })
-      : await startBuild(changeSet.site, next.id, asOps(changeSet.ops), baseCommit);
+      : await startBuild(changeSet.site, next.id, asOps(changeSet.ops), baseCommit, await publishedAt(changeSet.site, baseCommit));
   if (error) {
     await prisma.changeSet.updateMany({ where: { id: changeSet.id, version: changeSet.version, status: { in: [...PENDING] } }, data: { status: "DRAFT", error } });
   }
@@ -1133,7 +1231,7 @@ export async function publishChange(ctx: ToolContext, changeSetId: string, build
     }
   }
   // The draft's own photos go into the commit with its content.
-  const media = await draftMedia(changeSet.siteId, sent);
+  const media = await draftMedia(changeSet.siteId, read.commit === changeSet.baseCommit ? read.published : null, sent);
   let commit: string | null;
   try {
     ({ commit } = await withMedia(changeSet.site, () =>
@@ -1233,10 +1331,11 @@ async function recordPublish(
     // The publish stands whatever happens here: a draft this can't build now is
     // rebased and built at the site's next read.
     try {
-      const draft = await syncDraft(changeSet.site, await readSite(changeSet.site));
+      const now = await readSite(changeSet.site);
+      const draft = await syncDraft(changeSet.site, now);
       if (draft && draft.builds.length === 0) {
         const fresh = await prisma.build.create({ data: { siteId: draft.siteId, changeSetId: draft.id, baseCommit: draft.baseCommit, draftVersion: draft.version } });
-        await startBuild(changeSet.site, fresh.id, asOps(draft.ops), draft.baseCommit);
+        await startBuild(changeSet.site, fresh.id, asOps(draft.ops), draft.baseCommit, now.published);
       }
     } catch (err) {
       console.error(JSON.stringify({ event: "leftover_draft_not_built", slug: changeSet.site.slug, message: (err as Error).message }));

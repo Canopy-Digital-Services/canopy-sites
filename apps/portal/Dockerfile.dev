@@ -4,8 +4,8 @@
 
 FROM node:24-alpine
 
-# Install dependencies
-RUN apk add --no-cache libc6-compat
+# Install dependencies (git is for the builder's tests, which build from a real repo)
+RUN apk add --no-cache libc6-compat git
 
 # Run as the image's `node` user, uid 1000, the same as the developer's on the
 # host: what the container writes on the bind mount (.next, migrations, build

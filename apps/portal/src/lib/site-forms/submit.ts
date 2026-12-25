@@ -55,6 +55,29 @@ async function siteAt(request: Request): Promise<{ site: Pick<Site, "id" | "prod
   return site && { site, origin: url.origin };
 }
 
+const PER_READER = { max: 60, windowMs: 60 * 1000 };
+
+/**
+ * Whether a form still takes responses, for its page to ask as it opens: a
+ * form with a limit can fill while the page, built before then, still shows
+ * it. `{ ok: true }`, or the code and message a response would be refused
+ * with. Anything in doubt is open, the form the portal has no copy of yet
+ * included; sending is what decides.
+ */
+export async function siteFormState(request: Request, key: string): Promise<Response> {
+  const from = await siteAt(request);
+  if (!from) return json({ ok: false, code: "unknown", message: REFUSALS.unknown.message }, 404, null);
+  const { origin } = from;
+  const open = json({ ok: true }, 200, origin);
+  if (isRateLimited(`site-form-state:${hashIP(getClientIP(request))}`, PER_READER.max, PER_READER.windowMs)) return open;
+  const form = await prisma.form.findUnique({ where: { siteId_key: { siteId: from.site.id, key } } });
+  if (!form) return open;
+  const closed = form.published ? await closedBy(form) : "deadline";
+  if (!closed) return open;
+  const code: SiteFormRefusal = closed === "full" ? "full" : "closed";
+  return json({ ok: false, code, message: REFUSALS[code].message }, 200, origin);
+}
+
 export async function handleSiteForm(request: Request, key: string): Promise<Response> {
   const from = await siteAt(request);
   if (!from) return refuse(request, null, "unknown");

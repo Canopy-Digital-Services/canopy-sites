@@ -1,33 +1,43 @@
 "use client";
 
 // UI: see docs/UX_PATTERNS.md for layout and component conventions.
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ImagePlus, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { MAX_PHOTO_BYTES, PHOTO_ACCEPT, PHOTO_NAME_HEADER, PHOTO_UPLOAD_PATH, PHOTOS_PER_MESSAGE } from "@/lib/site-media/upload";
+import { framePhoto } from "@/actions/site-editor";
+import type { Crop, Size } from "@/lib/site-media/framing";
+import { cn } from "@/lib/utils";
+import { MAX_PHOTO_BYTES, PHOTO_ACCEPT, PHOTO_NAME_HEADER, PHOTO_SIZE_HEADER, PHOTO_UPLOAD_PATH } from "@/lib/site-media/upload";
 
 /**
- * Photos attached to a Quick Edit message (ROADMAP E50). A photo is sent to
- * the portal as soon as it is picked (`/site-photos`), which checks it and
- * keeps it; the message then carries its id. Nothing on the site changes
- * until Quick Edit proposes a change with it.
+ * Photos an owner picks, for a Quick Edit message (ROADMAP E50) or for a list
+ * in the Images tab (Epic 50). A photo is sent to the portal as soon as it is
+ * picked (`/site-photos`), which checks it and keeps it; what it was picked
+ * for then names it by its id. Nothing on the site changes until that is saved.
  */
+
+/** A photo the portal has. */
+export type Sent = Size & { id: string };
 
 export interface AttachedPhoto {
   key: number;
-  name: string;
+  file: File;
   /** The picked file, shown from the browser's own copy. */
   url: string;
-  /** Set once the portal has it. */
-  id?: string;
+  /** Set once the portal has it, with its size. */
+  sent?: Sent;
+  /** Why it can't be used. */
+  error?: string;
+  /** The same photo sent again may be fine. */
+  retry?: boolean;
 }
 
 type Refusal = { heldBy?: string; draftBy?: string };
 
 /** Sends one picked file to the portal (`/site-photos`). The refusal carries the sentence to show, when the portal gave one. */
-export async function uploadPhoto(file: File): Promise<{ id: string; width: number; height: number } | { refusal: Refusal & { error?: string } }> {
+export async function uploadPhoto(file: File): Promise<Sent | { refusal: Refusal & { error?: string } }> {
   if (file.size > MAX_PHOTO_BYTES) return { refusal: { error: "That photo is over 25 MB. Send a smaller one." } };
   try {
     const res = await fetch(PHOTO_UPLOAD_PATH, {
@@ -42,57 +52,129 @@ export async function uploadPhoto(file: File): Promise<{ id: string; width: numb
   }
 }
 
-export function usePhotos(onRefused: (refusal: Refusal) => void) {
-  const [photos, setPhotos] = useState<AttachedPhoto[]>([]);
+/** Cuts a photo the portal was sent, as the photo tool framed it, into one of its own. Refused as `uploadPhoto` is. */
+export async function cutPhoto(id: string, crop: Crop): Promise<Sent | { refusal: Refusal & { error?: string } }> {
+  const result = await framePhoto({ id, crop }).catch(() => ({ error: undefined }));
+  return "photo" in result ? result.photo : { refusal: result };
+}
+
+/** A photo the portal shows (`photoSrc`), as an address the browser holds itself, and the size the site keeps it at. Null when it couldn't be had. */
+export async function loadPhoto(src: string): Promise<{ src: string; size: Size } | null> {
+  try {
+    const res = await fetch(src);
+    const size = /^(\d+)x(\d+)$/.exec(res.headers.get(PHOTO_SIZE_HEADER) ?? "");
+    if (!res.ok || !size) return null;
+    return { src: URL.createObjectURL(await res.blob()), size: { width: Number(size[1]), height: Number(size[2]) } };
+  } catch {
+    return null;
+  }
+}
+
+/** Photos sent to the portal at once: a phone's connection carries a few well and twenty badly. */
+const AT_ONCE = 3;
+
+/** The photos there is room for: the first `limit`, not counting any that can't be used. */
+export const withinLimit = (photos: AttachedPhoto[], limit: number) => photos.filter((p) => !p.error).slice(0, Math.max(0, limit));
+
+/**
+ * The photos picked so far, each on its way to the portal or there. One that
+ * can't be used is taken off with a message, or with `keepRefused` stays and
+ * carries why; then one past the limit does too, and is sent once there is room.
+ */
+export function usePhotos({
+  limit,
+  overLimit,
+  keepRefused = false,
+  check,
+  onRefused,
+}: {
+  limit: number;
+  /** What a photo past the limit is told. */
+  overLimit: string;
+  keepRefused?: boolean;
+  /** Why a photo of this size can't be used where these are going, if it can't. */
+  check?: (size: Size) => string | undefined;
+  onRefused: (refusal: Refusal) => void;
+}) {
+  const [picked, setPicked] = useState<AttachedPhoto[]>([]);
   const seq = useRef(0);
-  const count = useRef(0);
+  const started = useRef(new Set<number>());
+  const inFlight = useRef(0);
 
   const drop = useCallback((key: number) => {
-    setPhotos((list) => {
+    setPicked((list) => {
       const gone = list.find((p) => p.key === key);
-      if (gone) {
-        URL.revokeObjectURL(gone.url);
-        count.current -= 1;
-      }
+      if (gone) URL.revokeObjectURL(gone.url);
       return list.filter((p) => p.key !== key);
     });
   }, []);
+  const change = useCallback((key: number, to: Partial<AttachedPhoto>) => setPicked((list) => list.map((p) => (p.key === key ? { ...p, ...to } : p))), []);
 
-  const add = useCallback(
-    (files: Iterable<File>) => {
-      for (const file of files) {
-        if (count.current >= PHOTOS_PER_MESSAGE) {
-          toast.error(`Send ${PHOTOS_PER_MESSAGE} photos at a time, at most.`);
-          return;
-        }
-        const key = ++seq.current;
-        count.current += 1;
-        setPhotos((list) => [...list, { key, name: file.name, url: URL.createObjectURL(file) }]);
-        void (async () => {
-          const sent = await uploadPhoto(file);
-          if ("id" in sent) {
-            setPhotos((list) => list.map((p) => (p.key === key ? { ...p, id: sent.id } : p)));
-            return;
-          }
-          const { refusal } = sent;
+  useEffect(() => {
+    for (const { key, file } of withinLimit(picked, limit)) {
+      if (inFlight.current >= AT_ONCE) return;
+      if (started.current.has(key)) continue;
+      started.current.add(key);
+      inFlight.current += 1;
+      void uploadPhoto(file).then((answer) => {
+        inFlight.current -= 1;
+        const refusal = "refusal" in answer ? answer.refusal : null;
+        const error = refusal ? (refusal.error ?? "That photo didn't send. Try again.") : check?.(answer as Size);
+        if (!error) change(key, { sent: answer as Size & { id: string } });
+        else if (keepRefused) change(key, { error, retry: refusal !== null && !refusal.error });
+        else {
           drop(key);
-          toast.error(refusal.error ?? "That photo didn't send. Try again.");
-          onRefused(refusal);
-        })();
-      }
-    },
-    [drop, onRefused],
+          toast.error(error);
+        }
+        if (refusal) onRefused(refusal);
+      });
+    }
+  }, [picked, limit, keepRefused, check, onRefused, change, drop]);
+
+  const add = (files: File[]) => {
+    const fit = keepRefused ? files : files.slice(0, Math.max(0, limit - picked.length));
+    if (fit.length < files.length) toast.error(overLimit);
+    const more = fit.map((file) => ({ key: ++seq.current, file, url: URL.createObjectURL(file) }));
+    setPicked((list) => [...list, ...more]);
+  };
+
+  /** Has another go at one that didn't get there. */
+  const retry = (key: number) => {
+    if (!picked.find((p) => p.key === key)?.sent) started.current.delete(key);
+    change(key, { error: undefined, retry: undefined });
+  };
+
+  const going = withinLimit(picked, limit);
+  return {
+    photos: picked.map((p) => (p.error || going.includes(p) ? p : { ...p, error: overLimit })),
+    /** The ones that can be used now. */
+    ready: going.filter((p): p is AttachedPhoto & { sent: NonNullable<AttachedPhoto["sent"]> } => p.sent !== undefined),
+    sending: going.some((p) => !p.sent),
+    add,
+    drop,
+    retry,
+    /** Changes the photos picked, once some have gone where they were going. The browser's copies stay good. */
+    settle: setPicked,
+  };
+}
+
+/** The file picker, for photos the portal takes. Opened by a click on it from its button. */
+export function PhotoInput({ ref, multiple, onFiles }: { ref: React.Ref<HTMLInputElement>; multiple?: boolean; onFiles: (files: File[]) => void }) {
+  return (
+    <input
+      ref={ref}
+      type="file"
+      accept={PHOTO_ACCEPT}
+      multiple={multiple}
+      hidden
+      onChange={(e) => {
+        const files = [...(e.target.files ?? [])];
+        // The same file picked again is a change too.
+        e.target.value = "";
+        if (files.length > 0) onFiles(files);
+      }}
+    />
   );
-
-  /** The photos ready to go with a message, handed over to it: the box is empty after. */
-  const take = useCallback((): AttachedPhoto[] => {
-    const ready = photos.filter((p) => p.id);
-    count.current = 0;
-    setPhotos([]);
-    return ready;
-  }, [photos]);
-
-  return { photos, add, drop, take, sending: photos.some((p) => !p.id) };
 }
 
 /** Opens the photo picker. */
@@ -100,18 +182,7 @@ export function AttachPhotoButton({ onFiles, disabled }: { onFiles: (files: File
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
-      <input
-        ref={input}
-        type="file"
-        accept={PHOTO_ACCEPT}
-        multiple
-        hidden
-        onChange={(e) => {
-          onFiles([...(e.target.files ?? [])]);
-          // The same file picked again is a change too.
-          e.target.value = "";
-        }}
-      />
+      <PhotoInput ref={input} multiple onFiles={onFiles} />
       <Tooltip>
         <TooltipTrigger asChild>
           <Button type="button" variant="ghost" size="icon-sm" className="mb-0.5 shrink-0" aria-label="Add a photo" disabled={disabled} onClick={() => input.current?.click()}>
@@ -124,32 +195,63 @@ export function AttachPhotoButton({ onFiles, disabled }: { onFiles: (files: File
   );
 }
 
-/** The photos waiting to go with the message being written, each with a way to take it off. */
-export function AttachedPhotos({ photos, onRemove }: { photos: AttachedPhoto[]; onRemove: (key: number) => void }) {
+/** The photos picked, each with a way to take it off: small beside a message being written, or `large` in a grid that `className` lays out. */
+export function AttachedPhotos({
+  photos,
+  large = false,
+  className,
+  onRemove,
+  onRetry,
+}: {
+  photos: AttachedPhoto[];
+  large?: boolean;
+  className?: string;
+  /** Left out while they are being saved. */
+  onRemove?: (key: number) => void;
+  onRetry?: (key: number) => void;
+}) {
   if (photos.length === 0) return null;
   return (
-    <ul className="flex flex-wrap gap-2">
+    <ul className={cn("flex flex-wrap gap-2", className)}>
       {photos.map((p) => (
         <li key={p.key} className="relative">
           {/* The browser's own copy of a file the owner just picked: nothing for next/image to optimize. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={p.url} alt={p.name} className={`h-16 w-16 rounded-md border object-cover ${p.id ? "" : "opacity-50"}`} />
-          {p.id ? null : <Loader2 className="absolute inset-0 m-auto h-4 w-4 animate-spin text-foreground" aria-label="Sending" />}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                className="absolute -right-2 -top-2 size-5 rounded-full bg-background"
-                aria-label={`Remove ${p.name}`}
-                onClick={() => onRemove(p.key)}
-              >
-                <X className="h-3 w-3" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Remove</TooltipContent>
-          </Tooltip>
+          <img
+            src={p.url}
+            alt={p.file.name}
+            className={cn("rounded-md border object-cover", large ? "aspect-square w-full" : "h-16 w-16", p.error ? "opacity-20" : p.sent && onRemove ? "" : "opacity-50")}
+          />
+          {p.error ? (
+            <div role="alert" className="absolute inset-0 flex flex-col items-start justify-end gap-2 overflow-y-auto p-3 text-xs">
+              <p>{p.error}</p>
+              {p.retry && onRetry ? (
+                <Button variant="outline" size="sm" onClick={() => onRetry(p.key)}>
+                  Try again
+                </Button>
+              ) : null}
+            </div>
+          ) : p.sent ? null : (
+            <Loader2 className="absolute inset-0 m-auto h-4 w-4 animate-spin text-foreground" aria-label="Sending" />
+          )}
+          {onRemove ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-sm"
+                  // Its reach for a finger is wider than its look.
+                  className="absolute -right-2 -top-2 size-5 rounded-full bg-background after:absolute after:-inset-2"
+                  aria-label={`Remove ${p.file.name}`}
+                  onClick={() => onRemove(p.key)}
+                >
+                  <X className="h-3 w-3" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Remove</TooltipContent>
+            </Tooltip>
+          ) : null}
         </li>
       ))}
     </ul>
@@ -163,14 +265,14 @@ export function SentPhotos({ photos }: { photos: AttachedPhoto[] }) {
       {photos.map((p) => (
         <li key={p.key}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={p.url} alt={p.name} className="h-24 w-24 rounded-md border object-cover" />
+          <img src={p.url} alt={p.file.name} className="h-24 w-24 rounded-md border object-cover" />
         </li>
       ))}
     </ul>
   );
 }
 
-/** Image files on the clipboard or in a drop, for the chat box's paste. */
+/** Image files on the clipboard or in a drop. */
 export function imageFiles(items: DataTransfer | null): File[] {
   return [...(items?.files ?? [])].filter((f) => f.type.startsWith("image/"));
 }

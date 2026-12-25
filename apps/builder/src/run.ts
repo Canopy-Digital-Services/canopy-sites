@@ -54,12 +54,13 @@ export function failureFields(err: unknown): { message: string; output?: string 
  * Runs a program with an argument array (never a shell, so nothing in a
  * request can become shell syntax) and an explicit environment (so the
  * builder's own secrets never reach a site's build scripts). `user` runs it
- * as a site's build user (sandbox.ts).
+ * as a site's build user (sandbox.ts). With `stdout`, the program's output goes
+ * there as the bytes it is and only its errors are kept as text.
  */
 export function run(
   cmd: string,
   args: string[],
-  opts: { cwd: string; env: Record<string, string>; log?: Log; timeoutMs?: number; user?: { uid: number; gid: number } },
+  opts: { cwd: string; env: Record<string, string>; log?: Log; timeoutMs?: number; user?: { uid: number; gid: number }; stdout?: (chunk: Buffer) => void },
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { cwd: opts.cwd, env: opts.env, stdio: ["ignore", "pipe", "pipe"], uid: opts.user?.uid, gid: opts.user?.gid });
@@ -69,7 +70,7 @@ export function run(
       out += text;
       opts.log?.add(text);
     };
-    child.stdout.on("data", onData);
+    child.stdout.on("data", opts.stdout ?? onData);
     child.stderr.on("data", onData);
     const timer = setTimeout(() => child.kill("SIGKILL"), opts.timeoutMs ?? 300_000);
     child.on("error", (err) => {

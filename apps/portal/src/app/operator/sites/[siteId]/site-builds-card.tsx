@@ -1,13 +1,11 @@
 "use client";
 
 // UI: see docs/UX_PATTERNS.md for layout and component conventions.
-import { useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useRunAction } from "@/hooks/use-run-action";
 import { publishSiteFromRepo, resetDemoSite, setSiteDemo } from "@/actions/admin/site-builds";
 
 /** The newest build; `when` is formatted on the server, so the page hydrates without a clock mismatch. */
@@ -24,17 +22,7 @@ export function SiteBuildsCard({
   hasRepo: boolean;
   latestBuild: LatestBuild | null;
 }) {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
-
-  function run(action: () => Promise<{ success: true; message: string } | { error: string }>) {
-    startTransition(async () => {
-      const result = await action();
-      if ("error" in result) toast.error(result.error);
-      else toast.success(result.message);
-      router.refresh();
-    });
-  }
+  const { run, isPending } = useRunAction();
 
   return (
     <Card>

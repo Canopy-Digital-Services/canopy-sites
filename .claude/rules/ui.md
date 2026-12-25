@@ -30,7 +30,7 @@ These are the whole rule set for building or changing UI; `docs/UX_PATTERNS.md` 
 13. Custom inline validation in embed forms. Those are native-popup-only.
 14. A card's primary bottom action in `CardContent` when `CardFooter` exists.
 15. `text-destructive` for informational notices. Amber is for incomplete or needs-attention; destructive is for wrong.
-16. An "Add item" button above its list or in a header row beside the list's label. It goes below the list.
+16. An "Add item" button above its list or in a header row beside the list's label. It goes below the list. The one exception is a photo grid, whose new photos land at the front: Add photos sits beside its heading.
 17. Helper text next to a labelled Add button in an empty list. The button says it.
 18. A description that paraphrases its own title. Delete it.
 19. `position="item-aligned"` on `SelectContent`. The shared component defaults to `position="popper"` / `align="start"` deliberately; item-aligned overlays the trigger and makes long lists expand upward with scroll chevrons.
