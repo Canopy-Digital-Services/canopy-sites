@@ -2,19 +2,23 @@ import { timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
 import type { ChangeOp } from "@canopy/site-contract";
-import { resolveFile, sendFile } from "./serve.ts";
+import { resolveFile, sendFile, TYPES } from "./serve.ts";
 import {
   BUILD_ID,
+  dropStaging,
   getBuild,
+  isView,
   keepMedia,
   mediaToSend,
   publish,
+  readAsset,
   readSiteContent,
   resetToTag,
   siteStatus,
   SLUG,
   startNightlyRebuilds,
   startPreview,
+  startStaging,
   viewRoot,
   type SiteRef,
 } from "./sites.ts";
@@ -130,8 +134,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return rec ? json(res, 200, rec) : json(res, 404, { error: "No such build" });
   }
 
-  // GET /v1/sites/:slug/files/(current|preview)/<path>
-  if (req.method === "GET" && action === "files" && (parts[4] === "current" || parts[4] === "preview")) {
+  // GET /v1/sites/:slug/files/(current|preview|staging)/<path>
+  if (req.method === "GET" && action === "files" && isView(parts[4])) {
     const root = await viewRoot(slug, parts[4]);
     if (!root) return json(res, 404, { error: "Nothing built yet" });
     const rest = "/" + url.pathname.split("/").slice(6).join("/");
@@ -144,11 +148,26 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return res.end("Not found");
   }
 
+  // GET /v1/sites/:slug/assets/<path>?branch=  (an image under src/assets, as the branch has it)
+  if (req.method === "GET" && action === "assets") {
+    const asset = parts.slice(4).join("/");
+    const bytes = await readAsset(slug, url.searchParams.get("branch") ?? "", asset);
+    if (!bytes) return json(res, 404, { error: "No such image" });
+    res.writeHead(200, { "Content-Type": TYPES[path.extname(asset).toLowerCase()], "Content-Length": bytes.length, "Cache-Control": "no-cache" });
+    return res.end(bytes);
+  }
+
   // PUT /v1/sites/:slug/media/:sha256  (the photo's bytes)
   // A photo of a draft, sent once and named by its hash; previews and publishes then list it.
   if (req.method === "PUT" && action === "media" && parts[4]) {
     if (!SHA256.test(parts[4])) return json(res, 400, { error: "Bad photo name" });
     await keepMedia(slug, parts[4], await readBody(req, MAX_MEDIA_BYTES));
+    return json(res, 200, { ok: true });
+  }
+
+  // DELETE /v1/sites/:slug/staging  (staging turned off)
+  if (req.method === "DELETE" && action === "staging") {
+    await dropStaging(slug);
     return json(res, 200, { ok: true });
   }
 
@@ -172,6 +191,13 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     if (typeof buildId !== "string" || !BUILD_ID.test(buildId)) throw new StepError("buildId is required");
     const base = typeof body.baseCommit === "string" ? body.baseCommit : undefined;
     const rec = startPreview(siteRef(slug, body), buildId, parseOps(body.ops), base, media);
+    return json(res, 202, { id: rec.id, status: rec.status });
+  }
+
+  // POST /v1/sites/:slug/staging  { repoUrl, branch, timeZone?, buildId }
+  if (action === "staging") {
+    if (typeof body.buildId !== "string" || !BUILD_ID.test(body.buildId)) throw new StepError("buildId is required");
+    const rec = startStaging(siteRef(slug, body), body.buildId);
     return json(res, 202, { id: rec.id, status: rec.status });
   }
 

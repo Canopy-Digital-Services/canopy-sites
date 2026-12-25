@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CENTERED, clampFraming, cropOf, maxZoom, parseCrop } from "./framing";
+import { CENTERED, clampFraming, cropOf, isWhole, longEdge, maxZoom, parseCrop, ratioOf } from "./framing";
 
 const WIDE = { width: 2000, height: 1000 };
 
@@ -31,6 +31,23 @@ describe("framing (E64)", () => {
     expect(crop.width * WIDE.width).toBeCloseTo(400);
     // A photo already under the floor can't be zoomed at all.
     expect(maxZoom({ width: 300, height: 300 }, 1, 0, 400)).toBe(1);
+  });
+
+  it("keeps all of a photo in a frame of its own shape, however it is turned", () => {
+    for (const turns of [0, 1, 2, 3] as const) {
+      const crop = cropOf(WIDE, ratioOf(WIDE, null, turns), { ...CENTERED, turns });
+      expect(crop).toEqual({ turns, x: 0, y: 0, width: 1, height: 1 });
+      // Only an upright photo, whole, is the photo as it was.
+      expect(isWhole(crop)).toBe(turns === 0);
+    }
+    expect(isWhole(cropOf(WIDE, 1, CENTERED))).toBe(false);
+    expect(ratioOf(WIDE, { w: 4, h: 3 }, 1)).toBe(4 / 3);
+  });
+
+  it("knows the most a shape leaves of a photo, and that a turn changes it", () => {
+    expect(longEdge(WIDE, 1, 0)).toBe(1000);
+    expect(longEdge(WIDE, 3 / 4, 0)).toBe(1000);
+    expect(longEdge(WIDE, 3 / 4, 1)).toBeCloseTo(1333.3, 1);
   });
 
   it("takes only numbers that describe a part of the photo", () => {

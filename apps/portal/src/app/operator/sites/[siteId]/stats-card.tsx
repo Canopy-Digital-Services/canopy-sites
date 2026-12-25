@@ -34,6 +34,9 @@ export async function StatsCard({ site }: { site: StatsCardSite }) {
   if (health.status === "none") {
     return <StatsCardShell><p className="text-muted-foreground">No Umami website.</p></StatsCardShell>;
   }
+  if (health.status === "not-live") {
+    return <StatsCardShell><p className="text-muted-foreground">Starts when the site has a production hostname.</p></StatsCardShell>;
+  }
   if (health.status === "unconfigured") {
     return <StatsCardShell><p className="text-muted-foreground">Umami isn&apos;t set up in this environment.</p></StatsCardShell>;
   }

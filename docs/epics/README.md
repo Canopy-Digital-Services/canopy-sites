@@ -8,6 +8,7 @@ Each epic's Status line says what has been released and what is left. Each clien
 - [Epic 37: canopyds.com on Sites](epic-37-canopyds-on-sites.md)
 - [Epic 38: Link and claim](epic-38-link-and-claim.md)
 - [Epic 41: The site kit](epic-41-site-kit.md)
+- [Epic 50: The Images tab](epic-50-images-tab.md)
 - [Epic 56: Services](epic-56-services.md)
 - [Epic 64: The photo tool](epic-64-photo-tool.md)
 - [Epic 65: The outside check and records](epic-65-outside-check-and-records.md)

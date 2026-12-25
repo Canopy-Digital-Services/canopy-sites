@@ -51,6 +51,11 @@ describe("getStatsHealth", () => {
     }
   });
 
+  it("asks Umami nothing about a site with no hostname, which has no visits to record yet", async () => {
+    expect(await getStatsHealth({ ...SITE, productionHostnames: [] }, NOW)).toEqual({ status: "not-live" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("is quiet when nothing was recorded in the last week, or ever", async () => {
     const lastWeek = new Date(NOW.getTime() - (QUIET_DAYS * 86_400_000 + 60_000)).toISOString();
     fetchMock.mockImplementation(umami({ name: "Bramble Bakery", domain: "bramblebakery.example" }, { startDate: lastWeek, endDate: lastWeek }));

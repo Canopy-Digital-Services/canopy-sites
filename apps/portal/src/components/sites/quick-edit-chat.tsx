@@ -14,11 +14,27 @@ import { HelpRequestCard, type DraftedRequest } from "@/components/sites/help-re
 import { AttachedPhotos, AttachPhotoButton, imageFiles, SentPhotos, usePhotos, type AttachedPhoto } from "@/components/sites/photo-attach";
 import { PreviewButton } from "@/components/sites/preview-button";
 import { useSiteHold } from "@/components/sites/site-hold";
+import { PHOTOS_PER_MESSAGE } from "@/lib/site-media/upload";
 import { cn } from "@/lib/utils";
 
 type ChatMessage = { id: number; role: "owner" | "assistant"; text: string; photos?: AttachedPhoto[]; helpRequest?: DraftedRequest; changeSetId?: string };
 
 const SAID = "max-w-[85%] whitespace-pre-wrap rounded-lg bg-muted px-3 py-2 text-sm";
+
+/** A conversation's state. New form holds it above its dialog, so closing the dialog keeps the conversation and a reply still arrives. */
+export function useChat() {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [isPending, startTransition] = useTransition();
+  const seq = useRef(0);
+  const reset = () => {
+    setMessages([]);
+    setConversationId(null);
+    setDraft("");
+  };
+  return { messages, setMessages, conversationId, setConversationId, draft, setDraft, isPending, startTransition, seq, reset };
+}
 
 /**
  * The conversation with Quick Edit, to go inside a card or a dialog under a
@@ -33,6 +49,7 @@ export function QuickEditChat({
   pendingId,
   previewReady,
   previewClassName,
+  chat,
 }: {
   examples?: Promise<string[]>;
   /** What Quick Edit says first, before the owner has written anything. */
@@ -47,16 +64,15 @@ export function QuickEditChat({
   /** Whether the draft's preview has finished building; until then that Preview is disabled. */
   previewReady: boolean;
   previewClassName?: string;
+  /** The conversation, when something above this holds it (`useChat`); its own otherwise. */
+  chat?: ReturnType<typeof useChat>;
 }) {
   const router = useRouter();
   const { refused } = useSiteHold();
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [conversationId, setConversationId] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const [isPending, startTransition] = useTransition();
-  const seq = useRef(0);
+  const own = useChat();
+  const { messages, setMessages, conversationId, setConversationId, draft, setDraft, isPending, startTransition, seq } = chat ?? own;
   const endRef = useRef<HTMLDivElement>(null);
-  const attached = usePhotos(refused);
+  const attached = usePhotos({ limit: PHOTOS_PER_MESSAGE, overLimit: `Send ${PHOTOS_PER_MESSAGE} photos at a time, at most.`, onRefused: refused });
   // Quick Edit's own page before the first message: examples and the illustration.
   const empty = messages.length === 0 && !newForm;
   // Preview under the newest reply that changed the draft, where the draft's own card is stacked
@@ -71,11 +87,12 @@ export function QuickEditChat({
     const message = text.trim();
     // A photo still on its way goes with the message once it has arrived.
     if (isPending || attached.sending || (!message && attached.photos.length === 0)) return;
-    const photos = attached.take();
+    const photos = attached.ready;
+    attached.settle([]);
     setMessages((m) => [...m, { id: ++seq.current, role: "owner", text: message, photos }]);
     setDraft("");
     startTransition(async () => {
-      const result = await sendQuickEdit({ conversationId, message, photoIds: photos.map((p) => p.id as string), newForm });
+      const result = await sendQuickEdit({ conversationId, message, photoIds: photos.map((p) => p.sent.id), newForm });
       if ("error" in result) {
         setMessages((m) => [...m, { id: ++seq.current, role: "assistant", text: result.error }]);
         refused(result);

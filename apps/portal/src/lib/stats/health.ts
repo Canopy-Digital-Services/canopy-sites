@@ -16,6 +16,8 @@ const DAY_MS = 86_400_000;
 export type StatsHealth =
   /** No Umami website on the site row. */
   | { status: "none" }
+  /** No hostname yet, so nothing to record. */
+  | { status: "not-live" }
   | { status: "unconfigured" }
   | { status: "unreachable" }
   /** Umami won't let the portal's key read the website. */
@@ -55,6 +57,7 @@ export async function getStatsHealth(
   now: Date = new Date(),
 ): Promise<StatsHealth> {
   if (!site.umamiWebsiteId) return { status: "none" };
+  if (!site.productionHostnames.length) return { status: "not-live" };
   try {
     const website = await fetchUmamiWebsite(site.umamiWebsiteId);
     return {

@@ -6,6 +6,7 @@ describe("the Sites portal's tabs", () => {
     expect(sitesTabOf("/quick-edit")).toBe("quick-edit");
     expect(sitesTabOf("/editor")).toBe("editor");
     expect(sitesTabOf("/forms/abc123/submissions")).toBe("forms");
+    expect(sitesTabOf("/images")).toBe("images");
     expect(sitesTabOf("/stats")).toBe("stats");
   });
 
@@ -27,16 +28,11 @@ describe("the Sites portal's tabs", () => {
 });
 
 describe("sitesTabsFor", () => {
-  it("leaves Forms out for an account with no form", () => {
-    expect(sitesTabsFor({ hasForm: false, acting: false })).toEqual(["quick-edit", "editor", "stats"]);
+  it("leaves only Images out for a site with no gallery", () => {
+    expect(sitesTabsFor({ hasGallery: false })).toEqual(["quick-edit", "editor", "forms", "stats"]);
   });
 
-  it("shows Forms once the account has a form", () => {
-    expect(sitesTabsFor({ hasForm: true, acting: false })).toEqual(["quick-edit", "editor", "forms", "stats"]);
-  });
-
-  it("shows Forms to an operator acting as the client, form or no form", () => {
-    expect(sitesTabsFor({ hasForm: false, acting: true })).toEqual(["quick-edit", "editor", "forms", "stats"]);
-    expect(sitesTabsFor({ hasForm: true, acting: true })).toEqual(["quick-edit", "editor", "forms", "stats"]);
+  it("shows Images after the Editor when the site has a gallery", () => {
+    expect(sitesTabsFor({ hasGallery: true })).toEqual(["quick-edit", "editor", "images", "forms", "stats"]);
   });
 });

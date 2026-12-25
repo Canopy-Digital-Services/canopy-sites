@@ -31,7 +31,7 @@ type Text = Exclude<Field, "productionHostnames">;
 const EMPTY = { email: "", ownerName: "", name: "", repoUrl: "", slug: "", umamiWebsiteId: "" };
 
 /**
- * Links a live site (PRD D49): the client's account, its owner, who hasn't
+ * Links a site (PRD D49): the client's account, its owner, who hasn't
  * claimed it, and the site row, then the site's first build and publish.
  */
 export function LinkSiteButton({ repos }: { repos: AppRepo[] | null }) {
@@ -201,8 +201,7 @@ export function LinkSiteButton({ repos }: { repos: AppRepo[] | null }) {
           {text("slug", "Slug", { required: true, maxLength: SITE_SLUG_MAX_LENGTH, mono: true, hint: "Fixed once created." })}
           <ListInput
             label="Production hostnames"
-            required
-            hint="Without https://"
+            hint="Without https://. Leave empty until the site launches."
             placeholder="example.com"
             addLabel="Add hostname"
             removeLabel="Remove hostname"

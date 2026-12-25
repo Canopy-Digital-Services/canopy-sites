@@ -6,23 +6,30 @@ import { requireAuth, getCurrentAccountId } from "@/lib/auth-utils";
 import { getAccountEntitlements } from "@/lib/data-access/entitlements";
 import type { ChangeSetSource } from "@prisma/client";
 import { getAccountSite } from "@/lib/data-access/sites";
-import type { AvoidWarning } from "@canopy/site-contract";
+import type { AddressOp, AvoidWarning } from "@canopy/site-contract";
 import {
   discardChange,
+  getDraftView,
   getEditorChanges,
   getPreviewState,
   getSiteMarker,
+  holdSite,
   keepSiteHold,
   otherEditor,
   publishChange,
   refreshChange,
   saveDraft,
+  adjustPhoto as adjustPhotoAt,
   cropMedia,
   ToolError,
   type FieldChange,
   type ToolContext,
 } from "@/lib/site-tools";
 import { QuickEditError, runQuickEdit, type QuickEditScope } from "@/lib/quick-edit";
+import { writeAltText } from "@/lib/quick-edit/alt-text";
+import { requireId, requireIds } from "@/lib/ids";
+import { photosForModel, uploadRef } from "@/lib/site-tools/media";
+import { photoListAt, type ListPhoto } from "@/lib/site-tools/photo-lists";
 import { dismissHelpRequest, sendHelpRequest, type HelpRequestView } from "@/lib/site-tools/help-requests";
 
 /**
@@ -242,6 +249,158 @@ export async function framePhoto(input: { id: string; crop: unknown }): Promise<
   } catch (err) {
     return failure(err);
   }
+}
+
+/** A list of photos after a write to it, and where the site stands, which the page adopts as its own doing. */
+type SavedPhotos = { photos: ListPhoto[]; marker: string; buildError: string | null };
+/** A photo that didn't go in while the rest of its batch did, by its staged id. */
+type LeftOut = { photoId: string; error: string; /** The same photo sent again may go in. */ retry: boolean };
+
+const NO_ALT = "That photo wasn't added.";
+const HERE_ALREADY = "That photo is already here.";
+
+/** Saves ops to a list of photos (the Images tab, Epic 50). `saveDraft` holds every check. */
+async function savePhotos(ctx: ToolContext, siteId: string, list: string, ops: AddressOp[], allowLowResolution = false): Promise<SavedPhotos> {
+  return savedPhotos(ctx, list, await saveDraft(ctx, siteId, { ops, allowLowResolution }));
+}
+
+async function savedPhotos(ctx: ToolContext, list: string, result: Awaited<ReturnType<typeof saveDraft>>): Promise<SavedPhotos> {
+  return {
+    photos: photoListAt(result.content, { counts: {} }, list)?.photos ?? [],
+    marker: await getSiteMarker(ctx.accountId),
+    buildError: result.buildError,
+  };
+}
+
+/**
+ * Puts photos the owner uploaded at the front of a list, in the order they
+ * were picked, in one save. Each gets alt text written for it first, all at
+ * once; one that gets none is left out and named in `leftOut`.
+ */
+export async function addPhotos(input: {
+  siteId: string;
+  /** The list's address, as `gallery`. */
+  list: string;
+  photoIds: string[];
+  allowLowResolution?: boolean;
+}): Promise<Result<SavedPhotos & { added: Array<{ photoId: string; id: string }>; leftOut: LeftOut[] }>> {
+  try {
+    const ctx = await context("EDITOR");
+    const siteId = requireId(input?.siteId, "siteId");
+    const address = requireId(input.list, "list");
+    const photoIds = [...new Set(requireIds(input.photoIds, "photoIds"))].slice(0, 60);
+    // Refused before anything is spent on describing the photos.
+    await holdSite(ctx);
+    const view = await getDraftView(ctx.accountId, siteId);
+    const list = photoListAt(view.content, view.guide, address);
+    if (!list) throw new ToolError("The site has no photos there.");
+
+    const taken = new Set(list.photos.map((p) => p.id));
+    const staged = await photosForModel(siteId, photoIds);
+    const leftOut: LeftOut[] = photoIds
+      .filter((id) => !staged.some((p) => p.id === id))
+      .map((photoId) => ({ photoId, error: "That photo isn't here any more. Add it again.", retry: false }));
+    const entries = await Promise.all(
+      staged.map(async (photo) => {
+        const hash = photo.sha256.slice(0, 8);
+        // A photo's file is named by its hash (`photoPath`), so one already in the list shows there.
+        if (list.photos.some((p) => p.src.includes(`-${hash}.`))) {
+          leftOut.push({ photoId: photo.id, error: HERE_ALREADY, retry: false });
+          return null;
+        }
+        // An entry keeps its id when its photo is replaced, so the id may be in use by another photo.
+        let id = `photo-${hash}`;
+        for (let n = 2; taken.has(id); n++) id = `photo-${hash}-${n}`;
+        taken.add(id);
+        const alt = await writeAltText(ctx.accountId, `${address}/${id}/alt`, photo.view);
+        if (!alt) {
+          leftOut.push({ photoId: photo.id, error: NO_ALT, retry: true });
+          return null;
+        }
+        return { photoId: photo.id, value: { id, src: uploadRef(photo.id), alt } };
+      }),
+    );
+    const ready = entries.filter((e) => e !== null);
+    if (ready.length === 0) return { success: true, photos: list.photos, marker: await getSiteMarker(ctx.accountId), buildError: null, added: [], leftOut };
+
+    const before = list.photos[0]?.id;
+    const ops = ready.map((e): AddressOp => ({ op: "add", address, value: e.value, ...(before ? { before } : {}) }));
+    const saved = await savePhotos(ctx, siteId, address, ops, input.allowLowResolution === true);
+    return { success: true, ...saved, added: ready.map((e) => ({ photoId: e.photoId, id: e.value.id })), leftOut };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+/** Puts another photo in an entry's place, with alt text written for it. */
+export async function replacePhoto(input: {
+  siteId: string;
+  list: string;
+  id: string;
+  photoId: string;
+  allowLowResolution?: boolean;
+}): Promise<Result<SavedPhotos>> {
+  try {
+    const ctx = await context("EDITOR");
+    const siteId = requireId(input?.siteId, "siteId");
+    const list = requireId(input.list, "list");
+    const entry = `${list}/${requireId(input.id)}`;
+    await holdSite(ctx);
+    // Named by id only once the site is known to be the account's.
+    await getDraftView(ctx.accountId, siteId);
+    const [photo] = await photosForModel(siteId, [requireId(input.photoId, "photoId")]);
+    if (!photo) throw new ToolError("That photo isn't here any more. Choose it again.");
+    const alt = await writeAltText(ctx.accountId, `${entry}/alt`, photo.view);
+    if (!alt) throw new ToolError("That photo wasn't replaced. Try again.");
+    const ops: AddressOp[] = [
+      { op: "replace", address: `${entry}/src`, value: uploadRef(photo.id) },
+      { op: "replace", address: `${entry}/alt`, value: alt },
+    ];
+    return { success: true, ...(await savePhotos(ctx, siteId, list, ops, input.allowLowResolution === true)) };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+/** Frames a photo of a list where it stands (the photo tool), published or not. Its alt text stays. */
+export async function adjustPhoto(input: { siteId: string; list: string; id: string; crop: unknown; allowLowResolution?: boolean }): Promise<Result<SavedPhotos>> {
+  try {
+    const ctx = await context("EDITOR");
+    const list = requireId(input?.list, "list");
+    const saved = await adjustPhotoAt(ctx, requireId(input.siteId, "siteId"), {
+      address: `${list}/${requireId(input.id)}/src`,
+      crop: input.crop,
+      allowLowResolution: input.allowLowResolution === true,
+    });
+    return { success: true, ...(await savedPhotos(ctx, list, saved)) };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+/** One op on a photo of a list, named by its address. */
+async function changePhoto(input: { siteId: string; list: string; id: string }, op: (address: string) => AddressOp): Promise<Result<SavedPhotos>> {
+  try {
+    const ctx = await context("EDITOR");
+    const list = requireId(input?.list, "list");
+    return { success: true, ...(await savePhotos(ctx, requireId(input.siteId, "siteId"), list, [op(`${list}/${requireId(input.id)}`)])) };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+/** The owner's own alt text for a photo, on one line. */
+export async function describePhoto(input: { siteId: string; list: string; id: string; alt: string }): Promise<Result<SavedPhotos>> {
+  return changePhoto(input, (photo) => ({ op: "replace", address: `${photo}/alt`, value: String(input.alt ?? "").replace(/\s+/g, " ").trim() }));
+}
+
+/** Moves a photo to stand before another, or to the end of its list. */
+export async function movePhoto(input: { siteId: string; list: string; id: string; before: string | null }): Promise<Result<SavedPhotos>> {
+  return changePhoto(input, (address) => ({ op: "move", address, ...(input.before === null ? {} : { before: requireId(input.before, "before") }) }));
+}
+
+export async function removePhoto(input: { siteId: string; list: string; id: string }): Promise<Result<SavedPhotos>> {
+  return changePhoto(input, (address) => ({ op: "remove", address }));
 }
 
 /**

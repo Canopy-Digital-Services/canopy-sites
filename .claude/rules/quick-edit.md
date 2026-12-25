@@ -26,14 +26,14 @@ Canopy's own copy mechanics (no em dashes, sentence case) are not checks: they g
 
 ## Photos
 
-An owner attaches a photo in Quick Edit, or replaces an image on the Editor's canvas (PRD D41; what is left is ROADMAP E50). The preflight is `src/lib/site-media/preflight.ts`, and the only code that touches the staged photos is `src/lib/site-tools/media.ts`.
+An owner attaches a photo in Quick Edit, replaces an image on the Editor's canvas, or adds photos to the site's gallery in the Images tab (PRD D41; what is left is ROADMAP E50). The preflight is `src/lib/site-media/preflight.ts`, and the only code that touches the staged photos is `src/lib/site-tools/media.ts`.
 
 - Accepted: JPEG, PNG, WebP, AVIF, up to 25 MB. Refused with a reason: HEIC (the image's `sharp` can't read it; the file picker's `accept` leaves it out so a phone hands over a JPEG), GIF, SVG, PDF, anything that won't decode.
 - Every upload: EXIF orientation applied, then EXIF stripped (phone photos carry GPS); long edge at most 2400 px; re-encoded to 1 MB or less, JPEG, or WebP when the image has transparency. The repo keeps that one master, and the site's template makes the sizes it serves.
 - A photo is staged in `site_media` when it is uploaded and named in a change as `"upload:<id>"`, the value of a photo field. `placeUploads` turns that into the file's path under `src/assets`, in the folder of the photo it replaces, with the start of its hash in the name, so a path never changes what it shows. The model never writes a path. The builder is sent the bytes with the preview and puts the file in the commit at publish, where it also removes a photo the content no longer names.
 - Size per slot, on the long edge (`SLOTS` in the preflight): refused under the floor, used under the recommended size only if the owner says so. Headshot 400 px; the image at the top of a page (`pages/*/hero/image`) 1200 / 1800 px; gallery photo, and any other photo field, 800 / 1200 px. A new kind of photo field gets its line there.
 - The low-resolution question is `LOW_RESOLUTION`, which the tool result has the model ask as written; it proposes the photo again with `allow_low_resolution` only on the owner's yes.
-- The model gets a 1024 px copy for alt text, placement, and moderation (PRD D33). It writes alt text of 125 characters or fewer (the contract caps it at 200) and says in its reply what it wrote; it is the one thing the model writes. A photo that fails moderation isn't used: the model drafts a request marked refused.
+- The model gets a 1024 px copy for alt text, placement, and moderation (PRD D33). It writes alt text of 125 characters or fewer (the contract caps it at 200) and says in its reply what it wrote; it is the one thing the model writes. For a photo from the Images tab, `writeAltText` (`src/lib/quick-edit/alt-text.ts`) asks `claude-haiku-5-5` for it on the same key, in the words of the contract's own field; with none written the photo isn't added, and nothing stands in for it. Its cost is logged as `alt_text`. A photo that fails moderation isn't used: the model drafts a request marked refused.
 
 ## Planned, not built
 

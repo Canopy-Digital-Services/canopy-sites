@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import sharp, { type Sharp } from "sharp";
-import type { Crop } from "./framing";
+import type { Crop, Size } from "./framing";
 import { MAX_PHOTO_BYTES } from "./upload";
 
 /**
@@ -19,6 +19,10 @@ const MASTER_EDGE = 2400;
 const MASTER_BYTES = 1024 * 1024;
 /** What the model is shown (PRD D33): enough to describe and judge a photo, small enough to send every turn. */
 const VIEW_EDGE = 1024;
+/** A photo in a grid of them, in the portal. */
+const SMALL_EDGE = 480;
+/** One photo on its own in the portal, as large as a screen shows it. */
+const LARGE_EDGE = 1600;
 
 /** A refusal worded for the owner. */
 export class MediaError extends Error {}
@@ -121,6 +125,31 @@ export async function modelView(master: Buffer): Promise<Buffer> {
     .flatten({ background: "#ffffff" })
     .jpeg({ quality: 72 })
     .toBuffer();
+}
+
+/** An image shown in the portal, with the size its master has: the photo tool measures its zoom on that, not on the copy. */
+export interface PortalView {
+  bytes: Buffer;
+  master: Size;
+}
+
+/**
+ * An image for a page of the portal to show, as WebP: `small` for a grid of
+ * them, or large enough to look at on its own. Null for a file that isn't an
+ * image. It may come straight from a site's repo, which never went through
+ * preflight, so its orientation is applied and its size is held here.
+ */
+export async function portalView(image: Buffer, size: "small" | "large"): Promise<PortalView | null> {
+  const edge = size === "small" ? SMALL_EDGE : LARGE_EDGE;
+  const source = () => sharp(image, { limitInputPixels: 100_000_000, pages: 1 });
+  try {
+    const { autoOrient: upright } = await source().metadata();
+    const kept = Math.min(1, MASTER_EDGE / Math.max(upright.width, upright.height));
+    const bytes = await source().rotate().resize({ width: edge, height: edge, fit: "inside", withoutEnlargement: true }).webp({ quality: 78 }).toBuffer();
+    return { bytes, master: { width: Math.round(upright.width * kept), height: Math.round(upright.height * kept) } };
+  } catch {
+    return null;
+  }
 }
 
 // Size per slot: in slots.ts, which a browser can load too (the photo tool keeps its zoom above the floor).
