@@ -4,6 +4,7 @@ import { canBuildForms, getCurrentAccountId, getCurrentEntitlements, requireAuth
 import { getEditorChanges, getSiteEditing } from "@/lib/site-tools";
 import { openChat } from "@/lib/quick-edit/conversation";
 import { liveSite, liveUrl } from "@/lib/site-live";
+import { isCustomForm } from "@/lib/site-forms/state";
 import { siteFormsTab } from "@/lib/site-forms/tab";
 import { PageHeader } from "@/components/patterns/page-header";
 import { DataTable } from "@/components/patterns/data-table";
@@ -104,11 +105,15 @@ async function SitesForms({ accountId }: { accountId: string }) {
   // The site first: reading it brings the rows in line with it.
   const tab = await siteFormsTab(accountId);
   const forms = await getUserForms(accountId);
-  // A form with a hosted page stands alone, whoever made it.
-  const isCustom = (f: (typeof forms)[number]) => f.ownerMade || (!f.siteId && f.type === "HOSTED");
-  const builtIn = forms.filter((f) => !isCustom(f));
-  const custom = forms.filter(isCustom);
-  const drafts = tab?.drafts ?? [];
+  const inDraft = (f: (typeof forms)[number]) => Boolean(f.key && tab?.inSite.includes(f.key));
+  // Off the site, kept for its submissions; one put back is a draft again.
+  const isRemoved = (f: (typeof forms)[number]) => f.state === "removed" && !inDraft(f);
+  const removed = forms.filter(isRemoved);
+  const builtIn = forms.filter((f) => !isCustomForm(f) && !isRemoved(f));
+  const custom = forms
+    .filter((f) => isCustomForm(f) && !isRemoved(f))
+    .map((f): typeof f => (f.state === "removed" ? { ...f, state: "draft" } : tab?.takesForms && f.siteId && f.published && !inDraft(f) ? { ...f, state: "removing" } : f));
+  const drafts = (tab?.drafts ?? []).filter((d) => !custom.some((f) => f.siteId && f.key === d.id));
   const [site, changes, editing, chat] = tab?.takesForms
     ? await Promise.all([
         getAccountSite(accountId),
@@ -143,10 +148,17 @@ async function SitesForms({ accountId }: { accountId: string }) {
             action={editing ? <NewFormButton /> : null}
           >
             {drafts.map((draft) => (
-              <DraftFormCard key={draft.id} id={draft.id} title={draft.title} questions={draft.questions} previewHref={`/preview/${tab!.siteId}/forms/${draft.id}`} />
+              <DraftFormCard key={draft.id} siteId={tab!.siteId} id={draft.id} title={draft.title} questions={draft.questions} previewHref={`/preview/${tab!.siteId}/forms/${draft.id}`} />
             ))}
             {custom.map((form) => (
-              <SitesFormCard key={form.id} form={form} canBuild={canBuild} link={linkOf(form)} editId={editIdOf(form)} />
+              <SitesFormCard key={form.id} form={form} canBuild={canBuild} link={linkOf(form)} editId={editIdOf(form)} siteId={editing && tab?.siteId} putBack={form.state === "removing" ? "Undo" : null} canDelete />
+            ))}
+          </FormSection>
+        ) : null}
+        {removed.length > 0 ? (
+          <FormSection title="Removed" quiet>
+            {removed.map((form) => (
+              <SitesFormCard key={form.id} form={form} canBuild={canBuild} siteId={editing && tab?.siteId} putBack={form.ownerMade ? "Put back" : null} />
             ))}
           </FormSection>
         ) : null}
@@ -168,11 +180,11 @@ async function SitesForms({ accountId }: { accountId: string }) {
   );
 }
 
-function FormSection({ title, empty, action, children }: { title: string; empty?: string; action?: React.ReactNode; children: React.ReactNode[] }) {
+function FormSection({ title, quiet = false, empty, action, children }: { title: string; quiet?: boolean; empty?: string; action?: React.ReactNode; children: React.ReactNode[] }) {
   return (
     <section className="space-y-4">
       <div className="flex items-center gap-3">
-        <h2 className="font-heading text-xl font-semibold tracking-tight">{title}</h2>
+        <h2 className={quiet ? "text-sm font-medium text-muted-foreground" : "font-heading text-xl font-semibold tracking-tight"}>{title}</h2>
         {action}
       </div>
       {children.flat().length > 0 ? (
@@ -256,7 +268,7 @@ function FormsListView({ forms }: { forms: FormRow[] }) {
             </TooltipTrigger>
             <TooltipContent>View submissions</TooltipContent>
           </Tooltip>
-          <DeleteFormIcon formId={form.id} formName={form.name} />
+          <DeleteFormIcon formId={form.id} formName={form.name} submissions={form._count.submissions} />
         </div>
       ),
     },

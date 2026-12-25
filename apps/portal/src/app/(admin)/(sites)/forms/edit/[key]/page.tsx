@@ -60,6 +60,8 @@ export default async function EditFormPage({ params }: { params: Promise<{ key: 
             initial={result.form}
             readAt={result.readAt}
             rowId={result.rowId}
+            live={result.live}
+            submissions={result.submissions}
             services={result.services}
             emails={result.emails}
             ownerEmail={ownerEmail ?? ""}
@@ -74,12 +76,12 @@ async function readForm(accountId: string, siteId: string, key: string) {
   // Taken before the draft is read: a save after this may not be in it.
   const readAt = Date.now();
   try {
-    const { content } = await getDraftView(accountId, siteId);
+    const { content, published } = await getDraftView(accountId, siteId);
     const form = formsIn(content).find((f) => f.id === key);
     const [emails, row] = form
       ? await Promise.all([
           formEmails(accountId, key),
-          prisma.form.findUnique({ where: { siteId_key: { siteId, key } }, select: { id: true } }),
+          prisma.form.findUnique({ where: { siteId_key: { siteId, key } }, select: { id: true, _count: { select: { submissions: true } } } }),
         ])
       : [null, null];
     return {
@@ -87,6 +89,8 @@ async function readForm(accountId: string, siteId: string, key: string) {
       form,
       emails,
       rowId: row?.id ?? null,
+      live: formsIn(published).some((f) => f.id === key),
+      submissions: row?._count.submissions ?? 0,
       services: [...new Set([...serviceIndex((content.services ?? []) as Category[]).values()].map((s) => s.name))],
     };
   } catch (err) {

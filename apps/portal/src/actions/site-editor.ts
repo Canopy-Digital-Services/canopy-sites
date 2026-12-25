@@ -29,6 +29,7 @@ import { writeAltText } from "@/lib/quick-edit/alt-text";
 import { requireId, requireIds } from "@/lib/ids";
 import { photosForModel, uploadRef } from "@/lib/site-tools/media";
 import { formEmails, type FormEmails, type NotifySettings } from "@/lib/site-forms/emails";
+import { putBackForm, removeForm, type RemovedForm } from "@/lib/site-forms/removing";
 import { formsIn } from "@/lib/site-tools/forms";
 import { photoListAt, type ListPhoto } from "@/lib/site-tools/photo-lists";
 import { dismissHelpRequest, sendHelpRequest, type HelpRequestView } from "@/lib/site-tools/help-requests";
@@ -427,6 +428,26 @@ export async function saveForm(input: {
       marker: await getSiteMarker(ctx.accountId),
       buildError: result.buildError,
     };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+/** Takes a form the owner made out of the draft, and returns what Undo puts back. */
+export async function deleteSiteForm(input: { siteId: string; formId: string }): Promise<Result<{ removed: RemovedForm }>> {
+  try {
+    const removed = await removeForm(await context("EDITOR"), requireId(input?.siteId, "siteId"), requireId(input?.formId, "formId"));
+    return { success: true, removed };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+/** Puts a form back in the draft: `removed` as `deleteSiteForm` returned it, or without it as the site last had the form. */
+export async function putBackSiteForm(input: { siteId: string; formId: string; removed?: RemovedForm }): Promise<Result<object>> {
+  try {
+    await putBackForm(await context("EDITOR"), requireId(input?.siteId, "siteId"), requireId(input?.formId, "formId"), input.removed);
+    return { success: true };
   } catch (err) {
     return failure(err);
   }

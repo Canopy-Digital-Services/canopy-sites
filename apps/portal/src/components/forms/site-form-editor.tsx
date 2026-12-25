@@ -10,6 +10,7 @@ import type { PreviewFocus } from "@/components/forms/form-context";
 import { FormPreview } from "@/components/forms/form-preview";
 import { AskQuickEditButton } from "@/components/forms/forms-chat";
 import { HeaderCard } from "@/components/forms/header-section";
+import { RemoveFormButton } from "@/components/forms/remove-form";
 import { SaveIndicator } from "@/components/forms/save-indicator";
 import { SectionFlow } from "@/components/forms/section-flow";
 import { SiteQuestions } from "@/components/forms/site-questions";
@@ -34,6 +35,8 @@ export function SiteFormEditor({
   initial,
   readAt,
   rowId,
+  live,
+  submissions,
   services,
   emails: initialEmails,
   ownerEmail,
@@ -44,6 +47,9 @@ export function SiteFormEditor({
   readAt: number;
   /** The form's row, which holds its submissions; null when it has none yet. */
   rowId: string | null;
+  /** It is on the published site. */
+  live: boolean;
+  submissions: number;
   /** The site's services by name, for a question that offers them. */
   services: string[];
   emails: FormEmails;
@@ -106,7 +112,14 @@ export function SiteFormEditor({
           <PageHeader
             title={title}
             backHref="/forms"
-            actions={blocked ? undefined : <AskQuickEditButton form={{ id: form.id, name: title }} onOpen={() => void saveNow()} />}
+            actions={
+              blocked ? undefined : (
+                <>
+                  <AskQuickEditButton form={{ id: form.id, name: title }} onOpen={() => void saveNow()} />
+                  {fixed ? null : <RemoveFormButton siteId={siteId} formId={form.id} title={title} live={live} submissions={submissions} onEditPage />}
+                </>
+              )
+            }
           />
         </div>
       </div>

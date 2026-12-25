@@ -58,6 +58,17 @@ On a form Canopy built, you can change the wording and who gets emailed. To add 
 
 Your changes save as you go, and go live when you click **Preview** at the top of the page and then **Publish**. For a bigger change, click **Quick Edit** and say what you'd like.
 
+## Deleting a form
+
+Click the trash can on the card of a form you made, or on the page where you edit it. A form Canopy built into your website has none.
+
+- A form you haven't published yet goes right away. Click **Undo** if you didn't mean to.
+- A published form stays on your website until you publish. Until then its card says **Removed when you publish**, and **Undo** keeps it. After that, its link stops working.
+
+A form that's been taken off keeps its submissions, under **Removed** at the bottom of the **Forms** tab. Click **Put back** to use it again, with the same link, then publish.
+
+A form made in Canopy Forms, rather than on your website, is different: deleting it deletes its submissions too, for good.
+
 ## Making your own form
 
 You can make forms of your own: a signup for an event, a waitlist, a short survey.
