@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { collections, isCollectionName, type CollectionName, type RawContent } from "./collections.js";
-import { countIssues, limitIssues, refusalIssues } from "./guide.js";
+import { countIssues, limitIssues, minimumIssues, refusalIssues } from "./guide.js";
 import type { Announcement, Category, ClassInfo, Faq, GalleryItem, Page, Review, Service, Site, SiteForm, TeamMember } from "./schemas.js";
 
 export * from "./schemas.js";
@@ -22,6 +22,7 @@ export {
   field,
   fieldInfo,
   fieldLimit,
+  list,
   parseAddress,
   resolveAddress,
   stringValues,
@@ -34,6 +35,7 @@ export {
   countIssues,
   FORMAT_KEYS,
   limitIssues,
+  minimumIssues,
   parseSiteGuide,
   phrasePattern,
   refusalIssues,
@@ -48,7 +50,7 @@ export { migrateContent } from "./migrate.js";
 export { FIXED_EVERYWHERE, LaneRuleError, laneViolations, type LaneReason, type LaneRules, type LaneViolation } from "./lane.js";
 
 /** Keep in step with package.json; a test checks it. */
-export const CONTRACT_VERSION = "0.10.0";
+export const CONTRACT_VERSION = "0.11.0";
 
 export interface SiteContent {
   site?: Site;
@@ -116,6 +118,8 @@ export interface ValidateOptions {
   limits?: Record<string, number>;
   /** A site guide's counts: the most entries a list may hold (PRD D40). */
   counts?: Record<string, number>;
+  /** A site guide's minimums: the fewest entries a list may hold (PRD D40). */
+  minimums?: Record<string, number>;
   /** A site guide's refused phrases (PRD D40). */
   refuse?: readonly string[];
 }
@@ -195,6 +199,7 @@ export function validateContent(raw: RawContent, options: ValidateOptions = {}):
     const raw = content as RawContent;
     if (options.limits) for (const issue of limitIssues(raw, options.limits)) issues.push(issue as ContentIssue);
     if (options.counts) for (const issue of countIssues(raw, options.counts)) issues.push(issue as ContentIssue);
+    if (options.minimums) for (const issue of minimumIssues(raw, options.minimums)) issues.push(issue as ContentIssue);
     if (options.refuse) for (const issue of refusalIssues(raw, options.refuse)) issues.push(issue as ContentIssue);
   }
 

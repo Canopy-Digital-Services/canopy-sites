@@ -1,4 +1,4 @@
-import { addressMatches, AddressError, fieldInfo, parseAddress, stringValues } from "./address.js";
+import { addressMatches, AddressError, fieldInfo, parseAddress, resolveAddress, stringValues } from "./address.js";
 import { collections, isCollectionName, type CollectionName, type RawContent } from "./collections.js";
 
 /**
@@ -11,7 +11,7 @@ import { collections, isCollectionName, type CollectionName, type RawContent } f
  *   pages/home/hero/subheadline: 60
  *   services/*\/services/*\/name: 32
  * counts:
- *   team: 6
+ *   team: 2-6
  *   classes/*\/sessions: 6
  * formats:
  *   phone: "(530) 555-1234"
@@ -32,7 +32,8 @@ import { collections, isCollectionName, type CollectionName, type RawContent } f
  *
  * - `limits`: maximum lengths by address pattern (`*` matches any one
  *   segment), tighter than the contract's caps.
- * - `counts`: the most entries a list may hold, by address pattern.
+ * - `counts`: the most entries a list may hold, by address pattern, or the
+ *   fewest and the most (`2-6`).
  * - `formats`: display formats, written as an example value.
  * - `avoid`: what the copy doesn't use, as named checks (AVOID_CHECKS) and
  *   phrases. A match in changed text is a warning: the copy is the owner's
@@ -62,7 +63,10 @@ export interface SpotShape {
 
 export interface SiteGuide {
   limits: Record<string, number>;
+  /** The most entries a list may hold. */
   counts: Record<string, number>;
+  /** The fewest, for the lists whose count gives both. */
+  minimums: Record<string, number>;
   formats: Partial<Record<(typeof FORMAT_KEYS)[number], string>>;
   avoid: { checks: AvoidCheck[]; phrases: string[] };
   refuse: string[];
@@ -119,7 +123,7 @@ export function shapeFor(shapes: Record<string, SpotShape>, address: string): Sp
 
 /** Parses a site guide. A missing guide has no rules. */
 export function parseSiteGuide(markdown: string | null | undefined): SiteGuide {
-  const guide: SiteGuide = { limits: {}, counts: {}, formats: {}, avoid: { checks: [], phrases: [] }, refuse: [], shapes: {}, prose: "" };
+  const guide: SiteGuide = { limits: {}, counts: {}, minimums: {}, formats: {}, avoid: { checks: [], phrases: [] }, refuse: [], shapes: {}, prose: "" };
   if (!markdown) return guide;
   const text = markdown.replace(/\r\n/g, "\n");
   const open = /^---\n/.exec(text);
@@ -160,8 +164,18 @@ export function parseSiteGuide(markdown: string | null | undefined): SiteGuide {
     const value = unquote(entry[2]);
     if (section === "limits" || section === "counts") {
       checkPattern(key, where);
+      const range = section === "counts" ? /^([1-9]\d{0,2})-([1-9]\d{0,2})$/.exec(value) : null;
+      if (range) {
+        const [min, max] = [Number(range[1]), Number(range[2])];
+        if (min > max) throw new SiteGuideError(`${where}: the count for "${key}" must give the fewest first, such as 2-6`);
+        guide.minimums[key] = min;
+        guide.counts[key] = max;
+        return;
+      }
       const max = section === "limits" ? /^[1-9]\d{0,4}$/ : /^[1-9]\d{0,2}$/;
-      if (!max.test(value)) throw new SiteGuideError(`${where}: the ${section === "limits" ? "limit" : "count"} for "${key}" must be a whole number`);
+      if (!max.test(value)) {
+        throw new SiteGuideError(`${where}: the ${section === "limits" ? "limit" : "count"} for "${key}" must be a whole number${section === "counts" ? ", or two such as 2-6" : ""}`);
+      }
       guide[section][key] = Number(value);
     } else if (section === "shapes") {
       checkPattern(key, where);
@@ -237,6 +251,37 @@ export function countIssues(content: RawContent, counts: Record<string, number>)
     let max = Infinity;
     for (const [pattern, count] of patterns) if (count < max && addressMatches(pattern, list.address)) max = count;
     if (list.length > max) issues.push({ collection: list.collection, path: list.pointer, message: `${labelOf(list.address)}: at most ${max} on this site` });
+  }
+  return issues;
+}
+
+/**
+ * Every list shorter than a site guide minimum allows. With `before`, only the
+ * ones an edit made shorter, a list it took away whole included: a list that
+ * was already short never refuses an edit elsewhere, or one that adds to it.
+ * Content must already be valid.
+ */
+export function minimumIssues(content: RawContent, minimums: Record<string, number>, before?: RawContent): LimitIssue[] {
+  const patterns = Object.entries(minimums);
+  if (!patterns.length) return [];
+  const now = listValues(content);
+  const was = before && new Map(listValues(before).map((l) => [l.address, l.length]));
+  const present = new Set(now.map((l) => l.address));
+  for (const address of was?.keys() ?? []) {
+    if (present.has(address)) continue;
+    try {
+      const { collection, pointer } = resolveAddress(content, address);
+      now.push({ address, collection, pointer, length: 0 });
+    } catch (err) {
+      // It went with the entry that held it.
+      if (!(err instanceof AddressError)) throw err;
+    }
+  }
+  const issues: LimitIssue[] = [];
+  for (const list of now) {
+    const min = Math.max(0, ...patterns.filter(([pattern]) => addressMatches(pattern, list.address)).map(([, count]) => count));
+    if (list.length >= min || (was && list.length >= (was.get(list.address) ?? Infinity))) continue;
+    issues.push({ collection: list.collection, path: list.pointer, message: `${labelOf(list.address)}: at least ${min} on this site` });
   }
   return issues;
 }
