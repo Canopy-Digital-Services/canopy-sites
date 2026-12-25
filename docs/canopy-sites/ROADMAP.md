@@ -144,7 +144,7 @@ Every site so far was live before it was linked, because the canvas loads a clie
 
 Goal: Michael shows a client the working version of their site, before launch and for any later change Canopy makes, at an address only the people he shares it with can open, and the client says what they want changed.
 
-Built, not released (2026-12-23). It lives in the portal and is run from the operator's site page:
+Built and on dev, not released (2026-12-24). It lives in the portal and is run from the operator's site page:
 
 - **Staging** on a site's page names its in-progress branch (`staging` by default). The builder builds the branch's tip beside the live site and the owner's draft (`apps/builder/README.md`), and Update builds it again.
 - The client opens a private link and sees the site at the root of one staging host per environment (`staging.canopyds.com`, `staging-dev.canopyds.com`), with no login to look. A new link, or turning staging off, ends every earlier one. Nothing is indexed or cached (`.claude/rules/public-api.md`, The staging host).
@@ -153,7 +153,7 @@ Built, not released (2026-12-23). It lives in the portal and is run from the ope
 
 Left:
 
-- Each environment's DNS record, its domain on the Coolify app, and `STAGING_URL` (`.claude/rules/env.md`). On dev the demo's repo copy also needs a `staging` branch that sets Astro's `base` to `/`: the demo is built for `/demo`, and staging serves a site at the root.
+- Production's DNS record, its domain on the Coolify app, and `STAGING_URL` (`.claude/rules/env.md`). Dev has all three since 2026-12-24, and the demo's repo copy has a `staging` branch that sets Astro's `base` to `/`: the demo is built for `/demo`, and staging serves a site at the root.
 - Acceptance: a client opens their site's staging address from Michael's link, sees a change before production does, signs in, and asks for a change to a page and approves; a stranger with the address can't open it, and no search engine indexes it.
 
 ### E44 · Handover before launch
