@@ -32,8 +32,8 @@ type SubmissionsContentProps = {
   statusFilter: string;
   /**
    * What the list is searched for, "" for nothing: a Sites account's list,
-   * whose rows also open from their first column, since it is read on a
-   * phone. Unset is the builder's tab.
+   * whose rows start with the preview, since it is read on a phone. Unset is
+   * the builder's tab.
    */
   search?: string;
   /** How many Show more asks for, when there are more. */
@@ -62,6 +62,8 @@ export function SubmissionsContent({
     if (show) params.set("show", String(show));
     return `?${params}`;
   };
+
+  const submissionHref = (s: Submission) => `/forms/${formId}/submissions/${s.id}`;
 
   const builderColumns = [
     {
@@ -97,7 +99,7 @@ export function SubmissionsContent({
       key: "actions",
       header: "Actions",
       cell: (s: Submission) => (
-        <Link href={`/forms/${formId}/submissions/${s.id}`}>
+        <Link href={submissionHref(s)}>
           <Button variant="ghost" size="sm">
             View
             <ArrowRight className="h-4 w-4" />
@@ -114,11 +116,7 @@ export function SubmissionsContent({
       : [
           {
             ...preview,
-            cell: (s: Submission) => (
-              <Link href={`/forms/${formId}/submissions/${s.id}`} className="font-medium hover:underline">
-                {s.preview || "View"}
-              </Link>
-            ),
+            cell: (s: Submission) => s.preview || "View",
           },
           date,
           status,
@@ -205,7 +203,7 @@ export function SubmissionsContent({
           }
         />
       ) : (
-        <DataTable columns={columns} data={submissions} />
+        <DataTable columns={columns} data={submissions} rowHref={submissionHref} />
       )}
       {showMore && (
         <div className="flex justify-center">

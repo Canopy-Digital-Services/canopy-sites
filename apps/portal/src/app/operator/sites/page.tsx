@@ -1,5 +1,4 @@
 // UI: see docs/UX_PATTERNS.md for layout and component conventions.
-import Link from "next/link";
 import { Globe } from "lucide-react";
 import { requireGlobalAdmin } from "@/lib/auth-utils";
 import { listSitesForOperator, type OperatorSiteListItem } from "@/lib/data-access/sites";
@@ -25,11 +24,7 @@ export default async function SitesPage() {
     {
       key: "name",
       header: "Name",
-      cell: (site: OperatorSiteListItem) => (
-        <Link href={`/operator/sites/${site.id}`} className="font-medium hover:underline">
-          {site.name}
-        </Link>
-      ),
+      cell: (site: OperatorSiteListItem) => site.name,
     },
     {
       key: "slug",
@@ -80,7 +75,7 @@ export default async function SitesPage() {
             action={linkSite}
           />
         ) : (
-          <DataTable columns={columns} data={sites} />
+          <DataTable columns={columns} data={sites} rowHref={(site) => `/operator/sites/${site.id}`} />
         )}
       </div>
     </PageContent>

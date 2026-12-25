@@ -212,11 +212,7 @@ function FormsListView({ forms }: { forms: FormRow[] }) {
     {
       key: "name",
       header: "Name",
-      cell: (form: FormRow) => (
-        <Link href={`/forms/${form.id}`} className="font-medium hover:underline">
-          {form.name}
-        </Link>
-      ),
+      cell: (form: FormRow) => form.name,
     },
     {
       key: "status",
@@ -274,5 +270,5 @@ function FormsListView({ forms }: { forms: FormRow[] }) {
     },
   ];
 
-  return <DataTable columns={columns} data={forms} />;
+  return <DataTable columns={columns} data={forms} rowHref={(form) => `/forms/${form.id}`} />;
 }

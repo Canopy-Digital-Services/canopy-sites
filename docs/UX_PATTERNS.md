@@ -467,6 +467,8 @@ Where the user can abandon the task (forgot password), put Cancel in the footer 
 
 Numeric counts in cells are plain `text-sm text-muted-foreground`, not badges. If the row name already links to the detail page, don't add a redundant View icon; show only non-obvious actions.
 
+**A row that has a page opens it from anywhere in the row.** Pass `rowHref` to `DataTable` ([data-table.tsx](src/components/patterns/data-table.tsx)): the first column becomes a real link stretched over the row, so the keyboard, a middle click and opening in a new tab work, with one focus ring round the row. Buttons and links in the other columns stay above it. Don't put a click handler on the row.
+
 Action hierarchy responds to state: the likely next action takes `default` while the rest stay `outline` (Mark as Read is primary while status is `NEW`).
 
 Filters use title-case labels with uppercase enum values as params, in a `ToggleLinkGroup` (section 6).

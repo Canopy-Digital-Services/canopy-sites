@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { cn } from "@/lib/utils";
 
 export type DataTableColumn<T> = {
   key: string;
@@ -11,6 +13,11 @@ export type DataTableColumn<T> = {
 type DataTableProps<T> = {
   columns: DataTableColumn<T>[];
   data: T[];
+  /**
+   * The page a row opens. The first column is the link and stretches over the
+   * row, so its cell can't hold a control; those in the others stay above it.
+   */
+  rowHref?: (row: T) => string;
   filters?: React.ReactNode;
   loading?: boolean;
   emptyTitle?: string;
@@ -21,6 +28,7 @@ type DataTableProps<T> = {
 export function DataTable<T>({
   columns,
   data,
+  rowHref,
   filters,
   loading = false,
   emptyTitle = "Nothing here yet",
@@ -50,10 +58,16 @@ export function DataTable<T>({
               </TableRow>
             ) : data.length ? (
               data.map((row, index) => (
-                <TableRow key={index}>
-                  {columns.map((column) => (
-                    <TableCell key={column.key} className={column.className}>
-                      {column.cell(row)}
+                <TableRow key={index} className={rowHref && "relative"}>
+                  {columns.map((column, at) => (
+                    <TableCell key={column.key} className={cn(rowHref && at > 0 && "[&_:is(a,button)]:relative [&_:is(a,button)]:z-10", column.className)}>
+                      {rowHref && at === 0 ? (
+                        <Link href={rowHref(row)} className="font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">
+                          {column.cell(row)}
+                        </Link>
+                      ) : (
+                        column.cell(row)
+                      )}
                     </TableCell>
                   ))}
                 </TableRow>
