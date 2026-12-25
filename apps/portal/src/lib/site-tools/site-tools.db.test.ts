@@ -589,6 +589,32 @@ describe("refresh and publish", () => {
     expect(cs).toMatchObject({ status: "DRAFT", version: 2 });
   });
 
+  it("moves the draft onto a Canopy push the builder found at publish, and builds it again", async () => {
+    const { ctx } = await siteAccount();
+    const { changeSetId, buildId } = await tools.proposeChange(ctx, { summary: "Haircut to $90", ops: PRICE });
+    await tools.refreshChange(ctx.accountId, changeSetId);
+    // Canopy pushed after the preview was built, and the owner pressed Publish on the page they had open.
+    builder.commit = "c".repeat(40);
+    builder.moved = true;
+    await expect(tools.publishChange(ctx, changeSetId, buildId, { name: "O", email: "o@test.invalid" })).rejects.toThrow(/changed since this preview/);
+    // The draft is still theirs, on the new commit, with a preview to look at again.
+    expect(await prisma.changeSet.findUniqueOrThrow({ where: { id: changeSetId } })).toMatchObject({ status: "DRAFT", baseCommit: "c".repeat(40), version: 2, error: null });
+    expect(builder.previews.at(-1)).toMatchObject({ baseCommit: "c".repeat(40), ops: [PRICE_OP] });
+    expect((await tools.getEditorChanges(ctx.accountId)).pending).toMatchObject({ id: changeSetId, summary: "Haircut to $90" });
+  });
+
+  it("says why when the draft no longer fits the push the builder found at publish", async () => {
+    const { ctx } = await siteAccount();
+    const { changeSetId, buildId } = await tools.proposeChange(ctx, { summary: "Haircut to $90", ops: PRICE });
+    await tools.refreshChange(ctx.accountId, changeSetId);
+    builder.commit = "c".repeat(40);
+    builder.moved = true;
+    // The push took the haircut off the menu.
+    (builder.content.services as Menu)[0].services = [{ id: "trim", name: "Trim", priceLabel: "$30" }];
+    await expect(tools.publishChange(ctx, changeSetId, buildId, { name: "O", email: "o@test.invalid" })).rejects.toThrow(/no longer fits/);
+    expect(await prisma.changeSet.findUniqueOrThrow({ where: { id: changeSetId } })).toMatchObject({ status: "FAILED" });
+  });
+
   it("answers a publish the builder fails with a plain try-again, logged, and the change stays ready to publish", async () => {
     const { ctx, site } = await siteAccount();
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -1289,9 +1315,10 @@ describe("a site's forms", () => {
     const { getUserForms } = await import("@/lib/data-access/forms");
     const { siteFormsTab } = await import("@/lib/site-forms/tab");
     const { ctx, user, site } = await formsSite([]);
-    expect(await siteFormsTab(ctx.accountId)).toEqual({ siteId: site.id, takesForms: true, drafts: [] });
+    expect(await siteFormsTab(ctx.accountId)).toEqual({ siteId: site.id, takesForms: true, inSite: [], drafts: [] });
     await tools.proposeChange(ctx, add(RIDE));
-    // The Forms tab has it from the draft on, before there is a row.
+    // The Forms tab has it from the draft on, before there is a row, and its card can open Quick Edit on it.
+    expect((await siteFormsTab(ctx.accountId))?.inSite).toEqual([RIDE.id]);
     expect((await siteFormsTab(ctx.accountId))?.drafts).toMatchObject([{ id: RIDE.id, title: RIDE.title, questions: [{ id: "name", type: "NAME" }, { id: "pace", type: "CHOOSE_ONE" }] }]);
     const everyone = await formEmails(ctx.accountId, RIDE.id);
     expect(everyone.people).toEqual([{ email: user.email, name: expect.any(String), confirmed: true }]);

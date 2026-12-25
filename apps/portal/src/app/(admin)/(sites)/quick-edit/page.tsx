@@ -5,6 +5,7 @@ import { getCurrentAccountId, requireAuth } from "@/lib/auth-utils";
 import { getAccountSite } from "@/lib/data-access/sites";
 import { builderConfigured } from "@/lib/builder-client";
 import { getContentView, getEditorChanges, getSiteEditing, ToolError } from "@/lib/site-tools";
+import { openChat } from "@/lib/quick-edit/conversation";
 import { exampleRequests } from "@/lib/quick-edit/examples";
 import { liveSite, liveUrl as liveAddress } from "@/lib/site-live";
 import { PageContent } from "@/components/patterns/page-content";
@@ -48,8 +49,9 @@ export default async function QuickEditPage() {
     );
   }
   const liveUrl = liveAddress(live, "/").replace(/\/$/, "");
-  const [changes, editing] = await Promise.all([
+  const [changes, chat, editing] = await Promise.all([
     getEditorChanges(accountId, session.user.id),
+    openChat(accountId, session.user.id, "QUICK_EDIT"),
     // Who has the site as the page renders (PRD D64). Opening the page takes nothing: the site
     // becomes this person's when they send a message.
     getSiteEditing(accountId, session.user.id),
@@ -80,6 +82,7 @@ export default async function QuickEditPage() {
           <QuickEditWorkspace
             siteId={site.id}
             examples={examples}
+            restored={chat}
             pagesCard={
               <Suspense fallback={<PagesCardSkeleton />}>
                 <PagesCard pages={pages} liveUrl={liveUrl} />
