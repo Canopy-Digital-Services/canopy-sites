@@ -32,13 +32,21 @@ export function questionType(type: FieldType): Question["type"] | undefined {
   return (Object.keys(FIELD_TYPES) as Question["type"][]).find((q) => FIELD_TYPES[q] === type);
 }
 
+/** A form's questions as its card draws them (sites-form-card.tsx), for a form still in the draft, which has no rows. */
+export function drawnQuestions(entry: SiteForm, content: RawContent) {
+  const services = [...serviceIndex((content.services ?? []) as Category[]).values()].map((s) => s.name);
+  return entry.questions.slice(0, 5).map((q) => ({ id: q.id, type: FIELD_TYPES[q.type], label: q.label, options: optionsOf(q, services) }));
+}
+
 type FormSite = { id: string; accountId: string };
 type CopiedSite = FormSite & { slug: string; account: { timeZone: string } };
 
 /** Brings the site's form rows in line with its content. Never throws: a site can be read and edited whatever happens here. */
 export async function copySiteForms(site: CopiedSite, content: RawContent): Promise<void> {
+  // A site with no forms file isn't keeping its forms in its content: a form tied to it by hand, ahead of the file, stays open.
+  if (content.forms === undefined) return;
   try {
-    const parsed = FormsSchema.safeParse(content.forms ?? []);
+    const parsed = FormsSchema.safeParse(content.forms);
     if (!parsed.success) throw new Error("The site's forms content breaks the contract");
     const services = [...serviceIndex((content.services ?? []) as Category[]).values()].map((s) => s.name);
     const rows = await prisma.form.findMany({ where: { siteId: site.id }, include: { fields: true } });

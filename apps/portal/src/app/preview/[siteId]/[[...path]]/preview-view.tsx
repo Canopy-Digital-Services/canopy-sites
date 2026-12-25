@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { getSitePreviewState, publishPreview } from "@/actions/site-editor";
 import { announceDraft } from "@/components/sites/draft-status";
+import { previewBar, previewBarMain, previewBarOther } from "@/components/sites/preview-bar";
 import { SiteFrame } from "@/components/sites/site-frame";
 import { useSiteHold } from "@/components/sites/site-hold";
 import { editingNotice, theirChanges } from "@/lib/site-hold-policy";
@@ -24,7 +25,6 @@ type Pending = {
 type Slot = { html: string; build: string | null; key: number };
 
 const encodePath = (path: string) => path.split("/").map(encodeURIComponent).join("/");
-const BAR_HEIGHT = 56;
 
 /**
  * The preview page's view: the site in a full-window sandboxed srcdoc frame
@@ -316,30 +316,24 @@ export function PreviewView({
         ) : null}
       </div>
       <div
-        className="flex shrink-0 flex-wrap items-center justify-center gap-x-5 gap-y-2 bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
-        style={{ minHeight: BAR_HEIGHT }}
+        className={previewBar.bar}
         role="region"
         aria-label="Preview"
       >
-        <span className="flex items-center gap-2" aria-live="polite">
-          {(building && !ready) || pending === undefined || isPublishing ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+        <span className={previewBar.message} aria-live="polite">
+          {(building && !ready) || pending === undefined || isPublishing ? <Loader2 className={previewBar.spinner} /> : null}
           {message}
         </span>
         {failed && pending?.error ? <span className="max-w-md truncate font-normal opacity-90">{pending.error}</span> : null}
         {/* While someone else is making edits (PRD D64) the draft is theirs to publish: the bar says who. */}
         {!published && pending && hold.by ? <span className="font-normal opacity-90">{editingNotice(hold.by)}</span> : null}
         {!published ? (
-          <span className="flex items-center gap-2">
-            <Button
-              variant="inverse-outline"
-              size="sm"
-              onClick={cancel}
-              disabled={isPublishing}
-            >
+          <span className={previewBar.buttons}>
+            <Button {...previewBarOther} onClick={cancel} disabled={isPublishing}>
               Cancel
             </Button>
             {pending && !hold.by ? (
-              <Button variant="inverse" size="sm" onClick={publish} disabled={!ready || isPublishing}>
+              <Button {...previewBarMain} onClick={publish} disabled={!ready || isPublishing}>
                 Publish
               </Button>
             ) : null}
@@ -349,7 +343,7 @@ export function PreviewView({
           cantClose ? (
             <span className="font-normal opacity-90">You can close this tab.</span>
           ) : (
-            <Button variant="inverse" size="sm" onClick={closeWindow}>
+            <Button {...previewBarMain} onClick={closeWindow}>
               Close this window
             </Button>
           )

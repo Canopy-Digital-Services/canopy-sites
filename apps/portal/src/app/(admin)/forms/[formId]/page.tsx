@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import { listSubmissions } from "@/lib/data-access/submissions";
 import { getAccountEntitlements } from "@/lib/data-access/entitlements";
 import { formatPublishDisabledReason } from "@/lib/copy/plans";
+import { FormFacts } from "@/components/forms/form-facts";
+import { siteFormFacts } from "@/lib/site-forms/tab";
 
 const PAGE_SIZE = 50;
 
@@ -51,6 +53,7 @@ export default async function FormViewRoute({
     if (!canBuild || (mode !== "edit" && mode !== "publish")) {
       const take = Math.max(PAGE_SIZE, Number.parseInt(show ?? "", 10) || 0);
       const { submissions, hasMore } = await listSubmissions(form, { status: statusFilter, query, take });
+      const facts = form.siteId ? await siteFormFacts(form) : null;
       return (
         <PageContent>
           <div className="space-y-6">
@@ -68,6 +71,7 @@ export default async function FormViewRoute({
                 ) : undefined
               }
             />
+            {facts ? <FormFacts {...facts} /> : null}
             <SubmissionsContent
               formId={form.id}
               submissions={submissions}

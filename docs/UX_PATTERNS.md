@@ -133,7 +133,7 @@ Passed, and why: "Domains allowed to embed and submit to this form. Localhost is
 
 Sizes are in [button.tsx](src/components/ui/button.tsx); `default` is deliberately compact, and action icons in lists take `icon-sm` (rule 37).
 
-**On a filled bar.** On a `bg-primary` surface (as of 2026-11 only the preview bar, [preview-view.tsx](src/app/preview/[siteId]/[[...path]]/preview-view.tsx)) a `default` button disappears into the bar, so the roles turn inside out: `inverse` (white, teal text) is the main action and `inverse-outline` (transparent, white outline and text) the secondary one, Cancel left of the main action as in a dialog footer. Each keeps its own disabled look, a faint white tint with dimmed text: the shared `disabled:opacity-50` turned a white button into a murky teal block. Bare text (`ghost`) doesn't read as a button there.
+**On a filled bar.** On a `bg-primary` surface (as of 2026-12 only the preview bar, [preview-bar.ts](src/components/sites/preview-bar.ts), on the preview page and on a staged site) a `default` button disappears into the bar, so the roles turn inside out: `inverse` (white, teal text) is the main action and `inverse-outline` (transparent, white outline and text) the secondary one, Cancel left of the main action as in a dialog footer. Each keeps its own disabled look, a faint white tint with dimmed text: the shared `disabled:opacity-50` turned a white button into a murky teal block. Bare text (`ghost`) doesn't read as a button there.
 
 ### Tooltips
 
@@ -180,6 +180,8 @@ Toasts are `sonner`'s `toast`, imported directly or through `useToast` ([use-toa
 `ConfirmDialog` ([confirm-dialog.tsx](src/components/confirm-dialog.tsx)) covers simple confirm/cancel. Props are on the component; `destructive` switches the confirm button styling.
 
 Rule 45 covers a `ConfirmDialog` and a controlled dialog alike: "Discard changes?", "Remove <name>?", "Delete field?", but "Move <site>" and "Change plan" for dialogs that take input first.
+
+A dialog with photos to look at takes the whole screen on a phone: `fullOnPhone` on `DialogContent`. One that holds something the user would lose to a stray click (photos picked, a conversation) ignores a click outside it, with `onInteractOutside`. References: [add-photos.tsx](src/components/sites/add-photos.tsx) and [photo-sheet.tsx](src/components/sites/photo-sheet.tsx). Picking photos anywhere goes through `usePhotos`, `PhotoInput` and `AttachedPhotos` ([photo-attach.tsx](src/components/sites/photo-attach.tsx)).
 
 ### Footer hierarchy when a safe and a dangerous option compete
 
@@ -310,7 +312,7 @@ Embed specifics, in `embed/src/form.ts` (the popups) and `embed/src/validation.t
 
 ### Sortable lists
 
-`SortableList` ([sortable-list.tsx](src/components/ui/sortable-list.tsx)). Layout is `[drag handle] [content] [edit] [delete]`. Movement is vertical only. `transition: { idle: true }` is already configured to prevent double animation on release.
+`SortableList` ([sortable-list.tsx](src/components/ui/sortable-list.tsx)). Layout is `[drag handle] [content] [edit] [delete]`. Movement is vertical only unless the list is a grid (below). `transition: { idle: true }` is already configured to prevent double animation on release.
 
 That file is the only place `@dnd-kit/*` is imported. Everything else composes `SortableList`, so drag behavior changes happen there and nowhere else.
 
@@ -328,6 +330,8 @@ That file is the only place `@dnd-kit/*` is imported. Everything else composes `
 ```
 
 **Pattern 2, drag anywhere** (best for simple inventory rows): put `dragHandleProps` on the row, and add `stopPropagation` to both `onClick` and `onPointerDown` of every clickable child, or clicks start drags.
+
+**Pattern 3, a grid of things to press** (photos): `layout="grid"` with the grid's columns in `className`. Items move in both directions. Put `dragAnywhereProps` on the item and `dragHandleProps` on the handle it shows. A mouse drags after 6 px and a finger after resting 250 ms, so a click or tap still opens the item and a swipe still scrolls the page; a finger on the handle drags at once. `leading` holds what stands ahead of the items and never moves (photos still uploading). `PhotoGrid` ([photo-grid.tsx](src/components/sites/photo-grid.tsx)) is the example.
 
 For items with no database id (select options), generate stable ids in state (`option-${index}` via `useMemo`), never bare indices.
 
@@ -391,7 +395,7 @@ Baseline-aligned, since it's a parenthetical to the title rather than a chip bes
 
 `PageHeader` ([page-header.tsx](src/components/patterns/page-header.tsx)): prefer its `backHref` (an ArrowLeft before the title) over a "Back to X" action button.
 
-`TopNavLayout` ([top-nav-layout.tsx](src/components/patterns/top-nav-layout.tsx)) is the admin and operator chrome: a bar from `md` up, and below it a hamburger opening a Sheet with the logo, nav, and user menu. The `logo` slot renders in **both** places, so anything in it appears in both with no mobile handling. Sites accounts get `SitesNav` ([sites-nav.tsx](src/components/sites/sites-nav.tsx)) as its nav items (the account's tabs from `sitesTabsFor`: Forms only once the account has a form, or while an operator acts as the client), the current section `variant="secondary"` with `aria-current="page"` (the same soft highlight as a pressed `ToggleGroup` option); Forms-only accounts get none. Sites accounts also get `DraftStatus` ([draft-status.tsx](src/components/sites/draft-status.tsx)) at the start of the user menu slot: the draft's state as dot plus text, Discard behind `ConfirmDialog`, and Preview, which opens the preview page in a new tab, the only place to publish (PRD D47). Anything that changes the draft calls `announceDraft("changed")` so the chrome catches up at once, and `announceDraft("published")` after a publish or discard.
+`TopNavLayout` ([top-nav-layout.tsx](src/components/patterns/top-nav-layout.tsx)) is the admin and operator chrome: a bar from `md` up, and below it a hamburger opening a Sheet with the logo, nav, and user menu. The `logo` slot renders in **both** places, so anything in it appears in both with no mobile handling. Sites accounts get `SitesNav` ([sites-nav.tsx](src/components/sites/sites-nav.tsx)) as its nav items (the account's tabs from `sitesTabsFor`: all of them, with Images only while the site has a gallery), the current section `variant="secondary"` with `aria-current="page"` (the same soft highlight as a pressed `ToggleGroup` option); Forms-only accounts get none. Sites accounts also get `DraftStatus` ([draft-status.tsx](src/components/sites/draft-status.tsx)) at the start of the user menu slot: the draft's state as dot plus text, Discard behind `ConfirmDialog`, and Preview, which opens the preview page in a new tab, the only place to publish (PRD D47). Anything that changes the draft calls `announceDraft("changed")` so the chrome catches up at once, and `announceDraft("published")` after a publish or discard.
 
 **Asking Canopy (PRD D34).** A request Quick Edit drafts shows as `HelpRequestCard` ([help-request-card.tsx](src/components/sites/help-request-card.tsx)) under the reply that offered it, in Quick Edit's chat and the canvas popover alike: the owner's words, a primary send button and a ghost Not now, then dot plus text once sent. What was sent, and the operator's `/operator/requests`, list each request with dot plus status.
 
@@ -487,7 +491,7 @@ The forms landing page defaults to a card grid with a toggle to a compact list.
 
 **Cards** ([form-card.tsx](src/components/forms/form-card.tsx)): a thumbnail linked to the editor, a name row, and a meta row with the published/draft Badge beside the counts. Thumbnails are captured from the preview panel by `useThumbnailCapture` when the editor opens and after each save, with the preview's web fonts inlined (`thumbnailFontCss`), since the capture is an image and can't reach the page's fonts. `GET /api/forms/[formId]/thumbnail` serves them with `no-cache` and a content-hash ETag: the URL never changes, so a max-age would show a stale image.
 
-**A Sites account** ([sites-form-card.tsx](src/components/forms/sites-form-card.tsx)) has two stacked sections of cards, Built-in and Custom, with no view toggle. A site's form shows as it looks on the live site, in a sandboxed frame of its page ([form-picture.tsx](src/components/forms/form-picture.tsx)), over a miniature drawn from its questions that stays when the form isn't live; one from the builder shows its captured thumbnail. New form, beside Custom, is `Button size="icon"` with a Plus and a Tooltip, and opens `QuickEditChat` in a dialog ([new-form-button.tsx](src/components/forms/new-form-button.tsx)).
+**A Sites account** ([sites-form-card.tsx](src/components/forms/sites-form-card.tsx)) has two stacked sections of cards, Built-in and Custom, with no view toggle. A site's form shows as it looks on the live site, in a sandboxed frame of its page ([form-picture.tsx](src/components/forms/form-picture.tsx)), over a miniature drawn from its questions that stays when the form isn't live; one from the builder shows its captured thumbnail. New form, beside Custom, is `Button size="icon"` with a Plus and a Tooltip, and opens `QuickEditChat` in a dialog ([new-form-button.tsx](src/components/forms/new-form-button.tsx)), which holds the conversation above the dialog (`useChat`), so closing it loses nothing and the conversation starts over once its draft is published or discarded; it shows on a site whose content has the `forms` collection (`siteFormsTab`). A form the owner is making is under Custom from the moment it is in the draft (`DraftFormCard`, drawn from the draft's content, opening its page in the preview). A form that takes no more responses says why in a `Badge` beside its count (`FormStateBadge`: Draft, Removed, Closed, Full; `formState` in `src/lib/site-forms/state.ts`), and a published form the owner made has a link icon that copies its address on the site ([copy-link-button.tsx](src/components/forms/copy-link-button.tsx)). A site form's own page shows the same above its submissions in one muted row ([form-facts.tsx](src/components/forms/form-facts.tsx)): the badge, the address with its copy icon, the closing day, and how much of its limit is used.
 
 Cards suit dashboards under ~50 items where visual scanning and at-a-glance status matter; the list view suits many items or column sorting.
 

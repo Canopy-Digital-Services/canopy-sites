@@ -25,6 +25,7 @@ vi.mock("@/lib/builder-client", async () => {
   const actual = await vi.importActual<typeof import("@/lib/builder-client")>("@/lib/builder-client");
   return {
     ...actual,
+    builderConfigured: () => true,
     fetchContent: vi.fn(async () => ({ commit: builder.commit, content: structuredClone(builder.content), guide: builder.guide, contractVersion: "0.2.0" })),
     requestPreview: vi.fn(async (_site, buildId: string, ops: unknown[], baseCommit: string) => {
       builder.previews.push({ buildId, ops, baseCommit });
@@ -1311,22 +1312,27 @@ describe("a site's forms", () => {
 
   it("reads and sets who a form emails, a draft's included, and keeps an unpublished form out of the Forms tab", async () => {
     const { formEmails } = await import("@/lib/site-forms/emails");
-    const { accountHasForm, getUserForms } = await import("@/lib/data-access/forms");
+    const { getUserForms } = await import("@/lib/data-access/forms");
+    const { siteFormsTab } = await import("@/lib/site-forms/tab");
     const { ctx, user, site } = await formsSite([]);
+    expect(await siteFormsTab(ctx.accountId)).toEqual({ siteId: site.id, takesForms: true, drafts: [] });
     await tools.proposeChange(ctx, add(RIDE));
+    // The Forms tab has it from the draft on, before there is a row.
+    expect((await siteFormsTab(ctx.accountId))?.drafts).toMatchObject([{ id: RIDE.id, title: RIDE.title, questions: [{ id: "name", type: "NAME" }, { id: "pace", type: "CHOOSE_ONE" }] }]);
     const everyone = await formEmails(ctx.accountId, RIDE.id);
     expect(everyone.people).toEqual([{ email: user.email, name: expect.any(String), confirmed: true }]);
     expect(await prisma.form.count()).toBe(0);
 
     const set = await formEmails(ctx.accountId, RIDE.id, [user.email, " Pat@Shop.example "]);
     expect(set.people.map((p) => [p.email, p.confirmed])).toEqual([[user.email, true], ["pat@shop.example", false]]);
-    expect([await getUserForms(ctx.accountId), await accountHasForm(ctx.accountId)]).toEqual([[], false]);
+    expect(await getUserForms(ctx.accountId)).toEqual([]);
 
     // Published: the copy finds the row, opens it, and leaves its list alone.
     builder.content.forms = [RIDE];
     await tools.getContentView(ctx.accountId);
     expect(await prisma.form.findMany()).toMatchObject([{ siteId: site.id, key: RIDE.id, published: true, notifyEmails: [user.email, "pat@shop.example"] }]);
-    expect(await accountHasForm(ctx.accountId)).toBe(true);
+    expect(await getUserForms(ctx.accountId)).toMatchObject([{ key: RIDE.id, state: null }]);
+    expect((await siteFormsTab(ctx.accountId))?.drafts).toEqual([]);
 
     await expect(formEmails(ctx.accountId, "no-such-form")).rejects.toThrow("no form with the id");
     await expect(formEmails(ctx.accountId, RIDE.id, ["not an address"])).rejects.toThrow("isn't an email address");

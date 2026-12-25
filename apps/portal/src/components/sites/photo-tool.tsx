@@ -1,13 +1,15 @@
 "use client";
 
 // UI: see docs/UX_PATTERNS.md for layout and component conventions.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Minus, Plus, RotateCw } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Loader2, Minus, Plus, RotateCw } from "lucide-react";
 import type { SpotShape } from "@canopy/site-contract";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { CENTERED, clampFraming, cropOf, maxZoom, type Crop, type Framing, type Size, type Turns } from "@/lib/site-media/framing";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { CENTERED, clampFraming, cropOf, longEdge, maxZoom, ratioOf, type Crop, type Framing, type FrameShape, type Size, type Turns } from "@/lib/site-media/framing";
+import { cn } from "@/lib/utils";
 
 /**
  * The photo tool (ROADMAP E64): the owner moves and zooms a photo inside a frame the shape of its spot, and can
@@ -21,6 +23,8 @@ import { CENTERED, clampFraming, cropOf, maxZoom, type Crop, type Framing, type 
 
 export interface PhotoToolResult {
   framing: Framing;
+  /** Which of `presets` it was framed in. */
+  preset: number;
   crop: Crop;
   /** The framed photo from the browser's copy, to show in its place until the server's is built. Null if it couldn't be drawn. */
   preview: string | null;
@@ -31,37 +35,56 @@ const MARGIN = 20;
 const DIM = "rgba(0, 0, 0, 0.6)";
 const PREVIEW_EDGE = 1600;
 
+/** What a photo's place asks of it. */
+export interface PhotoPlace {
+  /** The shape the place shows it in. Left out where it has none, with `presets` in its place. */
+  shape?: SpotShape;
+  /** Shapes for the owner to pick from; the tool opens on the first. */
+  presets?: ReadonlyArray<{ label: string; shape: FrameShape }>;
+  /** The spot's floor, on the long edge (`slots.ts`). */
+  floor: number;
+}
+
 export function PhotoTool({
   open,
   src,
   shape,
+  presets,
   size,
   floor,
   initial,
+  initialPreset,
+  position,
+  more,
+  saving,
   onCancel,
   onDone,
-}: {
+}: PhotoPlace & {
   open: boolean;
   /** The whole photo, as the browser has it. */
   src: string;
-  shape: SpotShape;
   /** The whole photo as the server keeps it: the floor is measured on it. */
   size: Size;
-  /** The spot's floor, on the long edge (`slots.ts`). */
-  floor: number;
   initial?: Framing;
+  initialPreset?: number;
+  /** Where this photo is among those being framed one after another, "2 of 5". */
+  position?: string;
+  /** Another photo comes after this one. */
+  more?: boolean;
+  /** What was framed is being saved: the tool stays up, and still, until it is closed. */
+  saving?: boolean;
   onCancel: () => void;
   onDone: (result: PhotoToolResult) => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? null : onCancel())}>
+    <Dialog open={open} onOpenChange={(next) => (next || saving ? null : onCancel())}>
       <DialogContent
         aria-describedby={undefined}
         showCloseButton={false}
         className="flex h-[100dvh] w-screen max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0 sm:h-[min(760px,90dvh)] sm:w-[min(960px,92vw)] sm:max-w-none sm:rounded-lg sm:border"
       >
         <DialogTitle className="sr-only">Adjust photo</DialogTitle>
-        {open ? <Stage src={src} shape={shape} size={size} floor={floor} initial={initial} onCancel={onCancel} onDone={onDone} /> : null}
+        {open ? <Stage key={src} src={src} shape={shape} presets={presets} size={size} floor={floor} initial={initial} initialPreset={initialPreset} position={position} more={more} saving={saving} onCancel={onCancel} onDone={onDone} /> : null}
       </DialogContent>
     </Dialog>
   );
@@ -70,39 +93,57 @@ export function PhotoTool({
 function Stage({
   src,
   shape,
+  presets,
   size,
   floor,
   initial,
+  initialPreset = 0,
+  position,
+  more,
+  saving,
   onCancel,
   onDone,
-}: {
+}: PhotoPlace & {
   src: string;
-  shape: SpotShape;
   size: Size;
-  floor: number;
   initial?: Framing;
+  initialPreset?: number;
+  position?: string;
+  more?: boolean;
+  saving?: boolean;
   onCancel: () => void;
   onDone: (result: PhotoToolResult) => void;
 }) {
-  const ratio = shape.w / shape.h;
+  const [preset, setPreset] = useState(initialPreset);
+  const frameShape: FrameShape = shape ?? presets?.[preset]?.shape ?? null;
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [image, setImage] = useState<HTMLImageElement | null>(null);
+  const [image, setImage] = useState<HTMLImageElement | null>(() => {
+    // One the browser has ready (`photoReady`) shows from the first frame.
+    const img = new Image();
+    img.src = src;
+    return img.complete && img.naturalWidth > 0 ? img : null;
+  });
   const [failed, setFailed] = useState(false);
   const [box, setBox] = useState<Size>({ width: 0, height: 0 });
-  const max = maxZoom(size, ratio, (initial ?? CENTERED).turns, floor);
-  const [framing, setFraming] = useState<Framing>(() => clampFraming(size, ratio, initial ?? CENTERED, max));
+  const [framing, setFraming] = useState<Framing>(() => {
+    const f = initial ?? CENTERED;
+    const r = ratioOf(size, frameShape, f.turns);
+    return clampFraming(size, r, f, maxZoom(size, r, f.turns, floor));
+  });
+  const { turns } = framing;
+  const ratio = useMemo(() => ratioOf(size, frameShape, turns), [size, frameShape, turns]);
   // Pointer moves land faster than renders: each works from the framing the last one left.
   const framingRef = useRef(framing);
   const apply = useCallback(
-    (next: (f: Framing) => Framing) => {
-      const f = framingRef.current;
-      const n = next(f);
-      const clamped = clampFraming(size, ratio, n, maxZoom(size, ratio, n.turns, floor));
+    (next: (f: Framing) => Framing, to: FrameShape = frameShape) => {
+      const n = next(framingRef.current);
+      const r = ratioOf(size, to, n.turns);
+      const clamped = clampFraming(size, r, n, maxZoom(size, r, n.turns, floor));
       framingRef.current = clamped;
       setFraming(clamped);
     },
-    [floor, ratio, size],
+    [floor, frameShape, size],
   );
   const zoomMax = maxZoom(size, ratio, framing.turns, floor);
 
@@ -118,9 +159,10 @@ function Stage({
     };
   }, [src]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = stageRef.current;
     if (!el) return;
+    setBox({ width: el.clientWidth, height: el.clientHeight });
     const ro = new ResizeObserver(([entry]) => setBox({ width: entry.contentRect.width, height: entry.contentRect.height }));
     ro.observe(el);
     return () => ro.disconnect();
@@ -143,7 +185,7 @@ function Stage({
   );
 
   // Drawn on a canvas: the photo turned and placed, the world outside the frame dimmed, the frame, and a phone's part.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !image || !box.width) return;
     const dpr = window.devicePixelRatio || 1;
@@ -174,14 +216,14 @@ function Stage({
     ctx.fillStyle = DIM;
     ctx.beginPath();
     ctx.rect(0, 0, box.width, box.height);
-    outline(ctx, frame, shape.round);
+    outline(ctx, frame, shape?.round ?? false);
     ctx.fill("evenodd");
     ctx.strokeStyle = "#fff";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    outline(ctx, frame, shape.round);
+    outline(ctx, frame, shape?.round ?? false);
     ctx.stroke();
-    if (shape.phone) {
+    if (shape?.phone) {
       // The part a phone shows: the same height, centered (the guide's rule for a spot with two shapes).
       const w = frame.height * (shape.phone.w / shape.phone.h);
       ctx.setLineDash([6, 5]);
@@ -256,6 +298,14 @@ function Stage({
   // A quarter turn re-fits the photo: whole and centered in the frame again.
   const turn = () => apply((f) => ({ ...CENTERED, turns: ((f.turns + 1) % 4) as Turns }));
 
+  // Another shape shows as much of the photo as it holds, round the same middle.
+  const reshape = (value: string) => {
+    // The one that is on, pressed again, stays on.
+    if (!value || !presets) return;
+    setPreset(Number(value));
+    apply((f) => ({ ...f, zoom: 1 }), presets[Number(value)].shape);
+  };
+
   // The slider runs on a log scale, so each step looks the same size.
   const canZoom = zoomMax > 1.001;
   const sliderValue = canZoom ? Math.round((Math.log(framing.zoom) / Math.log(zoomMax)) * 100) : 0;
@@ -263,28 +313,49 @@ function Stage({
   const done = () => {
     const f = framingRef.current;
     const crop = cropOf(size, ratio, f);
-    onDone({ framing: f, crop, preview: image ? previewOf(image, f, ratio) : null });
+    onDone({ framing: f, preset, crop, preview: image ? previewOf(image, f, ratio) : null });
   };
 
   return (
     <>
-      <div ref={stageRef} className="relative min-h-0 flex-1 bg-foreground">
-        <canvas
-          ref={canvasRef}
-          tabIndex={0}
-          role="img"
-          aria-label="The photo in its frame. Drag or use the arrow keys to move it."
-          className="absolute inset-0 h-full w-full cursor-grab touch-none outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-          onKeyDown={onKeyDown}
-        />
-        {failed ? <p className="absolute inset-0 flex items-center justify-center text-sm text-background">This photo couldn&apos;t be shown.</p> : null}
+      <div inert={saving} className="flex min-h-0 flex-1 flex-col bg-foreground sm:flex-row">
+        <div ref={stageRef} className="relative min-h-0 min-w-0 flex-1">
+          <canvas
+            ref={canvasRef}
+            tabIndex={0}
+            role="img"
+            aria-label="The photo in its frame. Drag or use the arrow keys to move it."
+            className="absolute inset-0 h-full w-full cursor-grab touch-none outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+            onKeyDown={onKeyDown}
+          />
+          {failed ? <p className="absolute inset-0 flex items-center justify-center text-sm text-background">This photo couldn&apos;t be shown.</p> : null}
+        </div>
+        {presets && !shape ? (
+          // Beside the photo where there is width for it, and under it on a phone.
+          <div className="flex justify-center bg-background pt-4 border-t sm:items-center sm:border-t-0 sm:bg-black/60 sm:px-4 sm:pt-0">
+            <ToggleGroup type="single" aria-label="Shape" className="sm:flex-col" value={String(preset)} onValueChange={reshape}>
+              {presets.map((p, i) => (
+                <Tooltip key={p.label}>
+                  <TooltipTrigger asChild>
+                    {/* A shape that would leave less of this photo than its place needs isn't one it can take. */}
+                    <ToggleGroupItem value={String(i)} aria-label={p.label} className="size-11 px-0 disabled:opacity-40" disabled={p.shape !== null && longEdge(size, ratioOf(size, p.shape, framing.turns), framing.turns) < floor}>
+                      <ShapeIcon ratio={ratioOf(size, p.shape, framing.turns)} picture={p.shape === null} />
+                    </ToggleGroupItem>
+                  </TooltipTrigger>
+                  <TooltipContent side="left">{p.label}</TooltipContent>
+                </Tooltip>
+              ))}
+            </ToggleGroup>
+          </div>
+        ) : null}
       </div>
-      <div className="space-y-4 border-t bg-background px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
-        <div className="mx-auto flex max-w-md items-center gap-3">
+      <div className={cn("space-y-4 border-t bg-background px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4", presets && !shape && "max-sm:border-t-0")}>
+        {position ? <p className="text-center text-sm text-muted-foreground">{position}</p> : null}
+        <div inert={saving} className="mx-auto flex max-w-md items-center gap-3">
           <Tooltip>
             <TooltipTrigger asChild>
               <Button variant="outline" size="icon" className="size-11 shrink-0 rounded-full" aria-label="Turn a quarter turn" onClick={turn}>
@@ -311,15 +382,35 @@ function Stage({
           <Plus aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
         </div>
         <div className="mx-auto flex max-w-md gap-3">
-          <Button variant="outline" className="h-11 flex-1" onClick={onCancel}>
+          <Button variant="outline" className="h-11 flex-1" disabled={saving} onClick={onCancel}>
             Cancel
           </Button>
-          <Button className="h-11 flex-1" disabled={!image} onClick={done}>
-            Done
+          <Button className="h-11 flex-1" disabled={!image || saving} onClick={done}>
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-label="Saving" /> : null}
+            {more ? "Next" : "Done"}
           </Button>
         </div>
       </div>
     </>
+  );
+}
+
+/** Has the browser get a photo ready, so the tool can swap to it without a blank frame between. One it can't read is the tool's to report. */
+export const photoReady = (src: string) => {
+  const img = new Image();
+  img.src = src;
+  return img.decode().catch(() => {});
+};
+
+/** A shape as an outline in its own proportions, with a picture in it for the photo's own. */
+function ShapeIcon({ ratio, picture }: { ratio: number; picture: boolean }) {
+  const w = 20 * Math.min(1, ratio);
+  const h = 20 / Math.max(1, ratio);
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden className="size-5">
+      <rect x={12 - w / 2} y={12 - h / 2} width={w} height={h} rx={2} />
+      {picture ? <path d={`M${12 - w / 2} ${12 + h / 4} L${12 - w / 8} ${12 - h / 8} L${12 + w / 4} ${12 + h / 2}`} strokeLinejoin="round" /> : null}
+    </svg>
   );
 }
 

@@ -178,8 +178,39 @@ model Site {
   welcomeVideos WelcomeVideo[]
   media         SiteMedia[]
   forms         Form[]
+  staging       SiteStaging?
 
   @@map("sites")
+}
+
+/// A site's staging (ROADMAP E43), while it is on: a build of its in-progress
+/// branch that whoever holds the private link sees on the staging host. Only
+/// src/lib/staging/index.ts reads or writes it.
+model SiteStaging {
+  siteId    String   @id
+  branch    String
+  // The link's secret, kept as it is so the operator can copy the link again.
+  // A new one ends every link sent before.
+  token     String   @unique
+  createdAt DateTime @default(now())
+
+  // The newest build asked for.
+  buildId          String
+  buildStatus      BuildStatus @default(QUEUED)
+  buildCommit      String?
+  buildError       String?
+  buildLog         String?
+  buildRequestedAt DateTime
+  buildFinishedAt  DateTime?
+  // What the link shows: the last build that succeeded, which a failed one
+  // after it doesn't replace. Null until the first.
+  shownBuildId     String?
+  shownCommit      String?
+  shownAt          DateTime?
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@map("site_staging")
 }
 
 /// A site's welcome video for one tab of its portal (ROADMAP E39): a
@@ -386,7 +417,7 @@ model HelpRequest {
   id              String            @id @default(cuid())
   siteId          String
   conversationId  String?
-  // Who sent it: the owner, or the operator acting as them (then actAsId is set).
+  // Who sent it: someone on the account, or the operator acting as them (then actAsId is set).
   createdByUserId String?
   actAsId         String?
   // The owner's own words, and a one-line summary of them.
@@ -398,6 +429,11 @@ model HelpRequest {
   // do with the business). Like any request, it reaches Canopy only if the
   // owner sends it.
   refused         Boolean           @default(false)
+  // Set on one about the staged site (ROADMAP E43), with the page the person
+  // was on and the commit it showed.
+  stagingKind     StagingRequestKind?
+  pagePath        String?
+  stagedCommit    String?
   status          HelpRequestStatus @default(DRAFT)
   sentAt          DateTime?
   // Canopy's reply, emailed to the sender when the request is closed with one.
@@ -416,6 +452,11 @@ model HelpRequest {
   @@index([siteId, status])
   @@index([status, sentAt])
   @@map("help_requests")
+}
+
+enum StagingRequestKind {
+  APPROVAL // They're happy with the build they saw; it publishes nothing
+  CHANGE
 }
 
 enum HelpRequestStatus {

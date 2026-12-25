@@ -1,8 +1,9 @@
 import { getUserForms } from "@/lib/data-access/forms";
 import { getAccountSite } from "@/lib/data-access/sites";
 import { canBuildForms, getCurrentAccountId, getCurrentEntitlements, requireAuth } from "@/lib/auth-utils";
-import { builderConfigured } from "@/lib/builder-client";
 import { getEditorChanges, getSiteEditing } from "@/lib/site-tools";
+import { liveSite, liveUrl } from "@/lib/site-live";
+import { siteFormsTab } from "@/lib/site-forms/tab";
 import { PageHeader } from "@/components/patterns/page-header";
 import { DataTable } from "@/components/patterns/data-table";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -16,7 +17,7 @@ import {
 import { DeleteFormIcon } from "@/components/delete-form-icon";
 import { FormCard } from "@/components/forms/form-card";
 import { NewFormButton } from "@/components/forms/new-form-button";
-import { SitesFormCard } from "@/components/forms/sites-form-card";
+import { DraftFormCard, SitesFormCard } from "@/components/forms/sites-form-card";
 import { SiteHoldProvider } from "@/components/sites/site-hold";
 import { ViewToggle } from "@/components/forms/view-toggle";
 import Link from "next/link";
@@ -34,11 +35,12 @@ export default async function FormsPage({
   const view = viewParam === "list" ? "list" : "grid";
 
   const accountId = await getCurrentAccountId();
-  const forms = await getUserForms(accountId);
 
   if ((await getCurrentEntitlements()).sitesEnabled) {
-    return <SitesForms accountId={accountId} forms={forms} />;
+    return <SitesForms accountId={accountId} />;
   }
+
+  const forms = await getUserForms(accountId);
 
   const totalSubmissions = forms.reduce((sum, f) => sum + f._count.submissions, 0);
   const totalNew = forms.reduce((sum, f) => sum + f.newSubmissionsCount, 0);
@@ -94,69 +96,73 @@ export default async function FormsPage({
 }
 
 /** A Sites account's forms: the ones Canopy built into the site, and the ones the owner makes in Quick Edit (PRD D68). */
-async function SitesForms({ accountId, forms }: { accountId: string; forms: Awaited<ReturnType<typeof getUserForms>> }) {
+async function SitesForms({ accountId }: { accountId: string }) {
   const session = await requireAuth();
   const canBuild = await canBuildForms();
+  // The site first: reading it brings the rows in line with it.
+  const tab = await siteFormsTab(accountId);
+  const forms = await getUserForms(accountId);
   // A form with a hosted page stands alone, whoever made it.
   const isCustom = (f: (typeof forms)[number]) => f.ownerMade || (!f.siteId && f.type === "HOSTED");
   const builtIn = forms.filter((f) => !isCustom(f));
   const custom = forms.filter(isCustom);
-  // A site whose forms are its own takes the owner's too; one still on an embedded form can't yet.
-  const site = builderConfigured() && forms.some((f) => f.siteId) ? await getAccountSite(accountId) : null;
-  const [changes, editing] = site
-    ? await Promise.all([getEditorChanges(accountId, session.user.id), getSiteEditing(accountId, session.user.id)])
-    : [null, null];
+  const drafts = tab?.drafts ?? [];
+  const [site, changes, editing] = tab?.takesForms
+    ? await Promise.all([getAccountSite(accountId), getEditorChanges(accountId, session.user.id), getSiteEditing(accountId, session.user.id)])
+    : [await getAccountSite(accountId), null, null];
+  const live = site ? liveSite(site) : null;
+  /** Where a form the owner made is on the site, while it is there. */
+  const linkOf = (f: (typeof forms)[number]) => (live && f.ownerMade && f.key && f.published ? liveUrl(live, `/forms/${f.key}`) : null);
+  const showCustom = Boolean(tab?.takesForms) || custom.length > 0 || drafts.length > 0;
 
   return (
     <PageContent width="wide">
       <div className="space-y-6">
         <PageHeader title="Forms" actions={canBuild ? <CreateFormButton /> : undefined} />
-        {forms.length === 0 ? <EmptyState icon={<FileText className="h-9 w-9" />} title="No forms yet" /> : null}
-        {builtIn.length > 0 ? <FormSection title="Built-in" forms={builtIn} canBuild={canBuild} /> : null}
-        {site || custom.length > 0 ? (
+        {builtIn.length === 0 && !showCustom ? <EmptyState icon={<FileText className="h-9 w-9" />} title="No forms yet" /> : null}
+        {builtIn.length > 0 ? (
+          <FormSection title="Built-in">
+            {builtIn.map((form) => (
+              <SitesFormCard key={form.id} form={form} canBuild={canBuild} />
+            ))}
+          </FormSection>
+        ) : null}
+        {showCustom ? (
           <FormSection
             title="Custom"
-            forms={custom}
-            canBuild={canBuild}
+            empty="No custom forms yet"
             action={
-              site && editing ? (
+              tab?.takesForms && editing ? (
                 <SiteHoldProvider initial={editing}>
-                  <NewFormButton siteId={site.id} pending={changes?.pending ?? null} />
+                  <NewFormButton siteId={tab.siteId} pending={changes?.pending ?? null} />
                 </SiteHoldProvider>
               ) : null
             }
-          />
+          >
+            {drafts.map((draft) => (
+              <DraftFormCard key={draft.id} title={draft.title} questions={draft.questions} previewHref={`/preview/${tab!.siteId}/forms/${draft.id}`} />
+            ))}
+            {custom.map((form) => (
+              <SitesFormCard key={form.id} form={form} canBuild={canBuild} link={linkOf(form)} />
+            ))}
+          </FormSection>
         ) : null}
       </div>
     </PageContent>
   );
 }
 
-function FormSection({
-  title,
-  forms,
-  canBuild,
-  action,
-}: {
-  title: string;
-  forms: Awaited<ReturnType<typeof getUserForms>>;
-  canBuild: boolean;
-  action?: React.ReactNode;
-}) {
+function FormSection({ title, empty, action, children }: { title: string; empty?: string; action?: React.ReactNode; children: React.ReactNode[] }) {
   return (
     <section className="space-y-4">
       <div className="flex items-center gap-3">
         <h2 className="font-heading text-xl font-semibold tracking-tight">{title}</h2>
         {action}
       </div>
-      {forms.length > 0 ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {forms.map((form) => (
-            <SitesFormCard key={form.id} form={form} canBuild={canBuild} />
-          ))}
-        </div>
+      {children.flat().length > 0 ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
       ) : (
-        <p className="text-sm text-muted-foreground">No custom forms yet</p>
+        <p className="text-sm text-muted-foreground">{empty}</p>
       )}
     </section>
   );
