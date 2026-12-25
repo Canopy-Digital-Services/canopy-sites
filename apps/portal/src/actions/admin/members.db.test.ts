@@ -124,6 +124,26 @@ describe("removeAccountMember (PRD D63)", () => {
     expect(await prisma.changeSet.findUniqueOrThrow({ where: { id: change.id } })).toMatchObject({ createdByUserId: null, status: "PUBLISHED" });
   });
 
+  it("removes someone who changed the site in a chat: the chat goes and the change stays", async () => {
+    const { account } = await createAccount({ planCode: "SITES" });
+    const site = await createSite(account.id);
+    const member = await createMember(account.id);
+    const conversation = await prisma.conversation.create({ data: { siteId: site.id, userId: member.id, model: "test" } });
+    const by = { createdByUserId: member.id, updatedByUserId: member.id, publishedByUserId: member.id };
+    const change = await prisma.changeSet.create({
+      data: { siteId: site.id, source: "QUICK_EDIT", ...by, conversationId: conversation.id, summary: "Their edit", ops: [], baseCommit: "a".repeat(40), status: "PUBLISHED" },
+    });
+    await signInAsAdmin();
+
+    expect(await removeAccountMember(account.id, member.id)).toEqual({ success: true });
+
+    expect(await prisma.user.count({ where: { id: member.id } })).toBe(0);
+    expect(await prisma.conversation.count({ where: { id: conversation.id } })).toBe(0);
+    expect(await prisma.changeSet.findUniqueOrThrow({ where: { id: change.id } })).toMatchObject({
+      createdByUserId: null, updatedByUserId: null, publishedByUserId: null, conversationId: null, status: "PUBLISHED",
+    });
+  });
+
   it("never removes the owner, the operator themselves, or another operator", async () => {
     const { account, user: owner } = await createAccount({ planCode: "SITES" });
     const admin = await signInAsAdmin();
