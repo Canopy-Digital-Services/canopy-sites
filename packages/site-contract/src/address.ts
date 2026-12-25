@@ -173,3 +173,14 @@ export function field(...parts: string[]): { "data-canopy-field": string } {
   parseAddress(address);
   return { "data-canopy-field": address };
 }
+
+/**
+ * The attributes a template puts on the element that holds a list's items, so the visual editor knows where the list
+ * is and which one it shows: `list("team")`, `list("pages", page.id, "sections", section.id, "cards")`. Only where the
+ * element shows the whole list: an item added at the end of a longer one wouldn't show there.
+ */
+export function list(...parts: string[]): { "data-canopy-list": string } {
+  const address = parts.join("/");
+  parseAddress(address);
+  return { "data-canopy-list": address };
+}

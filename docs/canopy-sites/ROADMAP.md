@@ -20,7 +20,7 @@ Phase 5  Client 1                     [its repo]           E40                  
 Phase 6  Site kit                     [site-kit, starter]  E41                        (before the next client site)
 Phase 7  New client builds            [webber, this repo]  E43 → E44, E45             (before the next site built from scratch)
 Phase 8  Launch readiness             [this repo, webber]  E65                        (after the MVP; alert mail shipped in 5.30.0)
-Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E52   (Services now, then button and menu text; after the MVP: the tab for images, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
+Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E67, E52   (Services now, then button and menu text; after the MVP: the tab for images, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
 Phase 10 Keeping a site true          [this repo]          E58, E59, E60, E61, E66    (E66 in the MVP; the rest, order to decide)
 Phase 11 Passkeys                     [this repo]          E62                        (after the MVP)
 ```
@@ -126,12 +126,13 @@ Goal: the code every Sites repo copies today lives in one versioned package, so 
   - **Portal flags**: `inEditor` and `inPreview`, the editor-at-rest CSS (reveals shown, transitions off), and a helper that opens anything hiding marked text.
   - **Schedule views** for any site with `classes`: week board blocks by part of day, day and time formatting, a class's times, appointment windows, and the structured data's opening hours (Client 1's `schedule.ts`, made general).
   - **Marks**: `field` and a check that every marked element's text equals its content value, run on a build.
+  - **Lists** (E67, PRD D71): `list`, and a check on the same build that no list was left undecided. A list whose entries have marked fields on a page needs a fewest and a most in the guide's `counts` (the most alone where it may be empty) and, on a page that shows every entry, a list mark on the element holding them, or it is a fixed list. The failure names the page and the list's address. It can't see repeating text that was never put in the content, which stays with the Site Build Checklist.
   - **Measure**: the guide's limits as a command that renders the built site at 360 and 1440 px and writes or checks `SITE_GUIDE.md`'s `limits` (each field at most one line past today's copy, or the longest in its list), plus renders at the counts. Run when a template's layout changes; a check fails when the guide no longer matches the layout.
   - **Build parity**: a check that the builder-style build and the production image name the same `_astro` files.
 - The starter (`canopy-site-template`): an Astro 7 repo wired to the kit and the contract, with the Dockerfile (`npm ci --ignore-scripts`), `nginx.conf` with CORS, Tailwind reading `src/` only, Umami with `data-domains`, and a `SITE_GUIDE.md` skeleton. The Sites Onboarding Runbook's section 2 starts from it.
 - canopyds.com and every client site move onto the kit; the demo with its contract upgrade.
-- Open for the epic doc: whether fixed lists move from the `Site` row into the guide's front matter, beside counts, since both are facts of the design, and locks with them, so the marks check can refuse a mark on a locked address (PRD D56); whether that check also refuses a marked element that holds more than its text (a drawing set inside a heading, as beside canopyds.com's door names), since the bridge writes a closed field back as plain text; and a job that bumps the contract or kit on every site, builds, compares, and pushes, since a bump across 50 sites is otherwise 50 repo changes.
-- Acceptance: a new site from the starter passes the runbook's section 2 with no code copied from another site; a fix in the kit reaches canopyds.com and Client 1 by a version bump; the measure command reproduces Client 1's limits and catches a layout change that makes one stale.
+- Open for the epic doc: whether fixed lists move from the `Site` row into the guide's front matter, beside counts, since both are facts of the design, and locks with them, so the marks check can refuse a mark on a locked address (PRD D56) and the list check can tell a fixed list from a forgotten one (a build can't read the `Site` row); whether that check also refuses a marked element that holds more than its text (a drawing set inside a heading, as beside canopyds.com's door names), since the bridge writes a closed field back as plain text; and a job that bumps the contract or kit on every site, builds, compares, and pushes, since a bump across 50 sites is otherwise 50 repo changes.
+- Acceptance: a new site from the starter passes the runbook's section 2 with no code copied from another site; a fix in the kit reaches canopyds.com and Client 1 by a version bump; the measure command reproduces Client 1's limits and catches a layout change that makes one stale; a build with a list mark or a list's count taken out fails, naming the list.
 
 ---
 
@@ -241,6 +242,10 @@ Goal: an owner changes the words on a button or a menu item where they see it, a
 - The contract: a page's button is one field today, Canopy's whole, so its label and its link are flagged apart; and a menu item that goes to a place on a page (a gallery, an about section) gets a field, which the contract lacks
 - Each site: its buttons' and menu items' labels move from the templates into content and are marked, and its guide gets a limit for each, measured at 360 and 1440 px, since a menu label that wraps breaks a header
 - Open for the epic doc: whether eyebrows follow; an analytics event named by a button's label, which must keep its name when the label changes; a label that names where it goes ("Book on <provider>")
+
+### E67 · Lists on the canvas
+
+`docs/epics/epic-67-lists-on-the-canvas.md`. An owner adds, removes, and moves a list's items where they see them, between a minimum and a maximum its site guide sets (PRD D71). The minimum and the list mark come first; the controls follow E50, which changes the same Editor files.
 
 ### E63 · Banners
 

@@ -167,7 +167,7 @@ export function DraftStatus() {
   if (!pending) return null;
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2 md:flex-nowrap">
       <DraftLabel pending={pending} className="hidden sm:flex" />
       {heldBy ? null : (
         <ConfirmDialog

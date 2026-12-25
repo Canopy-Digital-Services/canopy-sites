@@ -1,7 +1,8 @@
 "use client";
 // UI: see docs/UX_PATTERNS.md for layout and component conventions.
 
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -18,7 +19,16 @@ const getMountedClient = () => true;
 const getMountedServer = () => false;
 
 export function TopNavLayout({ logo, navItems, userMenu, children }: TopNavLayoutProps) {
+  const pathname = usePathname();
+  const menuButton = useRef<HTMLButtonElement>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  // The layout outlives the page, so the drawer has to be told the page changed.
+  const address = `${pathname}?${useSearchParams()}`;
+  const [menuAddress, setMenuAddress] = useState(address);
+  if (menuAddress !== address) {
+    setMenuAddress(address);
+    setMobileMenuOpen(false);
+  }
   const mounted = useSyncExternalStore(subscribeMounted, getMountedClient, getMountedServer);
 
   return (
@@ -36,6 +46,7 @@ export function TopNavLayout({ logo, navItems, userMenu, children }: TopNavLayou
         <div className="ml-auto">
           {navItems ? (
             <Button
+              ref={menuButton}
               variant="ghost"
               size="icon-sm"
               onClick={() => setMobileMenuOpen(true)}
@@ -61,10 +72,23 @@ export function TopNavLayout({ logo, navItems, userMenu, children }: TopNavLayou
       {/* Mobile drawer — deferred to client to keep useId() tree consistent */}
       {mounted && (
         <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
-          <SheetContent side="left" className="w-64 p-6 flex flex-col gap-6">
+          <SheetContent
+            side="left"
+            className="w-64 p-6 flex flex-col gap-6"
+            // The button is outside the Sheet, which would leave focus nowhere.
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              menuButton.current?.focus();
+            }}
+            // A link to the page already showing goes nowhere, so its click closes the drawer.
+            onClick={(e) => {
+              const link = (e.target as Element).closest("a");
+              if (link && !link.target && link.pathname === pathname) setMobileMenuOpen(false);
+            }}
+          >
             <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
             <div className="shrink-0">{logo}</div>
-            <nav className="flex flex-col gap-1">{navItems}</nav>
+            <nav className="flex flex-col gap-1 [&_a]:justify-start">{navItems}</nav>
             <div className="mt-auto pt-4 border-t border-border/50">{userMenu}</div>
           </SheetContent>
         </Sheet>
