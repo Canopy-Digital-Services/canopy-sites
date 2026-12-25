@@ -4,7 +4,7 @@ description: Replace a picture on your site from the Editor or Quick Edit, what 
 icon: ImagePlus
 ---
 
-There are two ways to change a picture on your site: click it in the **Editor**, or send the new one in **Quick Edit** and say where it goes.
+There are two ways to change a picture on your site: click it in the **Editor**, or send the new one in **Quick Edit** and say where it goes. The photos in your site's gallery are in **Images**: see [Your images](./images.md).
 
 ## Replacing a picture in the Editor
 
@@ -48,7 +48,7 @@ A small picture looks blurry when the page shows it large. If yours is a little 
 
 ## Where a photo can go
 
-A photo can replace a picture your site already has a place for, such as a person's photo. For anywhere else, such as a logo, Quick Edit writes a request to Michael for you to send.
+A photo can replace a picture your site already has a place for, such as a person's photo, or be added to your site's gallery. For anywhere else, such as a logo, Quick Edit writes a request to Michael for you to send.
 
 ## Describing the photo
 

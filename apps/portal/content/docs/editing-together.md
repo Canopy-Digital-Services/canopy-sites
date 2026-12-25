@@ -14,14 +14,14 @@ To take someone off the account, ask the same way. They're signed out and can no
 
 ## One person edits at a time
 
-The site becomes yours to edit when you start a change: opening a piece of text in the **Editor**, or sending a message in **Quick Edit**. Having a page open doesn't hold the site.
+The site becomes yours to edit when you start a change: opening a piece of text in the **Editor**, sending a message in **Quick Edit**, or changing a photo in **Images**. Having a page open doesn't hold the site.
 
-While you're editing, everyone else sees who has the site, for example "Jane Doe is currently making edits". It shows in place of the Quick Edit chat, and over the site in the Editor. They can still open **Preview** to see what you've changed, and Forms and Stats work as usual.
+While you're editing, everyone else sees who has the site, for example "Jane Doe is currently making edits". It shows in place of the Quick Edit chat, over the site in the Editor, and above the photos in Images. They can still open **Preview** to see what you've changed, and Forms and Stats work as usual.
 
 The site is free for the next person when you:
 
 - **Publish** or **Discard** your changes
-- leave Quick Edit, the Editor, and Preview for about a minute and a half
+- leave Quick Edit, the Editor, Images, and Preview for about a minute and a half
 - go ten minutes without typing or clicking on those pages
 
 The next person's page opens up by itself within half a minute. There's nothing to reload.

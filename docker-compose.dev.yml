@@ -31,6 +31,7 @@ services:
       NEXTAUTH_URL: "http://forms.localhost:3006"
       NEXT_PUBLIC_APP_URL: "http://forms.localhost:3006"
       SITES_URL: "http://localhost:3006"
+      STAGING_URL: "http://staging.localhost:3006"
       
       # SMTP (Migadu or other)
       SMTP_HOST: "${SMTP_HOST}"

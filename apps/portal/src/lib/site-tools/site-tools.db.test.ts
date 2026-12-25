@@ -25,6 +25,7 @@ vi.mock("@/lib/builder-client", async () => {
   const actual = await vi.importActual<typeof import("@/lib/builder-client")>("@/lib/builder-client");
   return {
     ...actual,
+    builderConfigured: () => true,
     fetchContent: vi.fn(async () => ({ commit: builder.commit, content: structuredClone(builder.content), guide: builder.guide, contractVersion: "0.2.0" })),
     requestPreview: vi.fn(async (_site, buildId: string, ops: unknown[], baseCommit: string) => {
       builder.previews.push({ buildId, ops, baseCommit });

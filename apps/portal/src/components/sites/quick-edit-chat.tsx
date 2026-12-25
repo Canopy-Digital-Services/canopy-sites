@@ -15,6 +15,7 @@ import { AttachedPhotos, AttachPhotoButton, imageFiles, SentPhotos, usePhotos, t
 import { PreviewButton } from "@/components/sites/preview-button";
 import { useSiteHold } from "@/components/sites/site-hold";
 import type { RestoredTurn } from "@/lib/quick-edit/conversation";
+import { PHOTOS_PER_MESSAGE } from "@/lib/site-media/upload";
 import { cn } from "@/lib/utils";
 
 /** `photoNames` stands for the photos of a message that was put back: the browser's copies went with the page they were picked on. */
@@ -103,7 +104,7 @@ export function QuickEditChat({
   const { refused } = useSiteHold();
   const { messages, setMessages, conversationId, setConversationId, draft, setDraft, isPending, startTransition, seqRef, formRef } = chat;
   const endRef = useRef<HTMLDivElement>(null);
-  const attached = usePhotos(refused);
+  const attached = usePhotos({ limit: PHOTOS_PER_MESSAGE, overLimit: `Send ${PHOTOS_PER_MESSAGE} photos at a time, at most.`, onRefused: refused });
   // Quick Edit's own page before the first message: examples and the illustration.
   const empty = messages.length === 0 && !newForm;
   const begun = messages.some((m) => m.role === "owner");
@@ -119,7 +120,8 @@ export function QuickEditChat({
     const message = text.trim();
     // A photo still on its way goes with the message once it has arrived.
     if (isPending || attached.sending || (!message && attached.photos.length === 0)) return;
-    const photos = attached.take();
+    const photos = attached.ready;
+    attached.settle([]);
     // What was said first stays with the chat, whichever button opens it next; the server keeps it the same way.
     const first: ChatMessage[] = opening && !begun ? [{ id: ++seqRef.current, role: "assistant", text: opening }] : [];
     const asked = ++seqRef.current;
@@ -128,7 +130,7 @@ export function QuickEditChat({
     setMessages((m) => [...first, ...m, { id: asked, role: "owner", text: message, photos }]);
     setDraft("");
     startTransition(async () => {
-      const result = await sendQuickEdit({ conversationId, message, photoIds: photos.map((p) => p.id as string), newForm, form });
+      const result = await sendQuickEdit({ conversationId, message, photoIds: photos.map((p) => p.sent.id), newForm, form });
       if ("error" in result) {
         formRef.current ??= form;
         setMessages((m) => [...m, { id: ++seqRef.current, role: "assistant", text: result.error }]);

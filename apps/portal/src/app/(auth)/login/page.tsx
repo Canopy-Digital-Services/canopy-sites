@@ -18,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ownPath } from "@/lib/own-path";
 import { signInAction } from "@/actions/auth";
 
 export default function LoginPage() {
@@ -80,6 +81,12 @@ export default function LoginPage() {
         if (result.homeUrl) setHomeUrl(result.homeUrl);
         else setServerError(result.error);
       } else {
+        const back = ownPath(searchParams.get("back"));
+        if (back) {
+          // A full load: signed in, this page's layout is already on its way home.
+          window.location.assign(back);
+          return;
+        }
         router.push("/");
         router.refresh();
       }

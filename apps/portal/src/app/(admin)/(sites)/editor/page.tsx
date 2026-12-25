@@ -9,6 +9,7 @@ import { liveSite } from "@/lib/site-live";
 import { PageContent } from "@/components/patterns/page-content";
 import { PageHeader } from "@/components/patterns/page-header";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { NotLiveYet } from "@/components/sites/not-live-yet";
 import { BehindGlass, SiteHoldProvider } from "@/components/sites/site-hold";
 import { CanvasEditor, type CanvasPage } from "./canvas-editor";
 
@@ -28,6 +29,7 @@ export default async function EditorPage() {
   const header = <PageHeader title="Editor" />;
 
   const live = site ? liveSite(site) : null;
+  if (site && !live) return <NotLiveYet title="Editor" siteId={site.id} />;
   if (!site || !live || !builderConfigured()) {
     return (
       <PageContent width="wide">
@@ -57,7 +59,7 @@ export default async function EditorPage() {
 
   // Who has the site as the page renders (PRD D64). Opening the page takes nothing: the site
   // becomes this person's when they open a field.
-  const editing = (await getSiteEditing(accountId, session.user.id)) ?? { by: null, marker: "", hasDraft: false, draftBy: null, draftSummary: null };
+  const editing = await getSiteEditing(accountId, session.user.id);
   const content = view.content as { pages?: Page[]; announcements?: Announcement[] };
   const pages: CanvasPage[] = (content.pages ?? []).map((p) => ({
     path: p.path.replace(/\/$/, "") || "/",

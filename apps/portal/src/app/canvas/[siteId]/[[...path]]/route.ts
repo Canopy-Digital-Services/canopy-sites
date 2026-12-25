@@ -5,6 +5,7 @@ import { draftBuildIds, previewableSite } from "@/lib/site-tools";
 import { draftImages } from "@/lib/site-media/draft-assets";
 import { appUrlFor } from "@/lib/product";
 import { canvasBridge } from "@/lib/canvas-bridge";
+import { beforeBodyEnd, escapeAttr } from "@/lib/site-html";
 import { liveSite, liveUrl } from "@/lib/site-live";
 
 /**
@@ -28,7 +29,6 @@ import { liveSite, liveUrl } from "@/lib/site-live";
 
 const SANDBOX = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms";
 const isHtml = (res: Response) => Boolean(res.headers.get("content-type")?.startsWith("text/html"));
-const escapeAttr = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
 function headers(build: string | null) {
   return new Headers({
@@ -87,6 +87,5 @@ export async function GET(request: Request, { params }: { params: Promise<{ site
   const head = `<base href="${escapeAttr(liveUrl(live, page))}"><script>document.documentElement.setAttribute("${flag}","")</script>`;
   const bridge = canvasBridge(mode);
   html = /<head(\s[^>]*)?>/i.test(html) ? html.replace(/<head(\s[^>]*)?>/i, (m) => m + head) : head + html;
-  html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, (m) => bridge + m) : html + bridge;
-  return new NextResponse(html, { status, headers: headers(build) });
+  return new NextResponse(beforeBodyEnd(html, bridge), { status, headers: headers(build) });
 }

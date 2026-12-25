@@ -3,22 +3,23 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChartLine, ClipboardList, LayoutTemplate, Lightbulb, type LucideIcon } from "lucide-react";
+import { ChartLine, ClipboardList, Images, LayoutTemplate, Lightbulb, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SITES_TABS, sitesTabOf, type SitesTabId } from "@/lib/sites-tabs";
 
 const ICONS: Record<SitesTabId, LucideIcon> = {
   "quick-edit": Lightbulb,
   editor: LayoutTemplate,
+  images: Images,
   forms: ClipboardList,
   stats: ChartLine,
 };
 
-/** Top-nav items for accounts with Canopy Sites. */
-export function SitesNav() {
+/** Top-nav items for accounts with Canopy Sites: the account's tabs, which the layout works out with `sitesTabsFor`. */
+export function SitesNav({ tabs }: { tabs: readonly SitesTabId[] }) {
   const current = sitesTabOf(usePathname());
 
-  return SITES_TABS.map(({ id, href, label }) => {
+  return SITES_TABS.filter(({ id }) => tabs.includes(id)).map(({ id, href, label }) => {
     const Icon = ICONS[id];
     const active = id === current;
     return (
@@ -29,7 +30,8 @@ export function SitesNav() {
         size="sm"
       >
         <Link href={href} aria-current={active ? "page" : undefined}>
-          <Icon className="mr-2 h-4 w-4" />
+          {/* On a tablet's bar the labels need the icons' room; the phone's drawer has both. */}
+          <Icon className="mr-2 h-4 w-4 md:hidden lg:block" />
           {label}
         </Link>
       </Button>

@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "embed:build": "node embed/esbuild.config.mjs",
+    "staging-bar:build": "tsx scripts/staging-bar-look.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "postdb:migrate": "prisma generate",
@@ -55,6 +56,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@tailwindcss/node": "^4.1.18",
     "@tailwindcss/postcss": "^4",
     "@types/bcrypt": "^6.0.0",
     "@types/node": "^24.19.4",
@@ -64,6 +66,7 @@
     "esbuild": "^0.27.2",
     "eslint": "^9",
     "eslint-config-next": "^16.1.4",
+    "postcss": "^8.5.34",
     "prisma": "^7.10.1",
     "tailwindcss": "^4",
     "tsx": "^4.21.0",

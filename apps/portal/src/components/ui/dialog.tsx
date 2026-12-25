@@ -50,9 +50,12 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  fullOnPhone = false,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
+  /** The whole screen below `sm`, for a dialog with photos to look at. */
+  fullOnPhone?: boolean
 }) {
   return (
     <DialogPortal data-slot="dialog-portal">
@@ -63,6 +66,8 @@ function DialogContent({
           // Motion matches the flow vocabulary in globals.css: rise from below
           // and settle with a slight overshoot on open, accelerate away on close.
           "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-bottom-12 data-[state=closed]:slide-out-to-bottom-4 data-[state=open]:duration-[var(--duration-flow-in)] data-[state=closed]:duration-[var(--duration-flow-out)] data-[state=open]:ease-[var(--ease-flow-in)] data-[state=closed]:ease-[var(--ease-flow-out)] fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 shadow-lg outline-none sm:max-w-lg",
+          fullOnPhone &&
+            "max-sm:inset-0 max-sm:h-dvh max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0 max-sm:p-4",
           className
         )}
         {...props}

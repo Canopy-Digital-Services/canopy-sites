@@ -38,7 +38,7 @@ export function estimateCostUsd(model: string, usage: Usage): number {
   return (usage.input * i + usage.output * o + usage.cacheRead * r + usage.cacheWrite * w) / 1_000_000;
 }
 
-interface Usage {
+export interface Usage {
   input: number;
   output: number;
   cacheRead: number;
@@ -48,7 +48,8 @@ interface Usage {
 export class QuickEditError extends Error {}
 
 let client: Anthropic | null = null;
-function anthropic() {
+/** The Claude API on Quick Edit's key, for what else the portal asks a model. */
+export function anthropic() {
   if (!process.env.ANTHROPIC_API_KEY) throw new QuickEditError("Quick edit isn't set up in this environment yet.");
   client ??= new Anthropic();
   return client;
@@ -169,7 +170,7 @@ type StoredPhoto = { type: "image"; source: { type: "site_media"; id: string } }
 const isStoredPhoto = (block: unknown): block is StoredPhoto =>
   (block as StoredPhoto)?.type === "image" && (block as StoredPhoto).source?.type === "site_media" && typeof (block as StoredPhoto).source.id === "string";
 
-const imageBlock = (view: Buffer): Anthropic.ImageBlockParam => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: view.toString("base64") } });
+export const imageBlock = (view: Buffer): Anthropic.ImageBlockParam => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: view.toString("base64") } });
 
 async function hydrate(siteId: string, history: Anthropic.MessageParam[]): Promise<Anthropic.MessageParam[]> {
   const ids = history.flatMap((m) => (Array.isArray(m.content) ? (m.content as unknown[]).filter(isStoredPhoto).map((b) => b.source.id) : []));
