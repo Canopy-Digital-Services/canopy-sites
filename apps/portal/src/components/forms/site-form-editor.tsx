@@ -72,9 +72,11 @@ export function SiteFormEditor({
   const preview = <FormPreview form={definition} mode="embed" />;
 
   return (
-    <div className="flex h-[calc(100dvh-3.5rem)] flex-col">
-      <div className="shrink-0 px-4 pt-4 md:px-8 md:pt-6">
-        <div className="mx-auto max-w-5xl">
+    // The window less the top bar and the footer, so only the columns scroll.
+    <div className="flex h-[calc(100dvh-6.5rem)] flex-col">
+      <div className="shrink-0">
+        {/* As wide as EditorSplit's two columns. */}
+        <div className="mx-auto max-w-[1288px] px-4 pt-4 md:px-8 md:pt-6 lg:pb-4">
           <PageHeader
             title={title}
             backHref="/forms"
@@ -102,7 +104,7 @@ export function SiteFormEditor({
                   {(box) => <Input {...box} value={form.title} onChange={(e) => set({ title: e.target.value })} />}
                 </Box>
                 {fixed && initial.description === undefined ? null : (
-                  <Box label="Description (optional)" problem={problems.description}>
+                  <Box label="Description" problem={problems.description}>
                     {(box) => <Textarea {...box} rows={3} value={form.description ?? ""} onChange={(e) => set({ description: e.target.value })} />}
                   </Box>
                 )}
@@ -126,18 +128,21 @@ export function SiteFormEditor({
             {fixed && initial.thanks === undefined ? null : (
               <Card>
                 <CardHeader>
-                  <CardTitle>Submissions</CardTitle>
+                  <CardTitle className="flex items-baseline gap-2">
+                    Submissions
+                    <span className="text-sm font-normal tracking-normal text-muted-foreground">(Optional)</span>
+                  </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <Box label="Thank-you message (optional)" problem={problems.thanks}>
+                  <Box label="Thank-you message" problem={problems.thanks}>
                     {(box) => <Textarea {...box} rows={2} value={form.thanks ?? ""} onChange={(e) => set({ thanks: e.target.value })} />}
                   </Box>
                   {fixed ? null : (
                     <div className="grid gap-4 sm:grid-cols-2">
-                      <Box label="Last day (optional)" problem={problems.closesOn}>
+                      <Box label="Last day" problem={problems.closesOn}>
                         {(box) => <Input {...box} type="date" value={form.closesOn ?? ""} onChange={(e) => set({ closesOn: e.target.value || undefined })} />}
                       </Box>
-                      <Box label="Most submissions (optional)" problem={problems.places}>
+                      <Box label="Submission limit" problem={problems.places}>
                         {(box) => (
                           <Input
                             {...box}

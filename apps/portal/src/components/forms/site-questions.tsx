@@ -10,7 +10,6 @@ import type { FieldState } from "@/components/forms/form-context";
 import { AddFieldRow, FieldRow, type RowRules } from "@/components/forms/field-row";
 import { SortableList } from "@/components/ui/sortable-list";
 import { choiceList } from "../../../embed/src/choices";
-import { defaultLabel } from "@/lib/field-rules";
 import { newQuestion, questionPart, tidyForm, type Problems } from "@/lib/site-forms/editing";
 import { FIELD_TYPES, optionsOf, questionType } from "@/lib/site-forms/questions";
 import { QUESTIONS_PER_FORM } from "@/lib/site-tools/forms";
@@ -119,7 +118,7 @@ export function SiteQuestions({
       )}
       {deleting ? (
         <ConfirmDialog
-          title={`Delete “${deleting.label.trim() || defaultLabel(FIELD_TYPES[deleting.type])}”?`}
+          title="Delete question?"
           description={asked.includes(deleting.id) ? "Answers it already got stay with their submissions." : undefined}
           destructive
           onConfirm={() => onChange((all) => all.filter((q) => q.id !== deleting.id))}
