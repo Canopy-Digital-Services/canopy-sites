@@ -18,7 +18,7 @@ Phase 3  Editor                       [this repo]         E33, E38              
 Phase 4  Production on nginx          [webber]             E36                        (after the MVP; both boxes keep serving, PRD D57)
 Phase 5  Client 1                     [its repo]           E40                        (its claim is in the MVP)
 Phase 6  Site kit                     [site-kit, starter]  E41                        (before the next client site)
-Phase 7  New client builds            [webber, this repo]  E43 → E44, E45             (before the next site built from scratch)
+Phase 7  New client builds            [webber, this repo]  E43 → E44, E45, E68        (before the next site built from scratch; E68's place to decide)
 Phase 8  Launch readiness             [this repo, webber]  E65                        (after the MVP; alert mail shipped in 5.30.0)
 Phase 9  The suite                    [this repo]          E50 → E51, E55, E56 → E57, E63, E67, E52   (Services now, then button and menu text; after the MVP: the tab for images, Events, E55 past its first step; Banners, its place to decide; Booking when a client needs it)
 Phase 10 Keeping a site true          [this repo]          E58, E59, E60, E61, E66    (E66 in the MVP; the rest, order to decide)
@@ -56,7 +56,7 @@ Nothing has launched (PRD D51). The MVP is the owners of today's client sites (t
 
 Restore is E58 and holds up no claim: Client 1, the first, is a free customer and a portfolio piece.
 
-**After the MVP:** E36 first, because the nightly rebuild and a feed fetched at build both need the builder to be the one production build; then E50, E51, E41, and E43 to E45. E56 is built now, ahead of E55's later steps, whose place is to decide. E52 waits for a client who needs it (PRD D55). E62 is after the MVP too, its place among these to decide.
+**After the MVP:** E36 first, because the nightly rebuild and a feed fetched at build both need the builder to be the one production build; then E50, E51, E41, and E43 to E45. E56 is built now, ahead of E55's later steps, whose place is to decide. E52 waits for a client who needs it (PRD D55). E62 and E68 are after the MVP too, their places among these to decide.
 
 **Fallback** (PRD D6): if the builder and nginx model is abandoned, Coolify keeps building each site from GitHub on push, the builder serves preview only, publish stays a commit to `main`, and only E36 is dropped. Record the choice in the PRD if taken.
 
@@ -174,6 +174,16 @@ Goal: a site's form is part of the site (PRD D68): written with its pages, in it
 - **Next, canopyds.com's two forms, then the test site's**: each gets its entry, a component that draws it at build, and the page for forms the owner makes, and its embed goes. The contact form keeps its row and its responses, taking the site and the key `contact`; a month after its page changes, its row stops answering the embed. The component and its script are a copy in each site until the site kit (E41) holds them.
 - A site with a server (D62) has D53's slot with another provider, not this.
 - Acceptance: a site from the starter with a form in its content, once linked, serves a working form whose submissions land in the client's account, with no commit after linking and no request to the portal until a visitor sends.
+
+### E68 · Comments on the page
+
+Goal: a client points at the thing they mean and writes a comment there, as in Figma or Claude's design canvas, and Canopy answers in the same place. Asked for by Michael 2026-12-24, not designed.
+
+- Today Request a change (E43) sends one message about a whole page, with the page and the commit. A comment adds the place: a pin on an element of the staged page, a thread under it with Canopy's replies, and a way to mark it done.
+- It extends requests (D34) rather than adding a second inbox beside them.
+- To decide: whether comments are on the staged site only or on the Editor's canvas too; what a pin does when Update changes or removes the element it was on; who sees whose comments; whether Approve waits for open ones; how placing a pin works on a phone.
+- The staging host knows its visitor by the link's cookie alone, and an answer is signed in to on the portal (E43). Writing on the page itself needs a sign-in that reaches it, without giving the site's own scripts the portal's session.
+- Acceptance: a client opens the staged site, comments on two things on a page, and sees Canopy's reply where they left each one; Canopy sees which element each is about, and marks one done.
 
 ---
 
