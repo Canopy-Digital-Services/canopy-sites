@@ -153,7 +153,9 @@ With `asChild`, put props on the element itself. A wrapper component breaks ref 
 <TooltipTrigger asChild><DragHandle dragHandleProps={…} /></TooltipTrigger>      // breaks
 ```
 
-**A disabled main button says what unlocks it, in its own label**: the next step in two to four words ("Choose photos first"), then what it is waiting for ("Sending 2 photos…"), then what it will do ("Add 2 photos"). Nothing is added around it. A tooltip needs a hover, so on a phone it never shows and the owner has only a grey button. The label has to be readable, which the usual half opacity isn't: add `disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100`. Reference: `addLabel` in [add-photos.tsx](src/components/sites/add-photos.tsx). Three exceptions:
+**A main button with nothing to do yet isn't shown.** In a dialog that starts empty it appears with the first change: Add photos has only Cancel until a photo is picked (Michael, 2026-12-25).
+
+**A main button that is there but has to wait says why, in its own label**, in two to four words: what it is waiting for ("Sending 2 photos…"), then what it will do ("Add 2 photos"). Nothing is added around it. A tooltip needs a hover, so on a phone it never shows and the owner has only a grey button. The label has to be readable, which the usual half opacity isn't: add `disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100`. Reference: `addLabel` in [add-photos.tsx](src/components/sites/add-photos.tsx). Three exceptions:
 
 - An icon button has no room for it.
 - The reason is already beside the button, such as an error under its field.

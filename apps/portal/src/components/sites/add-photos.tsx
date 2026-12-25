@@ -8,11 +8,11 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { cn } from "@/lib/utils";
 import { AttachedPhotos, PhotoInput, type usePhotos } from "./photo-attach";
 
-/** What Add says: the photos it adds, or what it waits for while it is disabled (docs/UX_PATTERNS.md, "Disabled buttons"). */
-export function addLabel({ ready, sending, full }: { ready: number; sending: number; full: boolean }): string {
+/** What Add says: the photos it adds, or that they are still on their way. Null with none to add, and then there is no Add (docs/UX_PATTERNS.md, section 6). */
+export function addLabel(ready: number, sending: number): string | null {
   if (sending > 0) return sending === 1 ? "Sending photo…" : `Sending ${sending} photos…`;
   if (ready > 0) return ready === 1 ? "Add photo" : `Add ${ready} photos`;
-  return full ? "Remove a photo first" : "Choose photos first";
+  return null;
 }
 
 /**
@@ -46,9 +46,8 @@ export function AddPhotos({
   children?: React.ReactNode;
 }) {
   const input = useRef<HTMLInputElement>(null);
-  const full = max !== null && count >= max;
-  const ready = attached.ready.length;
   const sending = attached.photos.filter((p) => !p.error && !p.sent).length;
+  const label = addLabel(attached.ready.length, sending);
 
   return (
     <Dialog open onOpenChange={(open) => (open || adding ? undefined : onClose())}>
@@ -63,7 +62,7 @@ export function AddPhotos({
           <DialogTitle>Add photos</DialogTitle>
           <span className="text-sm text-muted-foreground">{max === null ? count : `${count} of ${max}`}</span>
         </DialogHeader>
-        {!full ? (
+        {max === null || count < max ? (
           <div className={cn("flex shrink-0 justify-center rounded-md bg-muted p-8", over && "ring-2 ring-primary")}>
             <PhotoInput ref={input} multiple onFiles={onFiles} />
             <Button variant="outline" disabled={adding} onClick={() => input.current?.click()}>
@@ -71,7 +70,9 @@ export function AddPhotos({
               Choose photos
             </Button>
           </div>
-        ) : null}
+        ) : (
+          <p className="shrink-0 rounded-md bg-muted p-8 text-center text-sm text-muted-foreground">Remove a photo to add another.</p>
+        )}
         <AttachedPhotos
           photos={attached.photos}
           large
@@ -84,13 +85,11 @@ export function AddPhotos({
           <Button variant="outline" disabled={adding} onClick={onClose}>
             Cancel
           </Button>
-          <Button
-            className="disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
-            disabled={adding || sending > 0 || ready === 0}
-            onClick={onAdd}
-          >
-            {addLabel({ ready, sending, full })}
-          </Button>
+          {label ? (
+            <Button className="disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100" disabled={adding || sending > 0} onClick={onAdd}>
+              {label}
+            </Button>
+          ) : null}
         </DialogFooter>
         {children}
       </DialogContent>
