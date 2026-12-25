@@ -9,8 +9,11 @@ import { LastRead } from "@/components/sites/last-read";
 import { SiteHoldProvider } from "@/components/sites/site-hold";
 import { getCurrentAccountId, requireAuth } from "@/lib/auth-utils";
 import { builderConfigured } from "@/lib/builder-client";
+import { getAccountOwnerEmail } from "@/lib/data-access/memberships";
 import { getAccountSite } from "@/lib/data-access/sites";
+import { prisma } from "@/lib/db";
 import { openChat } from "@/lib/quick-edit/conversation";
+import { formEmails } from "@/lib/site-forms/emails";
 import { getDraftView, getEditorChanges, getSiteEditing, ToolError } from "@/lib/site-tools";
 import { BUILDER_FAILED } from "@/lib/site-tools/builder-failure";
 import { formsIn } from "@/lib/site-tools/forms";
@@ -39,18 +42,28 @@ export default async function EditFormPage({ params }: { params: Promise<{ key: 
     );
   }
   // Removed, here or by someone else: the list says what there is.
-  if (!result.form) redirect("/forms");
+  if (!result.form || !result.emails) redirect("/forms");
 
-  const [changes, editing, chat] = await Promise.all([
+  const [changes, editing, chat, ownerEmail] = await Promise.all([
     getEditorChanges(accountId, session.user.id),
     getSiteEditing(accountId, session.user.id),
     openChat(accountId, session.user.id, "NEW_FORM"),
+    getAccountOwnerEmail(accountId),
   ]);
   return (
     <LastRead read>
       <SiteHoldProvider initial={editing}>
         <FormsChat siteId={site.id} pending={changes.pending} restored={chat}>
-          <SiteFormEditor key={key} siteId={site.id} initial={result.form} readAt={result.readAt} asked={result.asked} services={result.services} />
+          <SiteFormEditor
+            key={key}
+            siteId={site.id}
+            initial={result.form}
+            readAt={result.readAt}
+            rowId={result.rowId}
+            services={result.services}
+            emails={result.emails}
+            ownerEmail={ownerEmail ?? ""}
+          />
         </FormsChat>
       </SiteHoldProvider>
     </LastRead>
@@ -61,11 +74,19 @@ async function readForm(accountId: string, siteId: string, key: string) {
   // Taken before the draft is read: a save after this may not be in it.
   const readAt = Date.now();
   try {
-    const { content, published } = await getDraftView(accountId, siteId);
+    const { content } = await getDraftView(accountId, siteId);
+    const form = formsIn(content).find((f) => f.id === key);
+    const [emails, row] = form
+      ? await Promise.all([
+          formEmails(accountId, key),
+          prisma.form.findUnique({ where: { siteId_key: { siteId, key } }, select: { id: true } }),
+        ])
+      : [null, null];
     return {
       readAt,
-      form: formsIn(content).find((f) => f.id === key),
-      asked: formsIn(published).find((f) => f.id === key)?.questions.map((q) => q.id) ?? [],
+      form,
+      emails,
+      rowId: row?.id ?? null,
       services: [...new Set([...serviceIndex((content.services ?? []) as Category[]).values()].map((s) => s.name))],
     };
   } catch (err) {

@@ -5,11 +5,13 @@
 import { useState } from "react";
 import type { Question, SiteForm } from "@canopy/site-contract";
 import type { FieldType } from "@prisma/client";
-import { ConfirmDialog } from "@/components/confirm-dialog";
-import type { FieldState } from "@/components/forms/form-context";
+import { DeleteFieldDialog } from "@/components/delete-field-dialog";
+import type { FieldState, PreviewFocus } from "@/components/forms/form-context";
 import { AddFieldRow, FieldRow, type RowRules } from "@/components/forms/field-row";
+import { useFieldFocus } from "@/components/forms/use-field-focus";
 import { SortableList } from "@/components/ui/sortable-list";
 import { choiceList } from "../../../embed/src/choices";
+import { defaultLabel } from "@/lib/field-rules";
 import { newQuestion, questionPart, tidyForm, type Problems } from "@/lib/site-forms/editing";
 import { FIELD_TYPES, optionsOf, questionType } from "@/lib/site-forms/questions";
 import { QUESTIONS_PER_FORM } from "@/lib/site-tools/forms";
@@ -47,14 +49,20 @@ const patched = (q: Question, patch: Partial<FieldState>): Question => ({
 export function SiteQuestions({
   form,
   problems,
-  asked,
+  rowId,
   onChange,
+  onClose,
+  onFocus,
 }: {
   form: SiteForm;
   problems: Problems;
-  /** The questions the published form asks, by id: they may have answers. */
-  asked: string[];
+  /** The form's submissions are kept under this id; null when it has never been live. */
+  rowId: string | null;
   onChange: (edit: (questions: Question[]) => Question[]) => void;
+  /** The open question closed. */
+  onClose: () => void;
+  /** What the preview marks. Keep it stable. */
+  onFocus: (focus: PreviewFocus) => void;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   /** The question just added, which opens with its label ready to type over. */
@@ -62,6 +70,7 @@ export function SiteQuestions({
   const [deleting, setDeleting] = useState<Question | null>(null);
   const fixed = form.madeByCanopy === true;
   const { questions } = form;
+  const focusPart = useFieldFocus(openId, onFocus);
 
   /** One row closes for another, or for none, and shows its options as they save. */
   const show = (id: string | null) => {
@@ -72,6 +81,7 @@ export function SiteQuestions({
     }
     setOpenId(id);
     setNamingId(null);
+    if (closing) onClose();
   };
 
   const add = (type: FieldType) => {
@@ -94,6 +104,7 @@ export function SiteQuestions({
       dragHandleProps={drag}
       onToggle={() => show(openId === q.id ? null : q.id)}
       onChange={(patch) => onChange((all) => all.map((was) => (was.id === q.id ? patched(was, patch) : was)))}
+      onFocusPart={(part) => focusPart(q.id, part)}
       // A form asks at least one.
       onDelete={fixed || questions.length === 1 ? undefined : () => setDeleting(q)}
     />
@@ -117,12 +128,19 @@ export function SiteQuestions({
         </div>
       )}
       {deleting ? (
-        <ConfirmDialog
-          title="Delete question?"
-          description={asked.includes(deleting.id) ? "Answers it already got stay with their submissions." : undefined}
-          destructive
-          onConfirm={() => onChange((all) => all.filter((q) => q.id !== deleting.id))}
-          onClose={() => setDeleting(null)}
+        <DeleteFieldDialog
+          open
+          onOpenChange={(open) => !open && setDeleting(null)}
+          formId={rowId}
+          fieldName={deleting.id}
+          fieldLabel={deleting.label.trim() || defaultLabel(FIELD_TYPES[deleting.type])}
+          noun="question"
+          keepsData
+          onConfirm={() => {
+            onChange((all) => all.filter((q) => q.id !== deleting.id));
+            if (openId === deleting.id) setOpenId(null);
+            setDeleting(null);
+          }}
         />
       ) : null}
     </div>

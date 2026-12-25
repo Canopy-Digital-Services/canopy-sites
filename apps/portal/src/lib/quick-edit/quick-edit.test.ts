@@ -74,7 +74,8 @@ describe("a chat opened to make a form", () => {
 });
 
 describe("a form's result", () => {
-  const emails = { title: "Saturday Ride", people: [{ email: "ana@shop.example", name: "Ana", confirmed: true }, { email: "pat@shop.example", name: null, confirmed: false }] };
+  const settings = { emailNotificationsEnabled: true, emailIncludeResponses: true, notifyEmails: ["ana@shop.example", "pat@shop.example"] };
+  const emails = { title: "Saturday Ride", settings, people: [{ email: "ana@shop.example", name: "Ana", confirmed: true }, { email: "pat@shop.example", name: null, confirmed: false }] };
 
   it("gives a new form's address, and who is emailed for the model to check with the owner", () => {
     const text = proposalResult({ summary: "A form", changes: [], warnings: [], forms: [{ title: "Saturday Ride", url: "https://shop.example/forms/ride", emails }] });

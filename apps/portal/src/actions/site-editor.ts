@@ -28,6 +28,7 @@ import { QuickEditError, runQuickEdit, type QuickEditScope } from "@/lib/quick-e
 import { writeAltText } from "@/lib/quick-edit/alt-text";
 import { requireId, requireIds } from "@/lib/ids";
 import { photosForModel, uploadRef } from "@/lib/site-tools/media";
+import { formEmails, type FormEmails, type NotifySettings } from "@/lib/site-forms/emails";
 import { formsIn } from "@/lib/site-tools/forms";
 import { photoListAt, type ListPhoto } from "@/lib/site-tools/photo-lists";
 import { dismissHelpRequest, sendHelpRequest, type HelpRequestView } from "@/lib/site-tools/help-requests";
@@ -426,6 +427,20 @@ export async function saveForm(input: {
       marker: await getSiteMarker(ctx.accountId),
       buildError: result.buildError,
     };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+/** Who a site's form emails, from its edit page. It isn't the site's content: it changes at once, with nothing to publish. */
+export async function saveFormEmails(input: { formId: string } & NotifySettings): Promise<Result<{ emails: FormEmails }>> {
+  try {
+    const ctx = await context("EDITOR");
+    const emails = await formEmails(ctx.accountId, requireId(input?.formId, "formId"), Array.isArray(input.notifyEmails) ? input.notifyEmails : [], {
+      emailNotificationsEnabled: input.emailNotificationsEnabled === true,
+      emailIncludeResponses: input.emailIncludeResponses === true,
+    });
+    return { success: true, emails };
   } catch (err) {
     return failure(err);
   }

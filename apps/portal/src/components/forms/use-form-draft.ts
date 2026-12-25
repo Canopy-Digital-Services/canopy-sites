@@ -118,12 +118,12 @@ export function useFormDraft({ siteId, initial, readAt }: { siteId: string; init
     }
   }, [refused, router, siteId, take, wrote]);
 
-  const schedule = useRef(() => {});
+  const schedule = useRef<(delay?: number) => void>(() => {});
   useEffect(() => {
-    schedule.current = () => {
+    schedule.current = (delay = SAVE_DELAY_MS) => {
       const p = page.current;
       clearTimeout(p.timer);
-      p.timer = setTimeout(() => void save(), Math.max(SAVE_DELAY_MS, p.sentAt + SAVE_GAP_MS - Date.now()));
+      p.timer = setTimeout(() => void save(), Math.max(delay, p.sentAt + SAVE_GAP_MS - Date.now()));
     };
   }, [save]);
 
@@ -181,5 +181,10 @@ export function useFormDraft({ siteId, initial, readAt }: { siteId: string; init
     };
   }, [save]);
 
-  return { form, problems: problemsOf(form, turned), status, change, saveNow: save };
+  /** At once, unless a save has just gone in: a question closed, a section left. */
+  const saveSoon = useCallback(() => {
+    if (page.current.waiting) schedule.current(0);
+  }, []);
+
+  return { form, problems: problemsOf(form, turned), status, change, saveNow: save, saveSoon };
 }

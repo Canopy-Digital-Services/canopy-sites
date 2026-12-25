@@ -25,7 +25,7 @@ vi.mock("@/lib/builder-client", async () => ({
   requestPreview: vi.fn(async (_site, buildId: string) => ({ id: buildId, status: "queued" })),
 }));
 
-const { saveForm } = await import("./site-editor");
+const { saveForm, saveFormEmails } = await import("./site-editor");
 const { formOps } = await import("@/lib/site-forms/editing");
 
 async function owner() {
@@ -83,4 +83,24 @@ it("reaches only the form it names, and waits while someone else has the draft",
   expect(await save(siteId, OWN, { ...OWN, title: "Mine" })).toHaveProperty("success");
   await signInAs((await createMember(account.id)).id);
   expect(await save(siteId, OWN, { ...OWN, title: "Theirs" })).toHaveProperty("heldBy");
+});
+
+it("saves who a form emails at once, with no change to publish, and says who hasn't confirmed", async () => {
+  const { account, siteId } = await owner();
+  const settings = { emailNotificationsEnabled: true, emailIncludeResponses: false, notifyEmails: [" Pat@Shop.example ", "pat@shop.example"] };
+  expect(await saveFormEmails({ formId: "ride", ...settings })).toMatchObject({
+    success: true,
+    emails: { settings: { ...settings, notifyEmails: ["pat@shop.example"] }, people: [{ email: "pat@shop.example", confirmed: false }] },
+  });
+  expect(await prisma.changeSet.count()).toBe(0);
+
+  // Off keeps the list for when it goes back on.
+  await saveFormEmails({ formId: "ride", ...settings, notifyEmails: ["pat@shop.example"], emailNotificationsEnabled: false });
+  expect(await prisma.form.findUniqueOrThrow({ where: { siteId_key: { siteId, key: "ride" } } })).toMatchObject({
+    accountId: account.id,
+    emailNotificationsEnabled: false,
+    notifyEmails: ["pat@shop.example"],
+  });
+  expect(await saveFormEmails({ formId: "ride", ...settings, notifyEmails: ["nope"] })).toHaveProperty("error");
+  expect(await saveFormEmails({ formId: "not-a-form", ...settings })).toHaveProperty("error");
 });

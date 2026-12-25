@@ -21,7 +21,7 @@ The bell at the top of the page counts what's new across your forms.
 
 Each new submission is emailed to the people on that form's list, with everything the visitor sent. Reply to the email and your answer goes to the visitor.
 
-A new form emails everyone on your account. To add or remove someone, ask in **Quick Edit**. Someone without a login here first gets an email asking them to confirm, and gets no submissions until they do.
+A new form emails everyone on your account. To add or remove someone, edit the form and go to **Submission Settings**, or ask in **Quick Edit**. That change takes effect right away, with nothing to publish. Someone without a login here first gets an email asking them to confirm, and gets no submissions until they do.
 
 You get an email for each of the first 20 submissions in a day. After that, the rest of the day's arrive as one email the next day, saying how many came in to each form.
 
@@ -45,16 +45,16 @@ Click **Export** above the list, then **Export CSV** for a file that opens in a 
 
 ## Changing a form
 
-Click the pencil on a form's card to edit it. Click a question to open it, and the pencil beside its name to reword it. The form is drawn beside your changes as you make them; on a phone, tap **Preview** at the edge of the screen to see it.
+Click the pencil on a form's card to edit it, or **Edit form** above its submissions. There are three sections: **Header**, **Questions**, and **Submission Settings**. The buttons under each one take you to the next. Click a question to open it, and the pencil beside its name to reword it. The form is drawn beside your changes as you make them, with a box around the part you're changing; on a phone, tap **Preview** at the edge of the screen to see it.
 
 On a form you made, you can also:
 
 - Drag questions into order, delete one, or add one with **Add question** at the end of the list. A form can have up to 12.
-- Write your own thank-you message, and set a last day and a limit on submissions.
+- In **Submission Settings**, write your own thank-you message, and set a last day and a limit on submissions.
 
 What kind of answer a question takes stays as it is. To ask for a different kind, add a new question and delete the old one. A question you delete stops being asked, and the answers it already got stay with their submissions.
 
-On a form Canopy built, you can change the wording. To add or remove a question, ask in **Quick Edit** and send the request it writes.
+On a form Canopy built, you can change the wording and who gets emailed. To add or remove a question, ask in **Quick Edit** and send the request it writes.
 
 Your changes save as you go, and go live when you click **Preview** at the top of the page and then **Publish**. For a bigger change, click **Quick Edit** and say what you'd like.
 

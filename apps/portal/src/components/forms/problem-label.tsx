@@ -5,7 +5,7 @@ export function ProblemLabel({ htmlFor, problem, children }: { htmlFor: string; 
   return (
     <div className="flex items-baseline justify-between gap-3">
       <Label htmlFor={htmlFor}>{children}</Label>
-      <span id={`${htmlFor}-problem`} aria-live="polite" className="text-xs text-destructive">
+      <span id={`${htmlFor}-problem`} aria-live="polite" className="text-xs leading-none text-destructive">
         {problem}
       </span>
     </div>

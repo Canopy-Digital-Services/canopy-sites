@@ -24,6 +24,7 @@ describe("showsAsButtons", () => {
     expect(showsAsButtons(list(5, true))).toBe(true);
     expect(showsAsButtons(list(6, true))).toBe(false);
     expect(showsAsButtons(list(7))).toBe(false);
+    expect(showsAsButtons({ ...(list(7) as object), asButtons: true })).toBe(true);
   });
 });
 

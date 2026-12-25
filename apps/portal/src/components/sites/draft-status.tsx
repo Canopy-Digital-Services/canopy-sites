@@ -155,6 +155,12 @@ export function DraftRow() {
   );
 }
 
+/** Preview, for the end of a page that edits the draft. Nothing while there is no draft to preview. */
+export function DraftPreviewButton() {
+  const { pending, siteId } = useContext(DraftContext);
+  return pending && siteId ? <PreviewButton href={`/preview/${siteId}`} building={previewBuilding(pending)} /> : null;
+}
+
 /**
  * Unpublished changes, Preview, and Discard, in the Sites chrome whichever tab
  * made the changes (PRD D38). Preview opens the preview page in a new tab,
