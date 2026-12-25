@@ -153,7 +153,13 @@ With `asChild`, put props on the element itself. A wrapper component breaks ref 
 <TooltipTrigger asChild><DragHandle dragHandleProps={…} /></TooltipTrigger>      // breaks
 ```
 
-**Disabled buttons** skip pointer events, so Radix never fires. Wrap in a focusable span:
+**A disabled main button says what unlocks it, in its own label**: the next step in two to four words ("Choose photos first"), then what it is waiting for ("Sending 2 photos…"), then what it will do ("Add 2 photos"). Nothing is added around it. A tooltip needs a hover, so on a phone it never shows and the owner has only a grey button. The label has to be readable, which the usual half opacity isn't: add `disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100`. Reference: `addLabel` in [add-photos.tsx](src/components/sites/add-photos.tsx). Three exceptions:
+
+- An icon button has no room for it.
+- The reason is already beside the button, such as an error under its field.
+- Several things can be missing at once, as in a form with empty fields: keep the button enabled, and have a click point at what is missing.
+
+**A tooltip on a disabled button** is for one a label can't serve that is used with a mouse, never the only place its reason is given. The button skips pointer events, so Radix never fires. Wrap it in a focusable span:
 
 ```tsx
 <TooltipTrigger asChild>
@@ -163,7 +169,7 @@ With `asChild`, put props on the element itself. A wrapper component breaks ref 
 </TooltipTrigger>
 ```
 
-Only when the disabled state has a reason worth showing. Loading and in-flight states need no tooltip. Reference: [publish-content.tsx](src/components/forms/publish-content.tsx) on a form with no fields, or at the `maxPublishedForms` cap.
+Loading and in-flight states need no tooltip. Existing example, from before the label rule: [publish-content.tsx](src/components/forms/publish-content.tsx) on a form with no fields, or at the `maxPublishedForms` cap.
 
 **On focus, a tooltip opens only when Tab or an arrow key moved focus there.** `TooltipTrigger` in [tooltip.tsx](src/components/ui/tooltip.tsx) goes by the last key pressed, so focus handed back by a list or dialog as it closes (Escape, a pick), or set from code, opens nothing; Radix's own trigger opens on every focus, which named the control the user had just used. Hover is unaffected.
 
