@@ -16,7 +16,7 @@ These are the whole rule set for building or changing UI; `docs/UX_PATTERNS.md` 
 **Never:**
 
 1. Browser native dialogs: `alert()`, `confirm()`, `prompt()`. Use `toast` and `ConfirmDialog`.
-2. Up/Down buttons for reordering. Use `SortableList`.
+2. Up/Down buttons for reordering. Use `SortableList`. The exception is a list on the Editor's canvas, which moves by arrows (PRD D71).
 3. Icon-only buttons without a `Tooltip`.
 4. Array indices as keys for sortable items. Items need stable `id`s.
 5. Wrapping `dragHandleProps` in a component. Apply them to the element directly or refs break.
