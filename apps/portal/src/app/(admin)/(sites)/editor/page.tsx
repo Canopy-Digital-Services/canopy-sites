@@ -5,6 +5,7 @@ import { getAccountSite } from "@/lib/data-access/sites";
 import { builderConfigured } from "@/lib/builder-client";
 import { getDraftView, getSiteEditing, ToolError } from "@/lib/site-tools";
 import { BUILDER_FAILED } from "@/lib/site-tools/builder-failure";
+import { canvasLists } from "@/lib/site-tools/lists";
 import { liveSite } from "@/lib/site-live";
 import { PageContent } from "@/components/patterns/page-content";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -78,6 +79,7 @@ export default async function EditorPage() {
               pages={pages}
               limits={view.guide.limits}
               shapes={view.guide.shapes}
+              lists={canvasLists(view.content, view.guide, view.site)}
               announcements={(content.announcements ?? []).map((a) => ({ id: a.id, startsOn: a.startsOn ?? "", endsOn: a.endsOn ?? "" }))}
             />
           </BehindGlass>

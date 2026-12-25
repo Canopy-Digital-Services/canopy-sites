@@ -135,6 +135,8 @@ Sizes are in [button.tsx](src/components/ui/button.tsx); `default` is deliberate
 
 **On a filled bar.** On a `bg-primary` surface (as of 2026-12 only the preview bar, [preview-bar.ts](src/components/sites/preview-bar.ts), on the preview page and on a staged site) a `default` button disappears into the bar, so the roles turn inside out: `inverse` (white, teal text) is the main action and `inverse-outline` (transparent, white outline and text) the secondary one, Cancel left of the main action as in a dialog footer. Each keeps its own disabled look, a faint white tint with dimmed text: the shared `disabled:opacity-50` turned a white button into a murky teal block. Bare text (`ghost`) doesn't read as a button there.
 
+**On a list on the Editor's canvas** (PRD D71): arrows and a trash can at the corner of the item the owner is on, and + after the last item ([item-controls.tsx](src/app/(admin)/(sites)/editor/item-controls.tsx)). One that can't act (+ at the list's most, the first item's way back) isn't shown, so none is ever disabled.
+
 ### Tooltips
 
 ```tsx

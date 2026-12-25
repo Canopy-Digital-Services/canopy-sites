@@ -256,7 +256,7 @@ Goal: an owner changes the words on a button or a menu item where they see it, a
 
 ### E67 · Lists on the canvas
 
-`docs/epics/epic-67-lists-on-the-canvas.md`. An owner adds, removes, and moves a list's items where they see them, between a minimum and a maximum its site guide sets (PRD D71). The minimum and the list mark come first; the controls follow E50, which changes the same Editor files.
+`docs/epics/epic-67-lists-on-the-canvas.md`. An owner adds, removes, and moves a list's items where they see them, between a minimum and a maximum its site guide sets (PRD D71). The minimum, the list mark, and the controls are built; the sites take the mark once production runs contract 0.11.0.
 
 ### E63 · Banners
 

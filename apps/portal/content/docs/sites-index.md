@@ -14,6 +14,16 @@ Canopy Sites is where you look after your website.
 
 Nothing you change is live until you click **Publish** in **Preview**.
 
+## Adding to a list
+
+Some lists on your site, such as a team or what a plan includes, can grow and shrink in the **Editor**. Point at an item, or tap it on a phone:
+
+- **+** adds an item at the end, ready to type in. Leave it empty and it goes away.
+- The arrows move an item one place.
+- The trash can removes it.
+
+Each list has a fewest and a most it can hold, so a button is missing when it can't be used. For a list without these buttons, ask in **Quick Edit**.
+
 ## If you need help
 
 The **?** button in the bottom-right corner of any page has these options:

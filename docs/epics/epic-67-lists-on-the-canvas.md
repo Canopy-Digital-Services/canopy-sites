@@ -1,8 +1,8 @@
 # Epic 67: Lists on the canvas
 
-**Status:** In progress (2026-12-24). 4.1 and 4.2 are built with this doc. 4.3 to 4.5 wait for the Images tab (E50) to reach `dev`, since both change `canvas-editor.tsx` and `canvas-bridge.ts`.
+**Status:** In progress (2026-12-25). 4.1 to 4.4 are built. 4.5's sites wait for production's portal to run contract 0.11.0.
 **Phase:** 9, The suite (`docs/canopy-sites/ROADMAP.md`, E67)
-**Predecessor:** PR #89, "add and remove a line on a list" (open as of 2026-12-24), a first version for lists whose items are one line of text, which 4.3 builds on; the Images tab (E50), whose branch lets a save place a photo inside a new entry
+**Predecessor:** PR #89, "add and remove a line on a list" (open as of 2026-12-25), a first version for lists whose items are one line of text, which 4.3 and 4.4 replace; the Images tab (E50), whose branch lets a save place a photo inside a new entry
 **Successor:** E56 (Services), which keeps its tab, its service form, and featured services
 
 > **Before starting, read `CLAUDE.md` and any referenced docs relevant to the work**, plus `docs/canopy-sites/PRD.md` (D35, D36, D40, D50, D71), `.claude/rules/site-tools.md`, `.claude/rules/ui.md`, and `packages/site-contract/README.md`. In `apps/portal`: `src/lib/canvas-bridge.ts`, `src/app/(admin)/(sites)/editor/canvas-editor.tsx`, `src/lib/site-tools/index.ts` (`check`, `guideIssues`, `saveDraft`).
@@ -50,18 +50,18 @@ An owner adds, removes, and moves the items of a list where they see it: cards, 
 
 ### 4.3 The controls
 
-- They show when the owner points at a marked list, or taps an item in it on a phone. A click on the words still edits them in place.
+- They show when the owner points at an item of a marked list, or taps it on a phone. A click on the words still edits them in place.
 - **−** at the item's corner asks first ("Remove Wheel truing?"), then removes it from the draft.
 - **Arrows** beside it move the item one place a tap: left and right in a row, up and down in a stack. The item moves on the page at once.
 - **+** after the last item.
-- At a limit the button is dimmed and its tooltip gives the number: "6 at most", "2 at least".
+- A control that can't do anything isn't shown: + at the most, − at the fewest, the first item's way back and the last one's way on.
 - A list that is fixed or locked gets no controls.
-- PR #89 offers its buttons in the field panel, on any list with a count, and keeps at least one line. Here the mark opts a list in, the minimum replaces the one-line floor, and the controls sit on the item. Its tool-layer actions and its way of copying an item in the page are the base to extend, not to write again.
+- A list keeps one item whatever its guide says, since a new one is a copy of one that is there. The canvas can't fill a list that is empty; Quick Edit can.
 
 ### 4.4 The empty item
 
 - **+** puts a blank copy of an item at the end of the list, with the caret in its first field. Faint prompts name each field by its label. The bridge draws them; they are never content.
-- Left empty, it removes itself when the owner clicks away or presses Escape, and nothing is saved.
+- Left empty, it removes itself when the owner clicks away or presses Escape, and nothing is saved. Enter and **Next** go on to its next field, and **Done** saves it.
 - With text in it, clicking away saves it. When a field every other item has is still blank, the item stays open and says the field can't be empty.
 - A photo field shows an empty frame that opens the photo picker.
 - What is Canopy's in an item (a button, an eyebrow) is left out of the copy, since an owner's new item can't have one (PRD D50).
@@ -80,7 +80,7 @@ An owner adds, removes, and moves the items of a list where they see it: cards, 
 - [ ] + then a click away leaves no draft; + then text saves one item, which shows after the build
 - [ ] A half-filled item stays open and says why
 - [ ] An item moved with the arrows shows in its new place at once and in Preview
-- [ ] At each limit the button is dimmed and says the number
+- [ ] At each limit the button is gone
 - [ ] A fixed list and an unmarked one show no controls
 - [ ] All of it on a real phone
 - [ ] `npm run build`, `lint`, and `test` pass; each new guard's test fails with the guard removed
@@ -98,10 +98,11 @@ An owner adds, removes, and moves the items of a list where they see it: cards, 
 - **The minimum is its own map**, so nothing that reads `counts` changes.
 - **Plain bullets are cards with only a title.** No new content type.
 - **Removing asks first**, as the Images tab does.
+- **A control that can't act is hidden, not dimmed**, following what Michael asked for on the Images tab (2026-12-25).
 
 ## 7. Open
 
-1. What becomes of PR #89: merged first and extended by 4.3, or folded into it. Recommended: decided when E50 is on `dev`, since both change the same files.
+1. PR #89 is replaced by 4.3 and 4.4, which cover its lists once a site marks them. Recommended: close it.
 
 ## 8. Completion report
 
@@ -110,9 +111,11 @@ An owner adds, removes, and moves the items of a list where they see it: cards, 
 - 2026-12-24: Drafted from the design Michael reviewed on 2026-12-23. Built 4.1 and 4.2 (contract 0.11.0, not released). PR #89 was found open the same day, after the design.
 - 2026-12-24: The Nextcloud pages gained the rule that anything repeating is a list, decided as the site is built. The site kit's brief (E41) gained a check for one left undecided.
 
+- 2026-12-25: Built 4.3 and 4.4 after E50 reached `dev`. Checked in Chromium at a desktop and a phone size on a made-up site: move, remove, add, an empty item, a half-filled one, one with a photo, and both limits. Not checked on a real phone.
+
 ## 10. Docs this makes stale
 
 Each lands with the change that causes it.
 
-- **This repo**: `docs/UX_PATTERNS.md` (the canvas's controls), `.claude/rules/site-tools.md`, the in-app help on the Editor, E56's 4.1 and 4.5 (its `list()` and the canvas's add).
+- **This repo**: done 2026-12-25. `docs/UX_PATTERNS.md` section 6, `.claude/rules/ui.md` (rule 2), the in-app help, and E56's 4.5.
 - **Nextcloud (Canopy Sites collective)**: done 2026-12-24. Invisible CMS, the Site Build Checklist, and the Sites Onboarding Runbook each say how a site decides about, marks, and counts a list, and that the mark and the minimum wait for production to run 0.11.0. Each is reworded when it does, and Invisible CMS again when 4.3 ships.
