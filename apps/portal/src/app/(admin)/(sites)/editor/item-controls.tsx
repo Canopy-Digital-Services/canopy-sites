@@ -32,7 +32,7 @@ const NAME_MAX = 40;
 /**
  * What an owner does to a list on the canvas (PRD D71): move or remove the item they are on, and add one after the
  * last. A control that can't do anything (the first item's way back, removing at the list's fewest, adding at its
- * most) isn't shown.
+ * most) isn't shown. + is filled, since it stands alone on whatever the site's colors are.
  */
 export function ItemControls({
   item,
@@ -99,21 +99,31 @@ export function ItemControls({
       ) : null}
       {list.max === null || count < list.max ? (
         <div
-          className="absolute z-[5] rounded-md border bg-popover shadow-md"
+          className="absolute z-[5] rounded-md shadow-md ring-2 ring-background"
           style={{ top: end.top, left: Math.min(Math.max(end.left, SIZE / 2 + EDGE), width - SIZE / 2 - EDGE), transform: "translate(-50%, -50%)" }}
         >
-          <Control label="Add" icon={Plus} onClick={onAdd} />
+          <Control label="Add" icon={Plus} variant="default" onClick={onAdd} />
         </div>
       ) : null}
     </>
   );
 }
 
-function Control({ label, icon: Icon, onClick }: { label: string; icon: typeof Plus; onClick: () => void }) {
+function Control({
+  label,
+  icon: Icon,
+  variant = "ghost",
+  onClick,
+}: {
+  label: string;
+  icon: typeof Plus;
+  variant?: "default" | "ghost";
+  onClick: () => void;
+}) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={label} onClick={onClick}>
+        <Button variant={variant} size="icon-sm" aria-label={label} onClick={onClick}>
           <Icon className="h-4 w-4" />
         </Button>
       </TooltipTrigger>
