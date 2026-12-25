@@ -29,6 +29,7 @@ import { writeAltText } from "@/lib/quick-edit/alt-text";
 import { requireId, requireIds } from "@/lib/ids";
 import { photosForModel, uploadRef } from "@/lib/site-tools/media";
 import { photoListAt, type ListPhoto } from "@/lib/site-tools/photo-lists";
+import { canvasLists, entryId, entryIds, newEntry } from "@/lib/site-tools/lists";
 import { dismissHelpRequest, sendHelpRequest, type HelpRequestView } from "@/lib/site-tools/help-requests";
 
 /**
@@ -388,6 +389,10 @@ async function changePhoto(input: { siteId: string; list: string; id: string }, 
   }
 }
 
+/** Moves an entry to stand before another, or to the end of its list. */
+const moveOp = (input: { before: string | null }) => (address: string): AddressOp =>
+  ({ op: "move", address, ...(input.before === null ? {} : { before: requireId(input.before, "before") }) });
+
 /** The owner's own alt text for a photo, on one line. */
 export async function describePhoto(input: { siteId: string; list: string; id: string; alt: string }): Promise<Result<SavedPhotos>> {
   return changePhoto(input, (photo) => ({ op: "replace", address: `${photo}/alt`, value: String(input.alt ?? "").replace(/\s+/g, " ").trim() }));
@@ -395,11 +400,85 @@ export async function describePhoto(input: { siteId: string; list: string; id: s
 
 /** Moves a photo to stand before another, or to the end of its list. */
 export async function movePhoto(input: { siteId: string; list: string; id: string; before: string | null }): Promise<Result<SavedPhotos>> {
-  return changePhoto(input, (address) => ({ op: "move", address, ...(input.before === null ? {} : { before: requireId(input.before, "before") }) }));
+  return changePhoto(input, moveOp(input));
 }
 
 export async function removePhoto(input: { siteId: string; list: string; id: string }): Promise<Result<SavedPhotos>> {
   return changePhoto(input, (address) => ({ op: "remove", address }));
+}
+
+/** What a change to a list on the canvas answers with (PRD D71): the draft to wait for, and where the site stands. */
+type SavedList = { changeSetId: string | null; buildError: string | null; marker: string };
+
+async function saveList(ctx: ToolContext, siteId: string, op: AddressOp, allowLowResolution = false): Promise<SavedList> {
+  const { changeSetId, buildError } = await saveDraft(ctx, siteId, { ops: [op], allowLowResolution });
+  return { changeSetId, buildError, marker: await getSiteMarker(ctx.accountId) };
+}
+
+/**
+ * Adds an item the owner filled in on the canvas to the end of its list.
+ * `values` are by address inside the item (`title`, `image/src`), a photo by
+ * its staged id. The list decides which it takes (`canvasLists`), the item's
+ * id comes from its first text, and its photo gets alt text written for it.
+ */
+export async function addListItem(input: {
+  siteId: string;
+  list: string;
+  values: Record<string, string>;
+  allowLowResolution?: boolean;
+}): Promise<Result<SavedList & { id: string }>> {
+  try {
+    const ctx = await context("EDITOR");
+    const siteId = requireId(input?.siteId, "siteId");
+    const address = requireId(input.list, "list");
+    await holdSite(ctx);
+    const { content, guide, site } = await getDraftView(ctx.accountId, siteId);
+    const list = canvasLists(content, guide, site)[address];
+    if (!list || list.ask) throw new ToolError("That can't be added here. Ask for it in Quick Edit.");
+
+    const values: Array<[string, string]> = [];
+    for (const { key, kind } of list.fields) {
+      const value = String(input.values?.[key] ?? "").replace(/\s+/g, " ").trim();
+      if (!value) continue;
+      if (kind === "text") {
+        values.push([key, value]);
+        continue;
+      }
+      const [photo] = await photosForModel(siteId, [value]);
+      if (!photo) throw new ToolError("That photo isn't here any more. Choose it again.");
+      values.push([key, uploadRef(photo.id)]);
+      const altKey = key.replace(/(^|\/)src$/, "$1alt");
+      if (altKey === key) continue;
+      const alt = await writeAltText(ctx.accountId, `${address}/new/${altKey}`, photo.view);
+      if (!alt) throw new ToolError("That photo wasn't added. Try again.");
+      values.push([altKey, alt]);
+    }
+    const named = values.find(([key]) => list.fields.some((f) => f.key === key && f.kind === "text"))?.[1] ?? "";
+    const id = entryId(named, entryIds(content, address) ?? []);
+    const op: AddressOp = { op: "add", address, value: newEntry(id, values) };
+    return { success: true, id, ...(await saveList(ctx, siteId, op, input.allowLowResolution === true)) };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+/** One op on an item of a list, named by its address. */
+async function changeListItem(input: { siteId: string; list: string; id: string }, op: (address: string) => AddressOp): Promise<Result<SavedList>> {
+  try {
+    const ctx = await context("EDITOR");
+    return { success: true, ...(await saveList(ctx, requireId(input?.siteId, "siteId"), op(`${requireId(input.list, "list")}/${requireId(input.id)}`))) };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+/** Moves an item to stand before another, or to the end of its list. */
+export async function moveListItem(input: { siteId: string; list: string; id: string; before: string | null }): Promise<Result<SavedList>> {
+  return changeListItem(input, moveOp(input));
+}
+
+export async function removeListItem(input: { siteId: string; list: string; id: string }): Promise<Result<SavedList>> {
+  return changeListItem(input, (address) => ({ op: "remove", address }));
 }
 
 /**
