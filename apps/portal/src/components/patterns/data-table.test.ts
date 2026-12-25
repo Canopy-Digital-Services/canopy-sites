@@ -15,8 +15,14 @@ const table = (rowHref?: (row: string) => string) =>
     }),
   );
 
-it("makes each row's first column the link to its page, and leaves the other cells alone", () => {
-  const links = [...table((row) => `/things/${row}`).matchAll(/<a [^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/g)].map((m) => [m[1], m[2]]);
-  expect(links).toEqual([["/things/one", "one"], ["/things/two", "two"]]);
+it("gives each row one link to its page, and every other cell the same link for the pointer alone", () => {
+  const rows = table((row) => `/things/${row}`).split("<tr").slice(2);
+  expect(rows).toHaveLength(2);
+  rows.forEach((row, i) => {
+    const links = row.match(/<a [^>]*>/g)!;
+    expect(links.map((a) => a.match(/href="([^"]*)"/)![1])).toEqual(Array(2).fill(`/things/${["one", "two"][i]}`));
+    expect(links.filter((a) => !a.includes("aria-hidden"))).toHaveLength(1);
+    expect(links.filter((a) => !a.includes('tabindex="-1"'))).toHaveLength(1);
+  });
   expect(table()).not.toContain("<a ");
 });
